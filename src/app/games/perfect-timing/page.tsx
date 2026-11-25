@@ -10,7 +10,7 @@ type Phase = "intro" | "playing" | "done";
 
 interface SaveState {
   status: "idle" | "saving" | "saved" | "guest" | "error";
-  points?: number;
+  tokens?: number;
   message?: string;
 }
 
@@ -184,7 +184,9 @@ export default function PerfectTimingPage() {
       });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error ?? "Could not save");
-      setSave({ status: "saved", points: d.pointsAwarded });
+      // Token model: the server credits TOKENS (pointsAwarded is a legacy
+      // alias for the same number). Prefer tokensAwarded when present.
+      setSave({ status: "saved", tokens: d.tokensAwarded ?? d.pointsAwarded });
       if (d.totals) setBalance(d.totals.available + d.totals.pending);
     } catch (e) {
       setSave({ status: "error", message: e instanceof Error ? e.message : "Could not save" });
@@ -236,7 +238,7 @@ export default function PerfectTimingPage() {
       <div style={{ textAlign: "center", marginTop: 18 }}>
         <div style={{ fontSize: 40 }}>🎯</div>
         <h1 style={{ margin: "4px 0", fontSize: 30 }}>Perfect Timing</h1>
-        <p style={{ color: "#d6d3d1", margin: 0 }}>Stop the marker in the glowing zone — dead centre is a perfect hit. 10 rounds. 10 score = 1 point.</p>
+        <p style={{ color: "#d6d3d1", margin: 0 }}>Stop the marker in the glowing zone — dead centre is a perfect hit. 10 rounds. 10 score = 1 token.</p>
       </div>
 
       {phase === "intro" && (
@@ -248,7 +250,7 @@ export default function PerfectTimingPage() {
           </p>
           {best > 0 && <div style={{ color: "#facc15", fontWeight: 800, marginBottom: 12 }}>Best this session: {best}</div>}
           <button onClick={start} style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, fontSize: 18, padding: "14px 42px", borderRadius: 12, cursor: "pointer" }}>▶ Start game</button>
-          {!signedIn && <p style={{ color: "#a8a29e", fontSize: 13.5, marginBottom: 0 }}>Playing as guest — <a href="/account" style={{ color: "#fb923c", fontWeight: 800 }}>sign in</a> to bank points from your scores.</p>}
+          {!signedIn && <p style={{ color: "#a8a29e", fontSize: 13.5, marginBottom: 0 }}>Playing as guest — <a href="/account" style={{ color: "#fb923c", fontWeight: 800 }}>sign in</a> to bank tokens from your scores.</p>}
         </div>
       )}
 
@@ -310,8 +312,13 @@ export default function PerfectTimingPage() {
           </div>
           <div style={{ marginTop: 16, fontSize: 15.5 }}>
             {save.status === "saving" && <span style={{ color: "#a8a29e" }}>Saving your score…</span>}
-            {save.status === "saved" && <span style={{ color: "#4ade80", fontWeight: 800 }}>✓ +{save.points} points added to your Pending balance</span>}
-            {save.status === "guest" && <span style={{ color: "#facc15" }}>You played as a guest, so this score wasn&apos;t banked. <a href="/account" style={{ color: "#fb923c", fontWeight: 800 }}>Sign in</a> to bank points.</span>}
+            {save.status === "saved" && (
+              <span>
+                <span style={{ color: "#4ade80", fontWeight: 800 }}>✓ +{save.tokens} tokens earned</span>
+                <span style={{ display: "block", color: "#a8a29e", fontSize: 13.5, marginTop: 6 }}>Tokens convert to points automatically after the hold (100 tokens = 45 points).</span>
+              </span>
+            )}
+            {save.status === "guest" && <span style={{ color: "#facc15" }}>You played as a guest, so this score wasn&apos;t banked. <a href="/account" style={{ color: "#fb923c", fontWeight: 800 }}>Sign in</a> to bank tokens.</span>}
             {save.status === "error" && <span style={{ color: "#f87171" }}>Score couldn&apos;t be saved: {save.message}</span>}
           </div>
           <div style={{ display: "flex", gap: 10, justifyContent: "center", marginTop: 18 }}>
