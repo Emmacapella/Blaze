@@ -359,7 +359,7 @@ export default function PatternRecallPage() {
             {save.status === "saved" && (
               <>
                 <span style={{ color: "#4ade80", fontWeight: 800 }}>✓ +{save.tokens} tokens earned</span>
-                <div style={{ color: "#a8a29e", fontSize: 13.5, marginTop: 6 }}>Tokens convert to points automatically after the hold</div>
+                <div style={{ color: "#a8a29e", fontSize: 13.5, marginTop: 6 }}>Tokens convert to points automatically once approved</div>
               </>
             )}
             {save.status === "guest" && <span style={{ color: "#facc15" }}>You played as a guest, so this score wasn't banked. <a href="/account" style={{ color: "#fb923c", fontWeight: 800 }}>Sign in</a> to earn tokens.</span>}
