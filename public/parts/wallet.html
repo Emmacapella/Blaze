@@ -306,11 +306,11 @@
             <div class="rate-anchor">
               <span class="pill">1,000 pts</span><span class="eq">=</span>
               <span class="pill">0.5 USDT</span><span class="eq">=</span>
-              <span class="pill">3,072 MB</span>
+              <span class="pill">30.72 MB</span>
             </div>
             <ul class="rate-list">
               <li><span>1 point in USDT</span><span>0.0005 USDT</span></li>
-              <li><span>1 point in data</span><span>3.072 MB</span></li>
+              <li><span>1 point in data</span><span>0.03072 MB</span></li>
               <li><span>Minimum conversion</span><span>500 pts</span></li>
               <li><span>500 pts gets you</span><span>0.25 USDT or 1,536 MB</span></li>
               <li><span>Pending hold</span><span>7 days</span></li>
@@ -473,7 +473,7 @@
 
   /* ===== Locked Part 3 rules (v1) ===== */
   var RATE_USDT_PER_PT = 0.5 / 1000;      // 1,000 pts = 0.5 USDT
-  var RATE_MB_PER_PT   = 3072 / 1000;     // 1,000 pts = 3,072 MB
+  var RATE_MB_PER_PT   = 30.72 / 1000;    // 1,000 pts = 30.72 MB
   var MIN_CONVERT      = 500;             // minimum conversion, points
   var HOLD_DAYS        = 7;               // pending -> available hold
 
@@ -694,8 +694,8 @@
       $("mRate").textContent = "1,000 pts = 0.5 USDT";
       $("mCalc").textContent = fmt(pts) + " × 0.0005";
     } else {
-      $("mRate").textContent = "1,000 pts = 3,072 MB";
-      $("mCalc").textContent = fmt(pts) + " × 3.072";
+      $("mRate").textContent = "1,000 pts = 30.72 MB";
+      $("mCalc").textContent = fmt(pts) + " × 0.03072";
     }
     $("mPts").textContent = fmt(pts) + " pts";
     $("mReceive").textContent = receiveFor(pts);
@@ -740,7 +740,7 @@
     $("cfReceive").textContent = receiveFor(pts);
     $("cfFor").textContent = "for " + fmt(pts) + " points";
     $("cfPts").textContent = "−" + fmt(pts) + " pts";
-    $("cfRate").textContent = mode === "usdt" ? "1,000 pts = 0.5 USDT" : "1,000 pts = 3,072 MB";
+    $("cfRate").textContent = mode === "usdt" ? "1,000 pts = 0.5 USDT" : "1,000 pts = 30.72 MB";
     $("cfDestLabel").textContent = mode === "usdt" ? "Sent to wallet" : "Data sent to";
     $("cfDest").textContent = destSummary();
     $("cfAfter").textContent = fmt(b.avail - pts) + " pts";

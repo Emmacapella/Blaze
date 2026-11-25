@@ -59,6 +59,12 @@ export default function AccountPage() {
     setFp(fingerprint());
     const raw = localStorage.getItem("blaze_user");
     const token = localStorage.getItem("blaze_token") ?? "";
+    if (raw && !token) {
+      // Session from before token-based sign-in: it cannot be verified or
+      // refreshed by the server, so ask for a fresh login.
+      localStorage.removeItem("blaze_user");
+      setMsg("Please log in again to sync your points.");
+    }
     if (raw && token) {
       try {
         const u = JSON.parse(raw) as BlazeUser;
@@ -189,7 +195,7 @@ export default function AccountPage() {
             <div style={{ flex: 1 }}>
               <div style={{ color: "#a8a29e", fontSize: 12, fontWeight: 700 }}>AVAILABLE</div>
               <div style={{ fontSize: 21, fontWeight: 900, color: "#fb923c" }}>{points.available} pts</div>
-              <div style={{ color: "#d6d3d1", fontSize: 12 }}>≈ {(points.available * 0.0005).toFixed(3)} USDT · {Math.round(points.available * 3.072).toLocaleString()} MB</div>
+              <div style={{ color: "#d6d3d1", fontSize: 12 }}>≈ {(points.available * 0.0005).toFixed(3)} USDT · {parseFloat((points.available * 0.03072).toFixed(2))} MB</div>
             </div>
             <div style={{ width: 1, alignSelf: "stretch", background: "#292524" }} />
             <div style={{ flex: 1 }}>
@@ -239,7 +245,7 @@ export default function AccountPage() {
             <span style={{ fontSize: 34 }}>💸</span>
             <span style={{ flex: 1 }}>
               <span style={{ display: "block", fontWeight: 900, fontSize: 16 }}>Convert points → data or USDT</span>
-              <span style={{ color: "#bbf7d0", fontSize: 13 }}>1,000 pts = 0.5 USDT = 3,072 MB</span>
+              <span style={{ color: "#bbf7d0", fontSize: 13 }}>1,000 pts = 0.5 USDT = 30.72 MB</span>
             </span>
             <span style={{ fontWeight: 900, fontSize: 18 }}>→</span>
           </a>
