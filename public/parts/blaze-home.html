@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<meta name="description" content="Blaze — play light games, earn points, convert to mobile data or USDT. Weekly tournaments, top 20 win." />
+<link rel="icon" href="data:," />
+<title>Blaze — Play. Earn. Convert.</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0B0908;
+    --bg2:#14100E;
+    --card:#1A1512;
+    --card2:#211A16;
+    --line:#2E2620;
+    --line2:#3A2E26;
+    --text:#FFF7ED;
+    --muted:#C9B8A8;
+    --muted2:#9C8A7A;
+    --flame:#FF5A00;
+    --flame2:#FF8A00;
+    --amber:#FFB800;
+    --amber2:#FFD166;
+    --green:#22C55E;
+    --teal:#2DD4BF;
+    --pink:#F472B6;
+    --blue:#60A5FA;
+    --radius:18px;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:"Manrope",system-ui,-apple-system,Segoe UI,sans-serif;line-height:1.55;-webkit-font-smoothing:antialiased}
+  a{color:inherit}
+  button,[role="button"],select,summary{ min-height:44px }
+  .wrap{max-width:1120px;margin:0 auto;padding:0 18px}
+  /* NAV */
+  .nav{position:sticky;top:0;z-index:20;background:rgba(11,9,8,.88);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+  .nav-in{display:flex;align-items:center;justify-content:space-between;gap:16px;height:64px}
+  .logo{display:flex;align-items:center;gap:10px;text-decoration:none;font-family:"Bricolage Grotesque",sans-serif;font-weight:800;font-size:26px;letter-spacing:-.02em}
+  .logo-mark{width:36px;height:36px;border-radius:10px;background:linear-gradient(160deg,var(--amber),var(--flame));display:grid;place-items:center;font-size:20px;box-shadow:0 6px 20px rgba(255,90,0,.35)}
+  .logo span em{font-style:normal;color:var(--amber)}
+  .nav-links{display:none;gap:26px;font-weight:700;font-size:14px;color:var(--muted)}
+  .nav-links a{text-decoration:none}
+  .nav-links a:hover{color:#fff}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:999px;padding:0 20px;font-weight:800;font-size:15px;text-decoration:none;border:1px solid transparent;cursor:pointer;transition:.15s;white-space:nowrap}
+  .btn-primary{background:linear-gradient(90deg,var(--flame),#FF7A00);color:#fff;box-shadow:0 8px 24px rgba(255,90,0,.35)}
+  .btn-primary:hover{filter:brightness(1.07)}
+  .btn-ghost{background:transparent;border-color:var(--line2);color:var(--text)}
+  .btn-sm{padding:0 16px;font-size:14px;min-height:40px}
+  @media(min-width:760px){.nav-links{display:flex}}
+  /* HERO */
+  .hero{position:relative;overflow:hidden;background:
+    radial-gradient(600px 320px at 85% -40px, rgba(255,138,0,.28), transparent 65%),
+    radial-gradient(500px 280px at 5% 10%, rgba(255,90,0,.14), transparent 60%),
+    linear-gradient(180deg,#171009 0%, var(--bg) 78%);
+    border-bottom:1px solid var(--line);
+  }
+  .hero-in{padding:42px 0 36px;display:grid;gap:28px}
+  @media(min-width:900px){.hero-in{grid-template-columns:1.15fr .85fr;align-items:center;padding:64px 0 56px}}
+  .pill{display:inline-flex;align-items:center;gap:8px;background:#22160D;border:1px solid #4A2E14;color:#FFD9A8;font-size:12.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:7px 12px;border-radius:999px}
+  .pill i{width:7px;height:7px;border-radius:50%;background:var(--green);display:block;box-shadow:0 0 0 4px rgba(34,197,94,.18)}
+  h1,h2,h3{font-family:"Bricolage Grotesque",sans-serif;line-height:.95;letter-spacing:-.02em;margin:0}
+  h1{font-size:52px;font-weight:800;margin-top:16px}
+  h1 .line2{color:transparent;-webkit-text-stroke:1.5px #FFB37A}
+  h1 .accent{color:var(--amber);position:relative}
+  @media(min-width:700px){h1{font-size:76px}}
+  .hero p.lead{color:var(--muted);font-size:17.5px;line-height:1.6;max-width:540px;margin:16px 0 0}
+  .hero p.lead strong{color:#fff}
+  .hero-cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:22px}
+  .hero-cta .btn{min-height:50px;padding:0 24px;font-size:16px}
+  .hero-meta{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:18px;color:var(--muted2);font-size:13.5px;font-weight:700}
+  .hero-meta span::before{content:"✓ ";color:var(--green)}
+  /* hero card */
+  .hero-card{background:linear-gradient(180deg,#211812,#171210);border:1px solid var(--line2);border-radius:22px;padding:18px;box-shadow:0 20px 50px rgba(0,0,0,.45)}
+  .hc-top{display:flex;justify-content:space-between;align-items:center}
+  .hc-top small{color:var(--muted);font-weight:800;letter-spacing:.07em;text-transform:uppercase;font-size:11px}
+  .live{color:#86EFAC;background:#12291A;border:1px solid #1E4D2E;font-size:11px;font-weight:800;padding:4px 8px;border-radius:999px;letter-spacing:.06em}
+  .balance{font-family:"Bricolage Grotesque",sans-serif;font-size:42px;font-weight:800;margin:8px 0 2px}
+  .balance small{font-size:16px;color:var(--muted);font-family:"Manrope",sans-serif;font-weight:700}
+  .capbar{height:10px;background:#2A211B;border-radius:999px;overflow:hidden;margin:12px 0 6px}
+  .capbar i{display:block;height:100%;width:64%;background:linear-gradient(90deg,var(--flame),var(--amber));border-radius:999px}
+  .cap-row{display:flex;justify-content:space-between;font-size:12.5px;color:var(--muted);font-weight:700}
+  .hc-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+  .hc-box{background:var(--bg2);border:1px solid var(--line);border-radius:14px;padding:12px}
+  .hc-box b{display:block;font-size:18px}
+  .hc-box span{font-size:12px;color:var(--muted);font-weight:700}
+  .hc-convert{display:flex;gap:8px;margin-top:12px}
+  .hc-convert button{flex:1;border-radius:12px;border:1px solid var(--line2);background:#fff;color:#111;font-weight:800;cursor:pointer}
+  .hc-convert button.alt{background:transparent;color:var(--text)}
+  /* stats strip */
+  .stats{border-bottom:1px solid var(--line);background:var(--bg2)}
+  .stats-in{display:grid;grid-template-columns:repeat(2,1fr);}
+  @media(min-width:760px){.stats-in{grid-template-columns:repeat(4,1fr)}}
+  .stat{padding:18px 14px;border-right:1px solid var(--line);text-align:center}
+  .stat:last-child{border-right:0}
+  .stat b{font-family:"Bricolage Grotesque",sans-serif;font-size:26px;display:block}
+  .stat span{font-size:12.5px;color:var(--muted);font-weight:700}
+  .stat b em{font-style:normal;color:var(--amber)}
+  /* sections */
+  section{padding:52px 0}
+  .kicker{color:var(--flame2);font-weight:800;letter-spacing:.12em;text-transform:uppercase;font-size:12px}
+  h2{font-size:34px;font-weight:800;margin-top:8px}
+  @media(min-width:700px){h2{font-size:42px}}
+  .sub{color:var(--muted);max-width:620px;margin-top:10px;font-size:16px}
+  /* how */
+  .steps{display:grid;gap:14px;margin-top:26px}
+  @media(min-width:800px){.steps{grid-template-columns:repeat(3,1fr)}}
+  .step{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:22px;position:relative}
+  .step-num{font-family:"Bricolage Grotesque",sans-serif;font-size:52px;color:#2E2015;font-weight:800;line-height:1}
+  .step h3{font-size:21px;margin-top:6px}
+  .step p{color:var(--muted);margin:8px 0 0;font-size:15px}
+  .step .icon{position:absolute;right:18px;top:18px;font-size:26px}
+  /* games */
+  .games-sec{background:#0E0B09;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+  .games{display:grid;gap:16px;margin-top:26px}
+  @media(min-width:860px){.games{grid-template-columns:repeat(3,1fr)}}
+  .game{border-radius:20px;overflow:hidden;border:1px solid var(--line);background:var(--card);display:flex;flex-direction:column}
+  .game-visual{height:148px;display:grid;place-items:center;position:relative;overflow:hidden}
+  .gv-stroop{background:radial-gradient(300px 140px at 50% 0%, #3B1A2E, #1A1216)}
+  .gv-pattern{background:radial-gradient(300px 140px at 50% 0%, #0F2E2A, #101816)}
+  .gv-timing{background:radial-gradient(300px 140px at 50% 0%, #2A2110, #17130B)}
+  .stroop-word{font-family:"Bricolage Grotesque",sans-serif;font-size:44px;font-weight:800;letter-spacing:.02em}
+  .pattern-grid{display:grid;grid-template-columns:repeat(3,34px);gap:7px}
+  .pattern-grid i{width:34px;height:34px;border-radius:9px;background:#22312C;border:1px solid #2F4A42;display:block}
+  .pattern-grid i.on{background:var(--teal);box-shadow:0 0 18px rgba(45,212,191,.6);border-color:var(--teal)}
+  .timing-ring{width:92px;height:92px;border-radius:50%;border:8px solid #3A2E1A;border-top-color:var(--amber);display:grid;place-items:center;font-family:"Bricolage Grotesque",sans-serif;font-weight:800;font-size:20px;background:#14100A}
+  .badge-soon{position:absolute;top:12px;right:12px;background:#000;color:#FFD166;border:1px solid #5A4310;font-size:11px;font-weight:800;letter-spacing:.06em;padding:5px 9px;border-radius:999px;text-transform:uppercase}
+  .game-body{padding:18px;display:flex;flex-direction:column;gap:8px;flex:1}
+  .game-body h3{font-size:22px}
+  .game-body p{color:var(--muted);margin:0;font-size:14.5px;flex:1}
+  .tags{display:flex;flex-wrap:wrap;gap:6px}
+  .tag{font-size:11.5px;font-weight:800;background:var(--bg2);border:1px solid var(--line);padding:5px 9px;border-radius:999px;color:var(--muted)}
+  .notify{margin-top:6px;width:100%;border-radius:12px;border:1px solid var(--line2);background:transparent;color:var(--text);font-weight:800;cursor:pointer}
+  .notify.on{background:#12291A;border-color:#1E4D2E;color:#86EFAC}
+  /* tournament */
+  .tourn-grid{display:grid;gap:16px;margin-top:26px}
+  @media(min-width:920px){.tourn-grid{grid-template-columns:1.05fr .95fr}}
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px}
+  .panel h3{font-size:22px}
+  .countdown{display:flex;gap:8px;margin:16px 0}
+  .cd{flex:1;background:var(--bg);border:1px solid var(--line);border-radius:14px;text-align:center;padding:10px 4px}
+  .cd b{font-family:"Bricolage Grotesque",sans-serif;font-size:26px;display:block;line-height:1}
+  .cd span{font-size:11px;color:var(--muted);font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+  .prizes{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:8px}
+  .prizes li{display:flex;justify-content:space-between;align-items:center;background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:11px 14px;font-weight:700;font-size:14.5px}
+  .prizes li b{color:var(--amber)}
+  .prizes li.gold{border-color:#5A4310;background:#1E1808}
+  .note{font-size:13px;color:var(--muted2);margin-top:12px}
+  /* leaderboard */
+  .lb{list-style:none;margin:14px 0 0;padding:0}
+  .lb li{display:flex;align-items:center;gap:12px;padding:11px 2px;border-bottom:1px solid var(--line)}
+  .lb li:last-child{border-bottom:0}
+  .rank{width:32px;height:32px;border-radius:50%;background:var(--bg2);border:1px solid var(--line2);display:grid;place-items:center;font-weight:800;font-size:13px;flex-shrink:0}
+  .rank.top{background:linear-gradient(180deg,var(--amber),var(--flame));color:#fff;border:0}
+  .avatar{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:13px;flex-shrink:0;color:#111}
+  .lb-main{flex:1;min-width:0}
+  .lb-main b{display:block;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .lb-main span{font-size:12px;color:var(--muted)}
+  .lb-pts{font-weight:800;color:var(--amber);font-size:14px;text-align:right}
+  .lb-pts small{display:block;color:var(--muted2);font-weight:700;font-size:11px}
+  /* converter */
+  .convert-sec{background:linear-gradient(180deg,#120E0A, var(--bg));border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+  .calc{background:#17120E;border:1px solid var(--line2);border-radius:20px;padding:22px;margin-top:24px}
+  @media(min-width:860px){.calc{display:grid;grid-template-columns:1fr 1fr;gap:28px}}
+  input[type=range]{width:100%;accent-color:var(--flame);height:36px}
+  .calc-out{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
+  .out-box{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:14px;text-align:center}
+  .out-box b{font-family:"Bricolage Grotesque",sans-serif;font-size:26px;display:block}
+  .out-box span{font-size:12px;color:var(--muted);font-weight:800;letter-spacing:.05em;text-transform:uppercase}
+  .rate-table{width:100%;border-collapse:collapse;margin-top:6px;font-size:14.5px}
+  .rate-table td{padding:11px 0;border-bottom:1px solid var(--line)}
+  .rate-table td:last-child{text-align:right;font-weight:800;color:var(--amber)}
+  .rate-table tr:last-child td{border-bottom:0}
+  /* fair */
+  .fair{display:grid;gap:14px;margin-top:24px}
+  @media(min-width:800px){.fair{grid-template-columns:repeat(3,1fr)}}
+  .fair-card{border:1px solid var(--line);border-radius:16px;padding:18px;background:var(--card)}
+  .fair-card h3{font-size:17px}
+  .fair-card p{color:var(--muted);font-size:14px;margin:6px 0 0}
+  /* faq */
+  details{border:1px solid var(--line);border-radius:14px;background:var(--card);margin-top:10px}
+  summary{padding:16px 18px;font-weight:800;cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:12px}
+  summary::-webkit-details-marker{display:none}
+  details p{padding:0 18px 16px;color:var(--muted);margin:0;font-size:15px}
+  /* cta footer */
+  .cta{background:linear-gradient(120deg,#2A1400,#1A0F08);border:1px solid #4A2A0E;border-radius:22px;padding:28px;text-align:center;margin:8px 0 0}
+  .cta h2{font-size:32px}
+  .cta p{color:#E8C9A8;max-width:520px;margin:10px auto 0}
+  footer{border-top:1px solid var(--line);padding:28px 0 36px;color:var(--muted2);font-size:13.5px}
+  .foot{display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between}
+  .foot a{color:var(--muted);text-decoration:none;font-weight:700}
+  .toast{position:fixed;left:50%;transform:translateX(-50%) translateY(20px);bottom:18px;background:#fff;color:#111;padding:12px 18px;border-radius:999px;font-weight:800;font-size:14px;opacity:0;pointer-events:none;transition:.25s;z-index:50;box-shadow:0 12px 30px rgba(0,0,0,.4);max-width:92vw;text-align:center}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+
+<header class="nav">
+  <div class="wrap nav-in">
+    <a class="logo" href="#"><span class="logo-mark">🔥</span> BLAZE<em style="color:var(--amber);font-style:normal">.</em></a>
+    <nav class="nav-links">
+      <a href="#games">Games</a><a href="#tournament">Tournament</a><a href="#points">Points</a><a href="#leaderboard">Winners</a><a href="#faq">FAQ</a>
+    </nav>
+    <a href="#join" class="btn btn-primary btn-sm">Join free — soon</a>
+  </div>
+</header>
+
+<!-- HERO -->
+<div class="hero">
+  <div class="wrap hero-in">
+    <div>
+      <span class="pill"><i></i> Part 1 prototype • Launching soon</span>
+      <h1>Play games.<br><span class="line2">Earn points.</span><br><span class="accent">Get data &amp; USDT.</span></h1>
+      <p class="lead">Blaze turns quick, skill-based games into real rewards. Play for a few minutes, stack points, then convert them to <strong>mobile data</strong> or <strong>USDT</strong> — funded by ads, not by your wallet.</p>
+      <div class="hero-cta">
+        <a href="#games" class="btn btn-primary">See the games ↓</a>
+        <a href="#points" class="btn btn-ghost">How points work</a>
+      </div>
+      <div class="hero-meta"><span>No deposit needed</span><span>Works on low-end phones</span><span>No weekly cap — earn as you play</span></div>
+    </div>
+    <div class="hero-card" aria-label="Example player wallet preview">
+      <div class="hc-top"><small>Your Blaze wallet — preview</small><span class="live">● PREVIEW</span></div>
+      <div class="balance">6,420 <small>points</small></div>
+      <div class="capbar"><i style="width:64%"></i></div>
+      <div class="cap-row"><span>Your points balance</span><span>No weekly cap on earning</span></div>
+      <div class="hc-grid">
+        <div class="hc-box"><b>≈ 19,722 MB</b><span>in data value</span></div>
+        <div class="hc-box"><b>≈ $3.21 USDT</b><span>in crypto value</span></div>
+      </div>
+      <div class="hc-convert">
+        <button type="button" onclick="showToast('Data conversion opens at launch — this is a preview.')">Convert to data</button>
+        <button type="button" class="alt" onclick="showToast('USDT withdrawal opens at launch — this is a preview.')">Convert to USDT</button>
+      </div>
+      <p class="note" style="margin-top:10px">Example balance for illustration. Accounts and conversion arrive in a later part.</p>
+    </div>
+  </div>
+</div>
+
+<div class="stats"><div class="wrap stats-in">
+  <div class="stat"><b>3</b><span>launch games planned</span></div>
+  <div class="stat"><b><em>3,072 MB</em></b><span>per 1,000 points at launch rate</span></div>
+  <div class="stat"><b>Top <em>20</em></b><span>paid every tournament</span></div>
+  <div class="stat"><b><em>500 pts</em></b><span>minimum to cash out</span></div>
+</div></div>
+
+<!-- HOW IT WORKS -->
+<section id="how">
+  <div class="wrap">
+    <div class="kicker">How it works</div>
+    <h2>Three steps. No wahala.</h2>
+    <p class="sub">Short games, clear points, real conversion. Everything is designed to be light on data and fast — even on entry-level Android phones.</p>
+    <div class="steps">
+      <article class="step"><div class="step-num">01</div><div class="icon">🎮</div><h3>Play</h3><p>Jump into 30–90 second rounds — Stroop Rush, Pattern Recall and Perfect Timing. No downloads, no heavy graphics, just skill.</p></article>
+      <article class="step"><div class="step-num">02</div><div class="icon">⚡</div><h3>Earn points</h3><p>Every good score earns Blaze Points. Ads shown around gameplay fund the rewards — the more you play, the more points you stack.</p></article>
+      <article class="step"><div class="step-num">03</div><div class="icon">📶</div><h3>Convert</h3><p>Cash points out as mobile data (MB/GB) for any network, or as USDT you can hold, swap to naira, and withdraw. No weekly cap — the more you play, the more you earn.</p></article>
+    </div>
+  </div>
+</section>
+
+<!-- GAMES -->
+<section id="games" class="games-sec">
+  <div class="wrap">
+    <div class="kicker">The games</div>
+    <h2>Small games. Serious scores.</h2>
+    <p class="sub">No Bubble Blast clones. Three original, innovative games built for Blaze — each one is being built as its own part, so tap “Notify me” and we’ll flag it when it lands.</p>
+    <div class="games">
+      <article class="game">
+        <div class="game-visual gv-stroop"><span class="badge-soon">Coming • Part 4</span><div style="text-align:center"><div class="stroop-word"><span style="color:#60A5FA">RED</span></div><div style="color:var(--muted);font-size:12px;font-weight:800;letter-spacing:.08em;margin-top:4px">THE WORD LIES. TAP THE COLOUR.</div></div></div>
+        <div class="game-body"><h3>Stroop Rush</h3><p>The word says one colour, the ink shows another. Pick the ink colour — fast. One wrong tap and the streak burns. Pure reaction under pressure.</p><div class="tags"><span class="tag">⚡ Reaction</span><span class="tag">60 sec rounds</span><span class="tag">Streak bonus</span></div><button class="notify" type="button" data-game="Stroop Rush">🔔 Notify me at launch</button></div>
+      </article>
+      <article class="game">
+        <div class="game-visual gv-pattern"><span class="badge-soon">Coming soon</span><div class="pattern-grid"><i></i><i class="on"></i><i></i><i class="on"></i><i></i><i></i><i></i><i></i><i class="on"></i></div></div>
+        <div class="game-body"><h3>Pattern Recall</h3><p>Watch the grid light up, memorise the sequence, then replay it perfectly. Each level adds one more step — how far can your memory go?</p><div class="tags"><span class="tag">🧠 Memory</span><span class="tag">Endless levels</span><span class="tag">Daily challenge</span></div><button class="notify" type="button" data-game="Pattern Recall">🔔 Notify me at launch</button></div>
+      </article>
+      <article class="game">
+        <div class="game-visual gv-timing"><span class="badge-soon">Coming soon</span><div class="timing-ring">0.00</div></div>
+        <div class="game-body"><h3>Perfect Timing</h3><p>Stop the timer at exactly 5.00 seconds — no looking, just feel. The closer you land, the bigger the points. Simple to learn, brutal to master.</p><div class="tags"><span class="tag">🎯 Precision</span><span class="tag">One-tap play</span><span class="tag">Near-miss bonus</span></div><button class="notify" type="button" data-game="Perfect Timing">🔔 Notify me at launch</button></div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- TOURNAMENT + LEADERBOARD -->
+<section id="tournament">
+  <div class="wrap">
+    <div class="kicker">Weekly tournament</div>
+    <h2>Top 20 get paid. Every week.</h2>
+    <p class="sub">Open to every player — no entry fee. Your best scores across all games climb one leaderboard, and the top 20 split USDT prizes when the timer hits zero.</p>
+    <div class="tourn-grid">
+      <div class="panel">
+        <h3>🏆 This week’s tournament ends in</h3>
+        <div class="countdown" role="timer" aria-label="Time until tournament ends">
+          <div class="cd"><b id="cd-d">—</b><span>Days</span></div>
+          <div class="cd"><b id="cd-h">—</b><span>Hours</span></div>
+          <div class="cd"><b id="cd-m">—</b><span>Mins</span></div>
+          <div class="cd"><b id="cd-s">—</b><span>Secs</span></div>
+        </div>
+        <ul class="prizes">
+          <li class="gold"><span>🥇 1st place</span><b>$25 USDT</b></li>
+          <li><span>🥈 2nd – 3rd</span><b>$12 USDT each</b></li>
+          <li><span>🥉 4th – 10th</span><b>$5 USDT each</b></li>
+          <li><span>🎖️ 11th – 20th</span><b>$2 USDT each</b></li>
+        </ul>
+        <p class="note">Prize pool shown is the launch example — the final pool will be confirmed before the first live tournament. USDT can be converted to naira and withdrawn.</p>
+        <button class="btn btn-primary" style="width:100%;margin-top:14px" type="button" onclick="showToast('Tournament entry opens at launch. Play games to qualify automatically.')">Enter free at launch</button>
+      </div>
+      <div class="panel" id="leaderboard">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><h3>Leaderboard teaser</h3><span class="live">PREVIEW</span></div>
+        <p class="note" style="margin-top:6px">Sample standings to show the format. Real names appear once play is live.</p>
+        <ul class="lb">
+          <li><span class="rank top">1</span><span class="avatar" style="background:#FFD166">AK</span><div class="lb-main"><b>Adaeze K.</b><span>Stroop Rush • Lagos</span></div><div class="lb-pts">48,290<small>points</small></div></li>
+          <li><span class="rank top">2</span><span class="avatar" style="background:#7DD3FC">TM</span><div class="lb-main"><b>Tunde M.</b><span>Pattern Recall • Abuja</span></div><div class="lb-pts">46,105<small>points</small></div></li>
+          <li><span class="rank top">3</span><span class="avatar" style="background:#F9A8D4">SO</span><div class="lb-main"><b>Sarah O.</b><span>Perfect Timing • PH</span></div><div class="lb-pts">44,870<small>points</small></div></li>
+          <li><span class="rank">4</span><span class="avatar" style="background:#A7F3D0">IB</span><div class="lb-main"><b>Ibrahim B.</b><span>Stroop Rush • Kano</span></div><div class="lb-pts">41,220<small>points</small></div></li>
+          <li><span class="rank">5</span><span class="avatar" style="background:#FDE68A">CN</span><div class="lb-main"><b>Chiamaka N.</b><span>Pattern Recall • Enugu</span></div><div class="lb-pts">39,540<small>points</small></div></li>
+        </ul>
+        <p class="note">Recent winners will be listed here after each tournament — name, prize and game, with USDT payout proof.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- POINTS -->
+<section id="points" class="convert-sec">
+  <div class="wrap">
+    <div class="kicker">Points &amp; conversion</div>
+    <h2>Your points, your choice: data or dollars.</h2>
+    <p class="sub">One balance, two ways out. Drag the slider to see what your points are worth at the launch example rate.</p>
+    <div class="calc">
+      <div>
+        <label for="pts" style="font-weight:800;display:block;margin-bottom:4px">Try it: <span id="ptsLabel" style="color:var(--amber)">2,000 points</span></label>
+        <input type="range" id="pts" min="100" max="10000" step="100" value="2000" aria-label="Points amount">
+        <div class="calc-out">
+          <div class="out-box"><b id="outMB">6,144 MB</b><span>Mobile data</span></div>
+          <div class="out-box"><b id="outUSDT">$1.00</b><span>USDT value</span></div>
+        </div>
+        <p class="note" id="capNote">That’s ≈ 6 GB of data — and there’s no weekly cap on what you can earn.</p>
+      </div>
+      <div>
+        <h3 style="font-size:19px;margin-bottom:6px">Launch example rate</h3>
+        <table class="rate-table">
+          <tr><td>100 points</td><td>307 MB &nbsp;or&nbsp; $0.05</td></tr>
+          <tr><td>1,000 points</td><td>3,072 MB &nbsp;or&nbsp; $0.50</td></tr>
+          <tr><td>10,000 points</td><td>30,720 MB &nbsp;or&nbsp; $5.00</td></tr>
+          <tr><td>Minimum cash-out</td><td>500 points (1,536 MB / $0.25)</td></tr>
+        </table>
+        <p class="note">Rates shown are a launch example and are adjustable — the final MB rate depends on the per-GB price from the data provider. The rate is always shown before you convert, with no hidden fees on Blaze’s side.</p>
+      </div>
+    </div>
+
+    <div class="fair">
+      <div class="fair-card"><h3>📱 One phone, one account</h3><p>Phone verification plus device fingerprinting stops multi-account farming, so rewards stay fair for real players.</p></div>
+      <div class="fair-card"><h3>💰 The more you play, the more you earn</h3><p>Your points come straight from your play — no weekly cap, no ceiling. Stack points every day and convert whenever you're ready.</p></div>
+      <div class="fair-card"><h3>💸 Funded by ads</h3><p>Short ads around games pay for the rewards, so you never pay to play. You play, you earn points, you convert them to data or USDT.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- FAQ + CTA -->
+<section id="faq" style="padding-top:44px">
+  <div class="wrap">
+    <div class="kicker">Questions</div><h2>Before you ask</h2>
+    <details><summary>Is Blaze free to play? <span>＋</span></summary><p>Yes. There’s no deposit and no entry fee for the weekly tournament. Blaze is funded by advertising, so your rewards come from playing — not from paying.</p></details>
+    <details><summary>How do I get my data or USDT? <span>＋</span></summary><p>Once conversion is live (a later part), you’ll pick Data or USDT in your wallet, confirm, and receive it — data directly to your phone number, USDT to your wallet address. Minimum cash-out is 500 points in this prototype plan.</p></details>
+    <details><summary>Is there a limit on how much I can earn? <span>＋</span></summary><p>No hard weekly cap. Your points come from your own play, so the more you play, the more you earn. Anti-farming checks (phone verification and device fingerprinting) still apply to keep things fair for real players.</p></details>
+    <details><summary>When do the games launch? <span>＋</span></summary><p>This page is Part 1 — the foundation and homepage. Stroop Rush, Pattern Recall and Perfect Timing are each being built as separate parts next, followed by accounts, conversion and live tournaments.</p></details>
+
+    <div class="cta" id="join" style="margin-top:28px">
+      <h2>Be first when the fire lights. 🔥</h2>
+      <p>Blaze is in build — Part 1 of a bigger launch. Games, accounts and payouts plug in part by part. Check back here for each drop.</p>
+      <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:18px">
+        <a href="#games" class="btn btn-primary" style="min-height:50px">Preview the games</a>
+        <a href="#tournament" class="btn btn-ghost" style="min-height:50px">See tournament prizes</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap foot">
+    <div><strong style="color:var(--text)">🔥 BLAZE</strong> — Play. Earn. Convert.<br><span>Prototype Part 1: foundation &amp; homepage. No real accounts, payments or ads yet.</span></div>
+    <div style="display:flex;gap:18px;flex-wrap:wrap"><a href="#games">Games</a><a href="#tournament">Tournament</a><a href="#points">Points</a><a href="#faq">FAQ</a></div>
+  </div>
+  <div class="wrap" style="margin-top:14px">© 2026 Blaze. Play responsibly — games are for entertainment, and your earnings depend on how much you play.</div>
+</footer>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+  // Toast
+  var toastTimer;
+  function showToast(msg){
+    var t=document.getElementById('toast');
+    t.textContent=msg; t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer=setTimeout(function(){t.classList.remove('show')},3200);
+  }
+  // Notify buttons (in-memory only for this prototype session)
+  document.querySelectorAll('.notify').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      var on=btn.classList.toggle('on');
+      btn.textContent = on ? '✓ You’re on the list for ' + btn.getAttribute('data-game') : '🔔 Notify me at launch';
+      if(on) showToast(btn.getAttribute('data-game') + ' — noted for this session. Full sign-up opens at launch.');
+    });
+  });
+  // Points calculator — launch example rate: 1,000 pts = 0.5 USDT = 3,072 MB (1 USDT = 6,144 MB)
+  var slider=document.getElementById('pts');
+  function fmt(n){return n.toLocaleString('en-US')}
+  function updateCalc(){
+    var pts=parseInt(slider.value,10);
+    var mb=Math.round(pts*3.072);
+    var usdt=(pts*0.0005);
+    document.getElementById('ptsLabel').textContent=fmt(pts)+' points';
+    document.getElementById('outMB').textContent=fmt(mb)+' MB';
+    document.getElementById('outUSDT').textContent='$'+usdt.toFixed(2);
+    var gb=(mb/1024);
+    var gbTxt = gb>=1 ? '≈ '+(Math.round(gb*10)/10).toString().replace(/\.0$/,'')+' GB of data' : fmt(mb)+' MB of data';
+    document.getElementById('capNote').textContent = "That’s "+gbTxt+" — and there’s no weekly cap on what you can earn.";
+  }
+  slider.addEventListener('input', updateCalc); updateCalc();
+  // Countdown to next Sunday 23:59:59 local time
+  function nextSundayEnd(){
+    var now=new Date(); var d=new Date(now);
+    d.setHours(23,59,59,999);
+    var add=(7 - now.getDay()) % 7; // Sunday = 0
+    // If today is Sunday, target today end-of-day; if already past, JS date above is future today so fine until midnight
+    d.setDate(now.getDate()+add);
+    if(d < now){ d.setDate(d.getDate()+7); }
+    return d;
+  }
+  var target=nextSundayEnd();
+  function tick(){
+    var diff=target - new Date();
+    if(diff<0){ target=nextSundayEnd(); diff=target-new Date(); }
+    var s=Math.floor(diff/1000);
+    var days=Math.floor(s/86400); s%=86400;
+    var hrs=Math.floor(s/3600); s%=3600;
+    var min=Math.floor(s/60); var sec=s%60;
+    document.getElementById('cd-d').textContent=days;
+    document.getElementById('cd-h').textContent=String(hrs).padStart(2,'0');
+    document.getElementById('cd-m').textContent=String(min).padStart(2,'0');
+    document.getElementById('cd-s').textContent=String(sec).padStart(2,'0');
+  }
+  tick(); setInterval(tick,1000);
+</script>
+</body>
+</html>
