@@ -95,7 +95,23 @@ export default function AccountPage() {
   }
 
   return (
-    <main style={{ maxWidth: 480, margin: "0 auto", padding: "32px 20px 64px" }}>
+    <main className="shell">
+      <style>{`
+        .shell{width:min(480px,94vw);margin:0 auto;padding:28px 0 48px}
+        .games-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+        .game-art{height:104px}
+        .hero-title{font-size:24px;font-weight:900;line-height:1.15;margin-top:10px;max-width:240px}
+        .hero-sub{max-width:250px}
+        .auth-wrap{max-width:440px;margin:0 auto}
+        @media (min-width:900px){
+          .shell{width:min(1140px,94vw);padding-top:36px}
+          .games-grid{grid-template-columns:repeat(4,1fr);gap:16px}
+          .game-art{height:150px}
+          .hero-title{font-size:42px;max-width:520px}
+          .hero-sub{max-width:430px;font-size:16px}
+          .bottom-nav{left:50% !important;right:auto !important;transform:translateX(-50%);width:660px;border:1px solid #292524;border-bottom:none;border-radius:20px 20px 0 0}
+        }
+      `}</style>
       {!user && (
         <>
           <div style={{ fontSize: 26, fontWeight: 800 }}>🔥 BLAZE</div>
@@ -109,7 +125,7 @@ export default function AccountPage() {
       {msg && <div style={{ background: "#292524", border: "1px solid #44403c", borderRadius: 10, padding: "10px 14px", margin: "14px 0" }}>{msg}</div>}
 
       {!user && (
-        <div>
+        <div className="auth-wrap">
           <div style={{ display: "flex", gap: 10, marginBottom: 18 }}>
             <button style={tabBtn(mode === "signup")} onClick={() => { setMode("signup"); setMsg(""); }}>Sign up</button>
             <button style={tabBtn(mode === "login")} onClick={() => { setMode("login"); setMsg(""); }}>Log in</button>
