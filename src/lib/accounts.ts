@@ -50,10 +50,12 @@ export async function tokensSummary(svc: SupabaseClient, userId: string) {
 }
 
 /**
- * Convert a user's due tokens into points, 1 token = 1 point.
- * A token is due when its hold (available_at) has passed. Approval is the
- * gate: once revenue tracking (Part 8) lands, the amount converted here is
- * additionally capped by the user's settled 45% revenue share.
+ * Convert a user's due tokens into points (Emmanuel's model, Option A as
+ * amended): a token is due when its hold (available_at) has passed; on
+ * conversion the user is credited 45% of the token amount as points
+ * (floor), and Blaze retains the rest. The token row keeps the gross
+ * amount, so per-user tracking shows tokens earned -> tokens converted ->
+ * points credited.
  * Idempotent: the points row carries source_ref "token:<id>" protected by a
  * unique index, and the token row is flipped to 'converted'.
  */
@@ -65,8 +67,13 @@ export async function settleTokens(svc: SupabaseClient, userId: string) {
     .eq("status", "pending")
     .lte("available_at", new Date().toISOString());
   for (const row of due ?? []) {
+    const credited = Math.floor(row.amount * 0.45);
+    if (credited <= 0) {
+      await svc.from("tokens_ledger").update({ status: "converted" }).eq("id", row.id).eq("status", "pending");
+      continue;
+    }
     const { error: insErr } = await svc.from("points_ledger").insert({
-      user_id: userId, kind: row.kind, amount: row.amount,
+      user_id: userId, kind: row.kind, amount: credited,
       status: "available", available_at: new Date().toISOString(),
       source_ref: `token:${row.id}`,
     });
