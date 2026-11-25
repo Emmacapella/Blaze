@@ -1,0 +1,236 @@
+"use client";
+import { useEffect, useState } from "react";
+
+type BlazeUser = { id: string; email: string; displayName: string | null; country: string | null; flagged?: boolean };
+type Balances = {
+  available: number; pending: number; total: number;
+  availableUsdt: number; availableMb: number; pendingUsdt: number; pendingMb: number;
+};
+type HistoryRow = { kind: string; amount: number; status: string; availableAt: string | null; createdAt: string };
+
+const KIND_LABEL: Record<string, { icon: string; label: string }> = {
+  earn_game: { icon: "🎮", label: "Game points" },
+  earn_ad: { icon: "📺", label: "Rewarded ad" },
+  convert_usdt: { icon: "💵", label: "Converted to USDT" },
+  convert_data: { icon: "📶", label: "Converted to data" },
+  payout_naira: { icon: "🏦", label: "Paid out to bank" },
+  tournament_prize: { icon: "🏆", label: "Tournament prize" },
+  adjustment: { icon: "🛠️", label: "Adjustment" },
+};
+
+function fmtDate(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}
+function fmtUsdt(n: number): string { return n.toFixed(3); }
+function fmtMb(n: number): string { return parseFloat(n.toFixed(2)).toLocaleString(); }
+
+const card: React.CSSProperties = {
+  background: "#1c1917", border: "1px solid #292524", borderRadius: 18, padding: "18px 16px",
+};
+
+export default function WalletPage() {
+  const [user, setUser] = useState<BlazeUser | null>(null);
+  const [balances, setBalances] = useState<Balances | null>(null);
+  const [history, setHistory] = useState<HistoryRow[]>([]);
+  const [state, setState] = useState<"loading" | "guest" | "ready" | "error">("loading");
+  const [msg, setMsg] = useState("");
+
+  useEffect(() => {
+    const raw = localStorage.getItem("blaze_user");
+    const token = localStorage.getItem("blaze_token") ?? "";
+    if (!raw || !token) { setState("guest"); return; }
+    try { setUser(JSON.parse(raw) as BlazeUser); } catch { /* ignore */ }
+    fetch("/api/wallet", { headers: { Authorization: `Bearer ${token}` } })
+      .then(async (r) => {
+        const d = await r.json();
+        if (!r.ok) {
+          if (r.status === 401) {
+            localStorage.removeItem("blaze_user");
+            localStorage.removeItem("blaze_token");
+            setUser(null); setState("guest");
+            return;
+          }
+          throw new Error(d.error ?? "Could not load wallet");
+        }
+        setBalances(d.balances as Balances);
+        setHistory((d.history ?? []) as HistoryRow[]);
+        setState("ready");
+      })
+      .catch(() => { setMsg("Could not load your wallet. Check your connection and refresh."); setState("error"); });
+  }, []);
+
+  const available = balances?.available ?? 0;
+  const pending = balances?.pending ?? 0;
+
+  return (
+    <main className="shell">
+      <style>{`
+        .shell{width:min(480px,94vw);margin:0 auto;padding:28px 0 110px}
+        .wallet-grid{display:grid;grid-template-columns:1fr;gap:16px;margin-top:16px}
+        @media (min-width:900px){
+          .shell{width:min(1140px,94vw);padding-top:36px}
+          .wallet-grid{grid-template-columns:1fr 1fr;gap:20px;align-items:start}
+          .bottom-nav{left:50% !important;right:auto !important;transform:translateX(-50%);width:660px;border:1px solid #292524;border-bottom:none;border-radius:20px 20px 0 0}
+        }
+      `}</style>
+
+      {/* Top bar */}
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+        <div style={{ fontSize: 22, fontWeight: 800 }}>🔥 BLAZE</div>
+        {state === "ready" && (
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <span style={{ display: "flex", alignItems: "center", gap: 7, background: "#1c1917", border: "1px solid #44403c", borderRadius: 999, padding: "7px 13px" }}>
+              <span style={{ fontWeight: 800, color: "#fb923c" }}>{available.toLocaleString()} pts</span>
+            </span>
+            <div style={{ width: 38, height: 38, borderRadius: "50%", background: "linear-gradient(135deg,#f97316,#db2777)", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, color: "#fff", border: "2px solid #f59e0b" }}>
+              {(user?.displayName || user?.email || "B").slice(0, 1).toUpperCase()}
+            </div>
+          </div>
+        )}
+      </div>
+
+      <h1 style={{ fontSize: 30, margin: "10px 0 4px" }}>👛 Wallet</h1>
+      <p style={{ color: "#d6d3d1", marginTop: 0 }}>Your real points — earned in games, ready to convert.</p>
+
+      {state === "loading" && <div style={{ ...card, color: "#a8a29e" }}>Loading your wallet…</div>}
+
+      {state === "error" && <div style={{ ...card, color: "#fca5a5" }}>{msg}</div>}
+
+      {state === "guest" && (
+        <div style={{ ...card, textAlign: "center", padding: "28px 20px" }}>
+          <div style={{ fontSize: 40 }}>🔒</div>
+          <h2 style={{ margin: "10px 0 6px", fontSize: 20 }}>Sign in to see your wallet</h2>
+          <p style={{ color: "#d6d3d1", margin: "0 auto 16px", maxWidth: 340 }}>
+            Your points live on your account. Sign in to check your balance, watch pending points clear, and convert.
+          </p>
+          <a href="/account" style={{ display: "inline-block", background: "linear-gradient(90deg,#f97316,#f59e0b)", color: "#1c0a00", fontWeight: 900, padding: "12px 26px", borderRadius: 10, textDecoration: "none" }}>
+            Sign in / Create account
+          </a>
+        </div>
+      )}
+
+      {state === "ready" && balances && (
+        <div className="wallet-grid">
+          <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+            {/* Balances */}
+            <div style={{ borderRadius: 20, padding: "20px 18px", background: "linear-gradient(120deg,#7c2d12 0%,#9a3412 55%,#b45309 100%)", boxShadow: "0 14px 30px rgba(0,0,0,.45)" }}>
+              <div style={{ color: "#ffedd5", fontSize: 12, fontWeight: 800, letterSpacing: 1 }}>TOTAL POINTS</div>
+              <div style={{ fontSize: 38, fontWeight: 900, lineHeight: 1.1 }}>{balances.total.toLocaleString()} <span style={{ fontSize: 18 }}>pts</span></div>
+              <div style={{ display: "flex", gap: 12, marginTop: 14 }}>
+                <div style={{ flex: 1, background: "rgba(0,0,0,.32)", borderRadius: 14, padding: "12px 14px" }}>
+                  <div style={{ color: "#bbf7d0", fontSize: 11.5, fontWeight: 800 }}>✓ AVAILABLE</div>
+                  <div style={{ fontSize: 22, fontWeight: 900 }}>{available.toLocaleString()} pts</div>
+                  <div style={{ color: "#e7e5e4", fontSize: 12.5 }}>≈ {fmtUsdt(balances.availableUsdt)} USDT · {fmtMb(balances.availableMb)} MB</div>
+                </div>
+                <div style={{ flex: 1, background: "rgba(0,0,0,.32)", borderRadius: 14, padding: "12px 14px" }}>
+                  <div style={{ color: "#fde68a", fontSize: 11.5, fontWeight: 800 }}>⏳ PENDING</div>
+                  <div style={{ fontSize: 22, fontWeight: 900 }}>{pending.toLocaleString()} pts</div>
+                  <div style={{ color: "#e7e5e4", fontSize: 12.5 }}>≈ {fmtUsdt(balances.pendingUsdt)} USDT · {fmtMb(balances.pendingMb)} MB</div>
+                </div>
+              </div>
+              <p style={{ color: "#ffedd5", fontSize: 12.5, margin: "12px 0 0" }}>Pending points become available after a 7-day safety hold.</p>
+            </div>
+
+            {/* Convert */}
+            <a href="/payouts" style={{ display: "flex", alignItems: "center", gap: 14, borderRadius: 18, padding: "16px", background: "linear-gradient(120deg,#052e12,#14532d)", border: "1px solid #166534", textDecoration: "none", color: "#fafaf9" }}>
+              <span style={{ fontSize: 34 }}>💸</span>
+              <span style={{ flex: 1 }}>
+                <span style={{ display: "block", fontWeight: 900, fontSize: 16 }}>Convert points → data or USDT</span>
+                <span style={{ color: "#bbf7d0", fontSize: 13 }}>
+                  {available > 0 ? `${available.toLocaleString()} pts available to convert` : "No available points yet — pending points clear after 7 days"}
+                </span>
+              </span>
+              <span style={{ fontWeight: 900, fontSize: 18 }}>→</span>
+            </a>
+
+            {/* How points work */}
+            <div style={card}>
+              <h2 style={{ fontSize: 17, margin: "0 0 12px" }}>How points work</h2>
+              {[
+                ["1️⃣", "Earn", "Play games and finish rewarded ads — points land in your wallet straight away."],
+                ["2️⃣", "Wait 7 days", "New points sit in Pending during a short safety hold, then move to Available on their own."],
+                ["3️⃣", "Convert", "Turn Available points into mobile data or USDT whenever you're ready."],
+              ].map(([icon, title, text]) => (
+                <div key={title} style={{ display: "flex", gap: 12, marginBottom: 12 }}>
+                  <span style={{ fontSize: 22 }}>{icon}</span>
+                  <span>
+                    <span style={{ display: "block", fontWeight: 800 }}>{title}</span>
+                    <span style={{ color: "#d6d3d1", fontSize: 13.5 }}>{text}</span>
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            {/* Conversion rate */}
+            <div style={card}>
+              <h2 style={{ fontSize: 17, margin: "0 0 8px" }}>Conversion rate</h2>
+              <div style={{ fontSize: 20, fontWeight: 900, color: "#fb923c" }}>1,000 pts = 0.5 USDT = 30.72 MB</div>
+              <p style={{ color: "#a8a29e", fontSize: 13, margin: "8px 0 0" }}>
+                Values on this page use the current rate. Only Available points can be converted.
+              </p>
+            </div>
+          </div>
+
+          {/* History */}
+          <div style={card}>
+            <h2 style={{ fontSize: 17, margin: "0 0 6px" }}>Points history</h2>
+            {history.length === 0 && (
+              <div style={{ color: "#a8a29e", fontSize: 14, padding: "14px 0 8px" }}>
+                No points yet. <a href="/games/stroop-rush" style={{ fontWeight: 800 }}>Play a game</a> to earn your first points.
+              </div>
+            )}
+            {history.map((row, i) => {
+              const meta = KIND_LABEL[row.kind] ?? { icon: "•", label: row.kind };
+              const isPending = row.status === "pending";
+              return (
+                <div key={i} style={{ display: "flex", alignItems: "center", gap: 12, padding: "11px 0", borderBottom: i < history.length - 1 ? "1px solid #292524" : "none" }}>
+                  <span style={{ width: 40, height: 40, borderRadius: 12, background: "#292524", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 19, flexShrink: 0 }}>{meta.icon}</span>
+                  <span style={{ flex: 1, minWidth: 0 }}>
+                    <span style={{ display: "block", fontWeight: 700, fontSize: 14.5 }}>{meta.label}</span>
+                    <span style={{ color: "#a8a29e", fontSize: 12.5 }}>
+                      {fmtDate(row.createdAt)}
+                      {isPending && row.availableAt ? ` · clears ${fmtDate(row.availableAt)}` : ""}
+                    </span>
+                  </span>
+                  <span style={{ textAlign: "right" }}>
+                    <span style={{ display: "block", fontWeight: 900, color: row.amount >= 0 ? "#4ade80" : "#fca5a5" }}>
+                      {row.amount >= 0 ? "+" : ""}{row.amount.toLocaleString()} pts
+                    </span>
+                    <span style={{ fontSize: 11, fontWeight: 800, color: isPending ? "#fbbf24" : row.status === "available" ? "#4ade80" : "#a8a29e", textTransform: "uppercase", letterSpacing: .4 }}>
+                      {row.status}
+                    </span>
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {(state === "guest" || state === "error") && (
+        <div style={{ ...card, marginTop: 16 }}>
+          <h2 style={{ fontSize: 17, margin: "0 0 8px" }}>Conversion rate</h2>
+          <div style={{ fontSize: 20, fontWeight: 900, color: "#fb923c" }}>1,000 pts = 0.5 USDT = 30.72 MB</div>
+          <p style={{ color: "#a8a29e", fontSize: 13, margin: "8px 0 0" }}>
+            Earn points in games, wait 7 days for them to become available, then convert to mobile data or USDT.
+          </p>
+        </div>
+      )}
+
+      {/* Bottom nav */}
+      <nav className="bottom-nav" style={{ position: "fixed", left: 0, right: 0, bottom: 0, background: "rgba(12,10,9,.96)", borderTop: "1px solid #292524", display: "flex", justifyContent: "space-around", padding: "8px 4px 12px", zIndex: 50 }}>
+        {[
+          ["/", "🏠", "Home", false],
+          ["/hub", "🎮", "Games", false],
+          ["/wallet", "👛", "Wallet", true],
+          ["/tournament", "🏆", "Ranks", false],
+          ["/account", "👤", "Account", false],
+        ].map(([href, icon, label, active]) => (
+          <a key={label as string} href={href as string} style={{ textDecoration: "none", textAlign: "center", color: active ? "#f97316" : "#a8a29e", fontSize: 11, fontWeight: 800, minWidth: 56 }}>
+            <div style={{ fontSize: 21 }}>{icon}</div>{label}
+          </a>
+        ))}
+      </nav>
+    </main>
+  );
+}
