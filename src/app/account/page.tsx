@@ -12,6 +12,7 @@ const COUNTRIES = [
 
 type BlazeUser = { id: string; email: string; displayName: string | null; country: string | null; flagged?: boolean };
 type Points = { pending: number; available: number };
+type Tokens = { pending: number; converted: number };
 
 function fingerprint(): string {
   const parts = [
@@ -46,6 +47,7 @@ const tabBtn = (active: boolean): React.CSSProperties => ({
 export default function AccountPage() {
   const [user, setUser] = useState<BlazeUser | null>(null);
   const [points, setPoints] = useState<Points>({ pending: 0, available: 0 });
+  const [tokens, setTokens] = useState<Tokens>({ pending: 0, converted: 0 });
   const [mode, setMode] = useState<"signup" | "login">("signup");
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
@@ -70,7 +72,7 @@ export default function AccountPage() {
         const u = JSON.parse(raw) as BlazeUser;
         setUser(u);
         fetch(`/api/auth/me`, { headers: { Authorization: `Bearer ${token}` } }).then(r => r.json()).then(d => {
-          if (d.user) { setUser(d.user); setPoints(d.points); localStorage.setItem("blaze_user", JSON.stringify(d.user)); }
+          if (d.user) { setUser(d.user); setPoints(d.points); if (d.tokens) setTokens(d.tokens); localStorage.setItem("blaze_user", JSON.stringify(d.user)); }
           else { localStorage.removeItem("blaze_user"); localStorage.removeItem("blaze_token"); setUser(null); }
         }).catch(() => {});
       } catch { /* ignore */ }
@@ -89,7 +91,7 @@ export default function AccountPage() {
     const d = await r.json();
     setBusy(false);
     if (!r.ok) { setMsg(d.error ?? "Something went wrong."); return; }
-    setUser(d.user); setPoints(d.points);
+    setUser(d.user); setPoints(d.points); if (d.tokens) setTokens(d.tokens);
     localStorage.setItem("blaze_user", JSON.stringify(d.user));
     if (d.accessToken) localStorage.setItem("blaze_token", d.accessToken);
   }
@@ -97,7 +99,7 @@ export default function AccountPage() {
   function logout() {
     localStorage.removeItem("blaze_user");
     localStorage.removeItem("blaze_token");
-    setUser(null); setPassword(""); setMsg("");
+    setUser(null); setPassword(""); setMsg(""); setTokens({ pending: 0, converted: 0 }); setPoints({ pending: 0, available: 0 });
   }
 
   return (
@@ -191,11 +193,12 @@ export default function AccountPage() {
           </div>
 
           {/* Wallet card overlapping the hero */}
-          <div style={{ margin: "-38px 10px 0", position: "relative", background: "#1c1917", border: "1px solid #44403c", borderRadius: 16, padding: "14px 16px", display: "flex", alignItems: "center", gap: 14, boxShadow: "0 14px 30px rgba(0,0,0,.5)" }}>
+          <div style={{ margin: "-38px 10px 0", position: "relative", background: "#1c1917", border: "1px solid #44403c", borderRadius: 16, padding: "14px 16px", boxShadow: "0 14px 30px rgba(0,0,0,.5)" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
             <div style={{ flex: 1 }}>
               <div style={{ color: "#a8a29e", fontSize: 12, fontWeight: 700 }}>AVAILABLE</div>
               <div style={{ fontSize: 21, fontWeight: 900, color: "#fb923c" }}>{points.available} pts</div>
-              <div style={{ color: "#d6d3d1", fontSize: 12 }}>≈ {(points.available * 0.000005).toFixed(4)} USDT · {parseFloat((points.available * 0.03072).toFixed(2))} MB</div>
+              <div style={{ color: "#d6d3d1", fontSize: 12 }}>≈ {(points.available * 0.0005).toFixed(3)} USDT · {Math.round(points.available * 3.072).toLocaleString()} MB</div>
             </div>
             <div style={{ width: 1, alignSelf: "stretch", background: "#292524" }} />
             <div style={{ flex: 1 }}>
@@ -204,6 +207,10 @@ export default function AccountPage() {
               <div style={{ color: "#d6d3d1", fontSize: 12 }}>Clear after the safety hold</div>
             </div>
             <a href="/wallet" style={{ background: "#292524", border: "1px solid #44403c", color: "#fafaf9", borderRadius: 10, padding: "9px 12px", fontWeight: 800, textDecoration: "none", fontSize: 13 }}>Wallet →</a>
+          </div>
+          {tokens.pending > 0 && (
+            <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid #292524", color: "#fcd34d", fontSize: 12.5, fontWeight: 700 }}>🪙 {tokens.pending} tokens awaiting conversion · 100 tokens = 45 points</div>
+          )}
           </div>
 
           {/* Category chips */}
@@ -245,7 +252,7 @@ export default function AccountPage() {
             <span style={{ fontSize: 34 }}>💸</span>
             <span style={{ flex: 1 }}>
               <span style={{ display: "block", fontWeight: 900, fontSize: 16 }}>Convert points → data or USDT</span>
-              <span style={{ color: "#bbf7d0", fontSize: 13 }}>1,000 pts = 0.005 USDT = 30.72 MB</span>
+              <span style={{ color: "#bbf7d0", fontSize: 13 }}>1,000 pts = 0.5 USDT = 3,072 MB</span>
             </span>
             <span style={{ fontWeight: 900, fontSize: 18 }}>→</span>
           </a>
