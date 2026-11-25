@@ -209,7 +209,7 @@ export default function AccountPage() {
             <a href="/wallet" style={{ background: "#292524", border: "1px solid #44403c", color: "#fafaf9", borderRadius: 10, padding: "9px 12px", fontWeight: 800, textDecoration: "none", fontSize: 13 }}>Wallet →</a>
           </div>
           {tokens.pending > 0 && (
-            <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid #292524", color: "#fcd34d", fontSize: 12.5, fontWeight: 700 }}>🪙 {tokens.pending} tokens awaiting conversion · Tokens convert to points automatically once approved</div>
+            <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid #292524", color: "#fcd34d", fontSize: 12.5, fontWeight: 700 }}>🪙 {tokens.pending} tokens awaiting conversion</div>
           )}
           </div>
 
