@@ -96,11 +96,15 @@ export default function AccountPage() {
 
   return (
     <main style={{ maxWidth: 480, margin: "0 auto", padding: "32px 20px 64px" }}>
-      <div style={{ fontSize: 26, fontWeight: 800 }}>🔥 BLAZE</div>
-      <h1 style={{ fontSize: 30, margin: "14px 0 6px" }}>{user ? "Your account" : mode === "signup" ? "Create your account" : "Welcome back"}</h1>
-      <p style={{ color: "#d6d3d1", marginTop: 0 }}>
-        {user ? "Your games, points and tournament progress — all in one place." : "Sign up or log in with your email and a password — no codes, no waiting."}
-      </p>
+      {!user && (
+        <>
+          <div style={{ fontSize: 26, fontWeight: 800 }}>🔥 BLAZE</div>
+          <h1 style={{ fontSize: 30, margin: "14px 0 6px" }}>{mode === "signup" ? "Create your account" : "Welcome back"}</h1>
+          <p style={{ color: "#d6d3d1", marginTop: 0 }}>
+            Sign up or log in with your email and a password — no codes, no waiting.
+          </p>
+        </>
+      )}
 
       {msg && <div style={{ background: "#292524", border: "1px solid #44403c", borderRadius: 10, padding: "10px 14px", margin: "14px 0" }}>{msg}</div>}
 
@@ -130,75 +134,116 @@ export default function AccountPage() {
       )}
 
       {user && (
-        <div>
-          <div style={{ background: "#1c1917", border: "1px solid #292524", borderRadius: 16, padding: 20 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-              <div style={{ width: 52, height: 52, borderRadius: "50%", background: "linear-gradient(135deg,#f97316,#f59e0b)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 24, fontWeight: 800, color: "#1c0a00" }}>
+        <div style={{ paddingBottom: 92 }}>
+          {/* Top bar */}
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
+            <div style={{ fontSize: 22, fontWeight: 800 }}>🔥 BLAZE</div>
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <a href="/wallet" style={{ display: "flex", alignItems: "center", gap: 7, background: "#1c1917", border: "1px solid #44403c", borderRadius: 999, padding: "7px 8px 7px 13px", color: "#fafaf9", textDecoration: "none" }}>
+                <span style={{ fontWeight: 800, color: "#fb923c" }}>{points.available} pts</span>
+                <span style={{ background: "#22c55e", color: "#052e12", fontWeight: 900, borderRadius: "50%", width: 22, height: 22, display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 15 }}>+</span>
+              </a>
+              <div style={{ width: 38, height: 38, borderRadius: "50%", background: "linear-gradient(135deg,#f97316,#db2777)", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, color: "#fff", border: "2px solid #f59e0b" }}>
                 {(user.displayName || user.email || "B").slice(0, 1).toUpperCase()}
               </div>
-              <div>
-                <div style={{ fontWeight: 800, fontSize: 19 }}>{user.displayName || "Blaze player"}</div>
-                <div style={{ color: "#d6d3d1", fontSize: 14 }}>{user.email}</div>
-                <div style={{ color: "#d6d3d1", fontSize: 14 }}>{user.country ?? ""} · <span style={{ color: "#4ade80" }}>✓ Signed in</span></div>
-              </div>
             </div>
-            {user.flagged && <div style={{ color: "#f87171", marginTop: 8 }}>This account is flagged for review.</div>}
-            <div style={{ display: "flex", gap: 12, marginTop: 18 }}>
-              <div style={{ flex: 1, background: "#0c0a09", borderRadius: 12, padding: 14, textAlign: "center" }}>
-                <div style={{ fontSize: 26, fontWeight: 800, color: "#fb923c" }}>{points.available}</div>
-                <div style={{ color: "#a8a29e", fontSize: 13 }}>Available points</div>
-                <div style={{ color: "#d6d3d1", fontSize: 12, marginTop: 4 }}>
-                  ≈ {(points.available * 0.0005).toFixed(3)} USDT · {Math.round(points.available * 3.072).toLocaleString()} MB
-                </div>
-              </div>
-              <div style={{ flex: 1, background: "#0c0a09", borderRadius: 12, padding: 14, textAlign: "center" }}>
-                <div style={{ fontSize: 26, fontWeight: 800 }}>{points.pending}</div>
-                <div style={{ color: "#a8a29e", fontSize: 13 }}>Pending points</div>
-                <div style={{ color: "#d6d3d1", fontSize: 12, marginTop: 4 }}>Clear after the safety hold</div>
-              </div>
-            </div>
-            <div style={{ color: "#a8a29e", fontSize: 12, marginTop: 12 }}>Device: {fp.slice(0, 14)}… · 1 account per device</div>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginTop: 16 }}>
+          {/* Profile line */}
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+            <div style={{ color: "#d6d3d1", fontSize: 14 }}>
+              Hey, <b style={{ color: "#fafaf9" }}>{user.displayName || "Player"}</b> · {user.country ?? ""} · <span style={{ color: "#4ade80" }}>✓ Signed in</span>
+              {user.flagged && <span style={{ color: "#f87171" }}> · Flagged for review</span>}
+            </div>
+            <button onClick={logout} style={{ background: "none", border: "none", color: "#a8a29e", cursor: "pointer", fontWeight: 700, fontSize: 13 }}>Log out</button>
+          </div>
+
+          {/* Hero banner */}
+          <div style={{ position: "relative", overflow: "hidden", borderRadius: 20, padding: "20px 18px 56px", background: "linear-gradient(120deg,#7c2d12 0%,#b91c1c 45%,#6d28d9 100%)" }}>
+            <div style={{ position: "absolute", right: -30, top: -30, width: 150, height: 150, borderRadius: "50%", background: "rgba(255,255,255,.12)" }} />
+            <div style={{ position: "absolute", right: 26, bottom: 34, fontSize: 74, transform: "rotate(8deg)" }}>🏆</div>
+            <span style={{ background: "#dc2626", color: "#fff", fontSize: 11, fontWeight: 900, padding: "3px 9px", borderRadius: 6, letterSpacing: 1 }}>● LIVE WEEKLY</span>
+            <div style={{ fontSize: 24, fontWeight: 900, lineHeight: 1.15, marginTop: 10, maxWidth: 240 }}>TOP 20 WIN USDT. EVERY WEEK.</div>
+            <p style={{ color: "#ffe4e6", margin: "8px 0 14px", maxWidth: 250, fontSize: 14 }}>Every game score climbs one leaderboard. Finish in the top 20 and get paid.</p>
+            <a href="/tournament" style={{ background: "#fafaf9", color: "#7f1d1d", fontWeight: 900, padding: "10px 18px", borderRadius: 10, textDecoration: "none", fontSize: 14 }}>View leaderboard</a>
+          </div>
+
+          {/* Wallet card overlapping the hero */}
+          <div style={{ margin: "-38px 10px 0", position: "relative", background: "#1c1917", border: "1px solid #44403c", borderRadius: 16, padding: "14px 16px", display: "flex", alignItems: "center", gap: 14, boxShadow: "0 14px 30px rgba(0,0,0,.5)" }}>
+            <div style={{ flex: 1 }}>
+              <div style={{ color: "#a8a29e", fontSize: 12, fontWeight: 700 }}>AVAILABLE</div>
+              <div style={{ fontSize: 21, fontWeight: 900, color: "#fb923c" }}>{points.available} pts</div>
+              <div style={{ color: "#d6d3d1", fontSize: 12 }}>≈ {(points.available * 0.0005).toFixed(3)} USDT · {Math.round(points.available * 3.072).toLocaleString()} MB</div>
+            </div>
+            <div style={{ width: 1, alignSelf: "stretch", background: "#292524" }} />
+            <div style={{ flex: 1 }}>
+              <div style={{ color: "#a8a29e", fontSize: 12, fontWeight: 700 }}>PENDING</div>
+              <div style={{ fontSize: 21, fontWeight: 900 }}>{points.pending} pts</div>
+              <div style={{ color: "#d6d3d1", fontSize: 12 }}>Clear after the safety hold</div>
+            </div>
+            <a href="/wallet" style={{ background: "#292524", border: "1px solid #44403c", color: "#fafaf9", borderRadius: 10, padding: "9px 12px", fontWeight: 800, textDecoration: "none", fontSize: 13 }}>Wallet →</a>
+          </div>
+
+          {/* Category chips */}
+          <div style={{ display: "flex", gap: 8, marginTop: 20, overflowX: "auto", paddingBottom: 4 }}>
+            {["🔥 All games", "⚡ Reaction", "🧠 Memory", "🎯 Precision", "🏆 Tournament"].map((c, i) => (
+              <span key={c} style={{ whiteSpace: "nowrap", padding: "8px 14px", borderRadius: 999, fontSize: 13.5, fontWeight: 800, background: i === 0 ? "#f97316" : "#1c1917", color: i === 0 ? "#1c0a00" : "#d6d3d1", border: "1px solid #292524" }}>{c}</span>
+            ))}
+          </div>
+
+          {/* Games grid */}
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "16px 0 10px" }}>
+            <h2 style={{ fontSize: 18, margin: 0 }}>Hot games</h2>
+            <a href="/hub" style={{ color: "#fb923c", fontSize: 13.5, fontWeight: 800, textDecoration: "none" }}>All →</a>
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
             {[
-              ["/hub", "🎮", "Play games"],
-              ["/wallet", "👛", "My wallet"],
-              ["/tournament", "🏆", "Tournament"],
-              ["/payouts", "💸", "Payouts"],
-            ].map(([href, icon, label]) => (
-              <a key={href} href={href} style={{ background: "#1c1917", border: "1px solid #292524", borderRadius: 14, padding: "16px", textDecoration: "none", color: "#fafaf9" }}>
-                <div style={{ fontSize: 22 }}>{icon}</div>
-                <div style={{ fontWeight: 800, marginTop: 6 }}>{label}</div>
+              { href: "/games/stroop-rush", art: "⚡", name: "Stroop Rush", tag: "REACTION · 60S", badge: "STREAK ×5", grad: "linear-gradient(140deg,#7c3aed,#db2777)" },
+              { href: "/games/pattern-recall", art: "🧠", name: "Pattern Recall", tag: "MEMORY · LEVELS", badge: "ENDLESS", grad: "linear-gradient(140deg,#0f766e,#22c55e)" },
+              { href: "/games/perfect-timing", art: "🎯", name: "Perfect Timing", tag: "PRECISION · 1 TAP", badge: "BONUS ×4", grad: "linear-gradient(140deg,#ea580c,#dc2626)" },
+              { href: "/tournament", art: "🏆", name: "Tournament", tag: "WEEKLY · TOP 20", badge: "USDT PRIZES", grad: "linear-gradient(140deg,#b45309,#eab308)" },
+            ].map(g => (
+              <a key={g.href} href={g.href} style={{ textDecoration: "none", color: "#fafaf9", borderRadius: 18, overflow: "hidden", background: "#1c1917", border: "1px solid #292524", display: "block" }}>
+                <div style={{ height: 104, background: g.grad, position: "relative", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                  <span style={{ fontSize: 52, filter: "drop-shadow(0 6px 10px rgba(0,0,0,.45))" }}>{g.art}</span>
+                  <span style={{ position: "absolute", top: 8, left: 8, background: "rgba(0,0,0,.45)", color: "#fff", fontSize: 10, fontWeight: 900, padding: "3px 8px", borderRadius: 999 }}>{g.badge}</span>
+                  <span style={{ position: "absolute", bottom: 8, right: 8, background: "#fafaf9", color: "#111", fontSize: 11, fontWeight: 900, padding: "4px 10px", borderRadius: 999 }}>▶ PLAY</span>
+                </div>
+                <div style={{ padding: "10px 12px 12px" }}>
+                  <div style={{ fontWeight: 800, fontSize: 15.5 }}>{g.name}</div>
+                  <div style={{ color: "#a8a29e", fontSize: 11.5, fontWeight: 700, letterSpacing: .4 }}>{g.tag}</div>
+                  <div style={{ color: "#d6d3d1", fontSize: 12, marginTop: 3 }}>10 score = 1 point</div>
+                </div>
               </a>
             ))}
           </div>
 
-          <h2 style={{ fontSize: 19, margin: "26px 0 10px" }}>Games</h2>
-          <div style={{ display: "grid", gap: 10 }}>
+          {/* Convert banner */}
+          <a href="/payouts" style={{ display: "flex", alignItems: "center", gap: 14, marginTop: 16, borderRadius: 18, padding: "16px", background: "linear-gradient(120deg,#052e12,#14532d)", border: "1px solid #166534", textDecoration: "none", color: "#fafaf9" }}>
+            <span style={{ fontSize: 34 }}>💸</span>
+            <span style={{ flex: 1 }}>
+              <span style={{ display: "block", fontWeight: 900, fontSize: 16 }}>Convert points → data or USDT</span>
+              <span style={{ color: "#bbf7d0", fontSize: 13 }}>1,000 pts = 0.5 USDT = 3,072 MB</span>
+            </span>
+            <span style={{ fontWeight: 900, fontSize: 18 }}>→</span>
+          </a>
+
+          <div style={{ color: "#57534e", fontSize: 11.5, textAlign: "center", marginTop: 16 }}>Device {fp.slice(0, 14)}… · 1 account per device · Fair play enforced</div>
+
+          {/* Bottom nav */}
+          <nav style={{ position: "fixed", left: 0, right: 0, bottom: 0, background: "rgba(12,10,9,.96)", borderTop: "1px solid #292524", display: "flex", justifyContent: "space-around", padding: "8px 4px 12px", zIndex: 50 }}>
             {[
-              ["/games/stroop-rush", "⚡", "Stroop Rush", "Pick the colour, not the word — 60s reaction battle"],
-              ["/games/pattern-recall", "🧠", "Pattern Recall", "Repeat the growing sequence from memory"],
-              ["/games/perfect-timing", "🎯", "Perfect Timing", "One tap — stop it in the perfect zone"],
-            ].map(([href, icon, name, desc]) => (
-              <div key={href} style={{ display: "flex", alignItems: "center", gap: 12, background: "#1c1917", border: "1px solid #292524", borderRadius: 14, padding: "13px 14px" }}>
-                <div style={{ fontSize: 24 }}>{icon}</div>
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontWeight: 800 }}>{name}</div>
-                  <div style={{ color: "#a8a29e", fontSize: 13 }}>{desc}</div>
-                </div>
-                <a href={href} style={{ background: "#f97316", color: "#1c0a00", fontWeight: 800, padding: "9px 16px", borderRadius: 10, textDecoration: "none" }}>Play</a>
-              </div>
+              ["/", "🏠", "Home", false],
+              ["/hub", "🎮", "Games", false],
+              ["/wallet", "👛", "Wallet", false],
+              ["/tournament", "🏆", "Ranks", false],
+              ["/account", "👤", "Account", true],
+            ].map(([href, icon, label, active]) => (
+              <a key={label as string} href={href as string} style={{ textDecoration: "none", textAlign: "center", color: active ? "#f97316" : "#a8a29e", fontSize: 11, fontWeight: 800, minWidth: 56 }}>
+                <div style={{ fontSize: 21 }}>{icon}</div>{label}
+              </a>
             ))}
-          </div>
-
-          <div style={{ marginTop: 18, borderRadius: 16, padding: 18, background: "linear-gradient(135deg,#431407,#1c0a00)", border: "1px solid #7c2d12" }}>
-            <div style={{ fontWeight: 800, fontSize: 17 }}>🏆 Weekly Tournament</div>
-            <p style={{ color: "#fed7aa", margin: "6px 0 12px" }}>Top 20 players split USDT prizes every week. Every game score counts.</p>
-            <a href="/tournament" style={{ color: "#fb923c", fontWeight: 800, textDecoration: "none" }}>View leaderboard →</a>
-          </div>
-
-          <button onClick={logout} style={{ width: "100%", marginTop: 18, padding: "12px", borderRadius: 10, background: "none", border: "1px solid #44403c", color: "#fafaf9", cursor: "pointer", fontWeight: 700 }}>Log out</button>
+          </nav>
         </div>
       )}
     </main>
