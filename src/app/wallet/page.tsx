@@ -21,7 +21,7 @@ const KIND_LABEL: Record<string, { icon: string; label: string }> = {
 function fmtDate(iso: string): string {
   return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 }
-function fmtUsdt(n: number): string { return n.toFixed(3); }
+function fmtUsdt(n: number): string { return n.toFixed(4); }
 function fmtMb(n: number): string { return parseFloat(n.toFixed(2)).toLocaleString(); }
 
 const card: React.CSSProperties = {
@@ -164,7 +164,7 @@ export default function WalletPage() {
             {/* Conversion rate */}
             <div style={card}>
               <h2 style={{ fontSize: 17, margin: "0 0 8px" }}>Conversion rate</h2>
-              <div style={{ fontSize: 20, fontWeight: 900, color: "#fb923c" }}>1,000 pts = 0.5 USDT = 30.72 MB</div>
+              <div style={{ fontSize: 20, fontWeight: 900, color: "#fb923c" }}>1,000 pts = 0.005 USDT = 30.72 MB</div>
               <p style={{ color: "#a8a29e", fontSize: 13, margin: "8px 0 0" }}>
                 Values on this page use the current rate. Only Available points can be converted.
               </p>
@@ -210,7 +210,7 @@ export default function WalletPage() {
       {(state === "guest" || state === "error") && (
         <div style={{ ...card, marginTop: 16 }}>
           <h2 style={{ fontSize: 17, margin: "0 0 8px" }}>Conversion rate</h2>
-          <div style={{ fontSize: 20, fontWeight: 900, color: "#fb923c" }}>1,000 pts = 0.5 USDT = 30.72 MB</div>
+          <div style={{ fontSize: 20, fontWeight: 900, color: "#fb923c" }}>1,000 pts = 0.005 USDT = 30.72 MB</div>
           <p style={{ color: "#a8a29e", fontSize: 13, margin: "8px 0 0" }}>
             Earn points in games, wait 7 days for them to become available, then convert to mobile data or USDT.
           </p>

@@ -17,8 +17,10 @@ export const dynamic = "force-dynamic";
 // Other stored statuses ('consumed', 'held') count in neither balance.
 //
 // Conversion anchor (corrected, admin-adjustable in admin_settings later):
-//   1,000 pts = 0.5 USDT = 30.72 MB  →  1 pt = 0.0005 USDT = 0.03072 MB
-const USDT_PER_POINT = 0.0005;
+//   1,000 pts = 0.005 USDT = 30.72 MB  →  1 pt = 0.000005 USDT = 0.03072 MB
+//   (Final anchor, correction #3: USDT side reduced 100x — points are
+//   easy to earn; MB side unchanged.)
+const USDT_PER_POINT = 0.000005;
 const MB_PER_POINT = 0.03072;
 
 type LedgerRow = {
@@ -75,12 +77,12 @@ export async function GET(req: Request) {
       available,
       pending,
       total: available + pending,
-      availableUsdt: +(available * USDT_PER_POINT).toFixed(4),
+      availableUsdt: +(available * USDT_PER_POINT).toFixed(6),
       availableMb: +(available * MB_PER_POINT).toFixed(2),
-      pendingUsdt: +(pending * USDT_PER_POINT).toFixed(4),
+      pendingUsdt: +(pending * USDT_PER_POINT).toFixed(6),
       pendingMb: +(pending * MB_PER_POINT).toFixed(2),
     },
-    conversion: { points: 1000, usdt: 0.5, mb: 30.72 },
+    conversion: { points: 1000, usdt: 0.005, mb: 30.72 },
     history,
   });
 }
