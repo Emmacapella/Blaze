@@ -1,0 +1,26 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+export async function pointsSummary(svc: SupabaseClient, userId: string) {
+  const { data } = await svc.from("points_ledger").select("amount, status").eq("user_id", userId);
+  let pending = 0, available = 0;
+  for (const row of data ?? []) {
+    if (row.status === "pending") pending += row.amount;
+    if (row.status === "available") available += row.amount;
+  }
+  return { pending, available };
+}
+
+/** Returns the other user's id if this device already belongs to someone else. */
+export async function deviceConflict(svc: SupabaseClient, fingerprint: string, userId: string) {
+  if (!fingerprint) return null;
+  const { data } = await svc.from("devices").select("user_id").eq("fingerprint_hash", fingerprint).maybeSingle();
+  return data && data.user_id !== userId ? data.user_id : null;
+}
+
+export async function recordDevice(svc: SupabaseClient, userId: string, fingerprint: string, userAgent: string) {
+  if (!fingerprint) return;
+  await svc.from("devices").upsert(
+    { user_id: userId, fingerprint_hash: fingerprint, user_agent: userAgent.slice(0, 300), last_seen_at: new Date().toISOString() },
+    { onConflict: "fingerprint_hash" },
+  );
+}

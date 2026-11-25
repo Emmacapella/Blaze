@@ -36,15 +36,21 @@ const btn: React.CSSProperties = {
   width: "100%", padding: "13px 14px", borderRadius: 10, border: "none", cursor: "pointer",
   background: "linear-gradient(90deg,#f97316,#f59e0b)", color: "#1c0a00", fontSize: 16, fontWeight: 800,
 };
+const tabBtn = (active: boolean): React.CSSProperties => ({
+  flex: 1, padding: "11px", borderRadius: 10, cursor: "pointer", fontWeight: 800, fontSize: 15,
+  border: "1px solid #44403c",
+  background: active ? "#f97316" : "#1c1917",
+  color: active ? "#1c0a00" : "#fafaf9",
+});
 
 export default function AccountPage() {
   const [user, setUser] = useState<BlazeUser | null>(null);
   const [points, setPoints] = useState<Points>({ pending: 0, available: 0 });
-  const [step, setStep] = useState<"form" | "code">("form");
+  const [mode, setMode] = useState<"signup" | "login">("signup");
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [country, setCountry] = useState("Nigeria");
-  const [code, setCode] = useState("");
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const [fp, setFp] = useState("");
@@ -63,70 +69,59 @@ export default function AccountPage() {
     }
   }, []);
 
-  async function sendCode() {
+  async function submit() {
     setBusy(true); setMsg("");
-    const r = await fetch("/api/auth/request-otp", {
+    const path = mode === "signup" ? "/api/auth/register" : "/api/auth/login";
+    const payload: Record<string, string> = { email, password, fingerprint: fp, userAgent: navigator.userAgent };
+    if (mode === "signup") { payload.displayName = displayName; payload.country = country; }
+    const r = await fetch(path, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email }),
+      body: JSON.stringify(payload),
     });
     const d = await r.json();
     setBusy(false);
-    if (!r.ok) { setMsg(d.error ?? "Could not send the code."); return; }
-    setStep("code");
-    setMsg("Code sent — check your email inbox (and spam folder).");
-  }
-
-  async function verify() {
-    setBusy(true); setMsg("");
-    const r = await fetch("/api/auth/verify-otp", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, token: code, displayName, country, fingerprint: fp, userAgent: navigator.userAgent }),
-    });
-    const d = await r.json();
-    setBusy(false);
-    if (!r.ok) { setMsg(d.error ?? "Verification failed."); return; }
+    if (!r.ok) { setMsg(d.error ?? "Something went wrong."); return; }
     setUser(d.user); setPoints(d.points);
     localStorage.setItem("blaze_user", JSON.stringify(d.user));
   }
 
   function logout() {
     localStorage.removeItem("blaze_user");
-    setUser(null); setStep("form"); setCode(""); setMsg("");
+    setUser(null); setPassword(""); setMsg("");
   }
 
   return (
     <main style={{ maxWidth: 480, margin: "0 auto", padding: "32px 20px 64px" }}>
       <div style={{ fontSize: 26, fontWeight: 800 }}>🔥 BLAZE</div>
-      <h1 style={{ fontSize: 30, margin: "14px 0 6px" }}>{user ? "Your account" : "Create your account"}</h1>
+      <h1 style={{ fontSize: 30, margin: "14px 0 6px" }}>{user ? "Your account" : mode === "signup" ? "Create your account" : "Welcome back"}</h1>
       <p style={{ color: "#d6d3d1", marginTop: 0 }}>
-        {user ? "Verified by email. Your points and progress live here." : "Sign up or log in with your email — we'll send you a one-time code. No password needed."}
+        {user ? "You're signed in. Your points and progress live here." : "Sign up or log in with your email and a password — no codes, no waiting."}
       </p>
 
       {msg && <div style={{ background: "#292524", border: "1px solid #44403c", borderRadius: 10, padding: "10px 14px", margin: "14px 0" }}>{msg}</div>}
 
-      {!user && step === "form" && (
+      {!user && (
         <div>
-          <input style={input} placeholder="Display name" value={displayName} onChange={e => setDisplayName(e.target.value)} />
+          <div style={{ display: "flex", gap: 10, marginBottom: 18 }}>
+            <button style={tabBtn(mode === "signup")} onClick={() => { setMode("signup"); setMsg(""); }}>Sign up</button>
+            <button style={tabBtn(mode === "login")} onClick={() => { setMode("login"); setMsg(""); }}>Log in</button>
+          </div>
+          {mode === "signup" && (
+            <>
+              <input style={input} placeholder="Display name" value={displayName} onChange={e => setDisplayName(e.target.value)} />
+              <select style={input} value={country} onChange={e => setCountry(e.target.value)}>
+                {COUNTRIES.map(c => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </>
+          )}
           <input style={input} placeholder="Email address" type="email" value={email} onChange={e => setEmail(e.target.value)} />
-          <select style={input} value={country} onChange={e => setCountry(e.target.value)}>
-            {COUNTRIES.map(c => <option key={c} value={c}>{c}</option>)}
-          </select>
-          <button style={btn} disabled={busy || !email} onClick={sendCode}>{busy ? "Sending…" : "Email me a code"}</button>
+          <input style={input} placeholder={mode === "signup" ? "Create a password (6+ characters)" : "Your password"} type="password" value={password} onChange={e => setPassword(e.target.value)} />
+          <button style={btn} disabled={busy || !email || password.length < 6} onClick={submit}>
+            {busy ? "Please wait…" : mode === "signup" ? "Create my account" : "Log in"}
+          </button>
           <p style={{ color: "#a8a29e", fontSize: 13 }}>
             One account per person and per device. Fair-play checks keep Blaze honest for everyone.
           </p>
-        </div>
-      )}
-
-      {!user && step === "code" && (
-        <div>
-          <input style={{ ...input, letterSpacing: 6, fontSize: 22, textAlign: "center" }}
-            placeholder="••••••" inputMode="numeric" maxLength={6} value={code}
-            onChange={e => setCode(e.target.value.replace(/\D/g, ""))} />
-          <button style={btn} disabled={busy || code.length < 6} onClick={verify}>{busy ? "Checking…" : "Verify & continue"}</button>
-          <button onClick={() => setStep("form")} style={{ background: "none", border: "none", color: "#fb923c", marginTop: 12, cursor: "pointer" }}>
-            ← Use a different email
-          </button>
         </div>
       )}
 
@@ -135,7 +130,7 @@ export default function AccountPage() {
           <div style={{ background: "#1c1917", border: "1px solid #292524", borderRadius: 16, padding: 20 }}>
             <div style={{ fontWeight: 800, fontSize: 18 }}>{user.displayName || "Blaze player"}</div>
             <div style={{ color: "#d6d3d1" }}>{user.email}</div>
-            <div style={{ color: "#d6d3d1" }}>{user.country ?? ""} · <span style={{ color: "#4ade80" }}>✓ Email verified</span></div>
+            <div style={{ color: "#d6d3d1" }}>{user.country ?? ""} · <span style={{ color: "#4ade80" }}>✓ Signed in</span></div>
             {user.flagged && <div style={{ color: "#f87171", marginTop: 8 }}>This account is flagged for review.</div>}
             <div style={{ display: "flex", gap: 12, marginTop: 16 }}>
               <div style={{ flex: 1, background: "#0c0a09", borderRadius: 12, padding: 14, textAlign: "center" }}>
