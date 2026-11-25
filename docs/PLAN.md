@@ -21,6 +21,6 @@
 - [ ] Custom domain when ready to launch
 
 ## Key rules
-- Conversion anchor: 1,000 points = 0.5 USDT = 30.72 MB (adjustable in admin; final MB rate follows data provider per-GB price)
+- Conversion anchor: 1,000 points = 0.005 USDT = 30.72 MB (adjustable in admin; final MB rate follows data provider per-GB price)
 - No hard earning cap. Safeguards: Pending -> Available hold, conversion against settled revenue only, anti-fraud circuit-breaker
 - Never disclose the internal 45% revenue share in user-facing copy

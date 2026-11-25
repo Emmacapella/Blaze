@@ -5,7 +5,7 @@
 --    (default 7 days, admin-adjustable). No weekly earning cap.
 --  * Users convert only against SETTLED ad revenue (internal tracking).
 --  * 1 account per phone number, 1 account per device fingerprint.
---  * Conversion anchor (admin-adjustable): 1,000 pts = 0.5 USDT = 30.72 MB.
+--  * Conversion anchor (admin-adjustable): 1,000 pts = 0.005 USDT = 30.72 MB.
 
 create extension if not exists "pgcrypto";
 
@@ -119,7 +119,7 @@ create table if not exists public.admin_settings (
 );
 
 insert into public.admin_settings (key, value) values
-  ('conversion', '{"points": 1000, "usdt": 0.5, "mb": 30.72}'::jsonb),
+  ('conversion', '{"points": 1000, "usdt": 0.005, "mb": 30.72}'::jsonb),
   ('points_hold_days', '7'::jsonb),
   ('revenue_share_percent', '45'::jsonb), -- internal only
   ('min_convert_points', '500'::jsonb),
