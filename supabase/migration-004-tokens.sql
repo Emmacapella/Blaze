@@ -1,7 +1,8 @@
--- Token layer (Emmanuel, 25 Nov 2026): games/ads earn TOKENS; after the hold
--- tokens convert automatically and the user is credited 45% of the token
--- amount as POINTS (Option A as amended by Emmanuel). Token rows keep the
--- gross amount for tracking: earned -> converted -> points credited.
+-- Token layer (Emmanuel, 25 Nov 2026): games/ads earn TOKENS. Tokens convert
+-- to POINTS (1:1) only when approved by the user's SETTLED ad revenue:
+-- convertible tokens = floor(settled revenue x 0.45 / USDT-per-point), so the
+-- points credited equal 45% of the revenue the user generated. Token rows
+-- keep gross amounts for tracking: earned -> approved -> points credited.
 -- Also restores the conversion anchor to 1,000 pts = 0.5 USDT = 3,072 MB:
 -- with points gated behind token approval, points are hard to get, so the
 -- original rate stands. Safe to run more than once.

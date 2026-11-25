@@ -52,10 +52,11 @@ create index if not exists points_ledger_user_idx
   on public.points_ledger (user_id, status, created_at);
 
 -- ---------- Tokens (raw earnings; convert to points on approval) ----------
--- Games and rewarded ads credit TOKENS. After the hold, tokens convert
--- automatically: the user is credited 45% of the token amount as points
--- (Emmanuel's model); Blaze retains the rest. Token rows keep gross amounts
--- for per-user tracking (earned -> converted -> points credited).
+-- Games and rewarded ads credit TOKENS. Tokens convert to points (1:1) only
+-- when APPROVED by the user's settled ad revenue: total convertible tokens
+-- = floor(settled revenue x 0.45 / USDT-per-point), so points credited always
+-- equal 45% of the revenue the user generated (Emmanuel's model). Token rows
+-- keep gross amounts for tracking (earned -> approved -> points credited).
 create type public.token_status as enum ('pending', 'converted', 'rejected');
 create table if not exists public.tokens_ledger (
   id uuid primary key default gen_random_uuid(),
