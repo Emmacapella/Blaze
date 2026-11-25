@@ -1,0 +1,483 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>Blaze Part 10 — Admin Panel</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0d0b09; --bg2:#141110; --card:#1a1613; --card2:#211c18; --line:#2e2721; --line2:#3a322a;
+    --text:#f7f2ec; --muted:#b8aca0; --faint:#8a7f74;
+    --flame:#ff5c0a; --flame2:#ff8a2a; --amber:#ffb020; --green:#2ecc71; --green-bg:#0f2a1c;
+    --red:#ff4d4d; --red-bg:#2b1212; --yellow-bg:#2b2110;
+    --radius:16px;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:"Manrope",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+  button,input,select{font:inherit}
+  button,[role="button"]{min-height:40px}
+  a{color:inherit}
+  .mono{font-family:"JetBrains Mono",monospace}
+
+  /* Top bar */
+  .topbar{position:sticky;top:0;z-index:30;background:rgba(13,11,9,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+  .topbar-in{max-width:1180px;margin:0 auto;padding:12px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:.02em}
+  .flame{width:36px;height:36px;border-radius:10px;background:var(--flame);display:grid;place-items:center;font-size:19px;flex:none}
+  .brand small{display:block;font-weight:600;color:var(--muted);letter-spacing:.08em;font-size:11px;text-transform:uppercase}
+  .brand strong{font-size:18px}
+  .badges{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+  .badge{font-size:11px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;padding:7px 10px;border-radius:999px;border:1px solid var(--line2)}
+  .badge.internal{color:#ffb38a;border-color:#5a2e12;background:#241408}
+  .badge.demo{color:var(--muted)}
+  .nav{max-width:1180px;margin:0 auto;padding:0 16px 12px;display:flex;gap:8px;flex-wrap:wrap}
+  .nav a{text-decoration:none;font-size:13.5px;font-weight:700;color:var(--muted);padding:9px 14px;border-radius:999px;border:1px solid var(--line);background:var(--bg2)}
+  .nav a:hover,.nav a:focus{color:var(--text);border-color:var(--flame)}
+
+  .wrap{max-width:1180px;margin:0 auto;padding:20px 16px 56px}
+  .hero{padding:8px 0 4px}
+  .hero h1{font-size:clamp(26px,4vw,38px);line-height:1.05;margin:0 0 8px;letter-spacing:-.02em}
+  .hero h1 span{color:var(--flame2)}
+  .hero p{margin:0;color:var(--muted);font-size:15px;line-height:1.6;max-width:680px}
+  .hero p strong{color:var(--text)}
+
+  /* Stats */
+  .stats{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:20px 0 8px}
+  @media(min-width:760px){.stats{grid-template-columns:repeat(3,1fr)}}
+  @media(min-width:1020px){.stats{grid-template-columns:repeat(6,1fr)}}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px}
+  .stat .label{font-size:11px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--faint);line-height:1.4}
+  .stat .value{font-size:24px;font-weight:800;margin:6px 0 2px;letter-spacing:-.02em}
+  .stat .sub{font-size:12.5px;color:var(--muted);line-height:1.45}
+  .stat.hot{border-color:#5a2e12;background:linear-gradient(180deg,#241408,#1a1613)}
+  .stat .value.orange{color:var(--flame2)}
+  .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--amber);vertical-align:2px;margin-right:5px}
+
+  section{margin-top:30px;scroll-margin-top:118px}
+  .sec-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+  .sec-head h2{margin:0;font-size:21px;letter-spacing:-.01em}
+  .sec-head p{margin:4px 0 0;color:var(--muted);font-size:13.5px;line-height:1.55;max-width:640px}
+  .sec-num{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--flame2);font-weight:700;letter-spacing:.08em}
+
+  /* Anchor banner */
+  .anchor{background:#241408;border:1px solid #5a2e12;border-radius:var(--radius);padding:16px;display:flex;gap:16px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+  .anchor .big{font-size:18px;font-weight:800}
+  .anchor .big b{color:var(--flame2)}
+  .anchor p{margin:4px 0 0;color:#d8c4b2;font-size:13px;line-height:1.55;max-width:620px}
+  .anchor .live{font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--amber);border:1px solid #5a4312;padding:8px 10px;border-radius:999px;white-space:nowrap}
+
+  /* Settings grid */
+  .grid2{display:grid;grid-template-columns:1fr;gap:12px}
+  @media(min-width:860px){.grid2{grid-template-columns:1fr 1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px}
+  .card h3{margin:0 0 4px;font-size:16px}
+  .card .desc{margin:0 0 14px;color:var(--muted);font-size:13px;line-height:1.55}
+  .field{margin-bottom:12px}
+  .field label{display:block;font-size:12px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+  .field .row{display:flex;gap:8px;align-items:stretch}
+  .field input{flex:1;min-width:0;background:var(--bg);border:1px solid var(--line2);color:var(--text);border-radius:10px;padding:11px 12px;font-weight:700;min-height:44px}
+  .field input:focus{outline:2px solid var(--flame);outline-offset:1px;border-color:transparent}
+  .unit{align-self:center;font-size:13px;font-weight:700;color:var(--faint);white-space:nowrap;min-width:44px}
+  .hint{font-size:12.5px;color:var(--faint);line-height:1.55;margin:6px 0 0}
+  .hint strong{color:var(--muted)}
+  .save-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+  .btn{border:0;border-radius:10px;padding:10px 16px;font-weight:800;font-size:14px;cursor:pointer;min-height:42px}
+  .btn-primary{background:var(--flame);color:#fff}
+  .btn-primary:hover{background:#e64f00}
+  .btn-ghost{background:transparent;color:var(--text);border:1px solid var(--line2)}
+  .btn-ghost:hover{border-color:var(--flame2);color:var(--flame2)}
+  .btn-sm{padding:7px 12px;min-height:38px;font-size:13px;border-radius:9px}
+  .btn-danger{background:transparent;border:1px solid #6b2323;color:#ff8a8a}
+  .btn-ok{background:var(--green-bg);border:1px solid #1d5c38;color:#7ee2a8}
+  .saved-note{font-size:13px;color:var(--green);font-weight:700;display:none}
+  .saved-note.show{display:inline}
+  .admin-only{display:inline-block;font-size:10.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#ffb38a;background:#241408;border:1px solid #5a2e12;padding:3px 7px;border-radius:999px;vertical-align:2px;margin-left:6px}
+  .no-cap{display:flex;gap:10px;background:var(--green-bg);border:1px solid #1d5c38;border-radius:12px;padding:12px 14px;font-size:13.5px;line-height:1.55;color:#bfe9d2}
+  .no-cap strong{color:#fff}
+
+  /* Tournament split */
+  table{width:100%;border-collapse:collapse}
+  .split-table th,.split-table td{text-align:left;padding:9px 10px;font-size:13.5px;border-bottom:1px solid var(--line)}
+  .split-table th{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--faint)}
+  .split-table td:last-child,.split-table th:last-child{text-align:right}
+  .split-table tr:last-child td{border-bottom:0;font-weight:800}
+
+  /* Users */
+  .toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .search{flex:1;min-width:200px;background:var(--card);border:1px solid var(--line2);color:var(--text);border-radius:10px;padding:11px 12px;min-height:44px}
+  .search:focus{outline:2px solid var(--flame);outline-offset:1px}
+  .filter-btn{border:1px solid var(--line2);background:var(--card);color:var(--muted);border-radius:999px;padding:8px 14px;font-weight:700;font-size:13px;cursor:pointer}
+  .filter-btn.active{background:var(--flame);border-color:var(--flame);color:#fff}
+  .table-card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+  .users-table th{background:var(--bg2);text-align:left;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);padding:12px 14px;border-bottom:1px solid var(--line)}
+  .users-table td{padding:13px 14px;border-bottom:1px solid var(--line);font-size:14px;vertical-align:top}
+  .users-table tr:last-child td{border-bottom:0}
+  .phone{font-weight:800;white-space:nowrap}
+  .fp{font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--muted);word-break:break-all}
+  .pts{font-weight:800;white-space:nowrap}
+  .pts small{display:block;font-weight:600;color:var(--faint);font-size:11.5px}
+  .pill{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.04em;padding:5px 9px;border-radius:999px;white-space:nowrap}
+  .pill.clear{background:var(--green-bg);color:#7ee2a8}
+  .pill.flagged{background:var(--red-bg);color:#ff9a9a}
+  .pill.review{background:var(--yellow-bg);color:#ffd166}
+  .actions{display:flex;gap:6px;flex-wrap:wrap}
+  @media(max-width:760px){
+    .users-table thead{display:none}
+    .users-table,.users-table tbody,.users-table tr,.users-table td{display:block;width:100%}
+    .users-table tr{padding:8px 0;border-bottom:1px solid var(--line)}
+    .users-table td{border:0;padding:6px 14px}
+    .users-table td::before{content:attr(data-label);display:block;font-size:10.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);margin-bottom:2px}
+  }
+
+  /* Payouts */
+  .payout{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:10px}
+  .payout.done{opacity:.62}
+  .payout .who{font-weight:800;font-size:15px}
+  .payout .meta{color:var(--muted);font-size:13px;line-height:1.6;margin-top:3px}
+  .payout .amount{font-size:20px;font-weight:800;letter-spacing:-.01em}
+  .payout .amount small{display:block;font-size:12px;color:var(--faint);font-weight:600}
+  .status-line{font-size:13px;font-weight:800;margin-top:6px}
+  .status-line.approved{color:var(--green)} .status-line.rejected{color:var(--red)}
+
+  /* Review panel */
+  .review-panel{display:none;background:var(--card2);border:1px solid var(--line2);border-radius:var(--radius);padding:18px;margin-top:12px}
+  .review-panel.open{display:block}
+  .review-panel h3{margin:0 0 10px;font-size:16px}
+  .kv{display:grid;grid-template-columns:1fr;gap:8px;font-size:14px}
+  @media(min-width:640px){.kv{grid-template-columns:1fr 1fr}}
+  .kv div{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+  .kv span{display:block;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);margin-bottom:3px}
+
+  .test{background:var(--bg2);border:1px dashed var(--line2);border-radius:var(--radius);padding:18px}
+  .test h2{margin:0 0 10px;font-size:18px}
+  .test ol{margin:0;padding-left:20px;color:var(--muted);font-size:14px;line-height:1.9}
+  .test ol strong{color:var(--text)}
+  footer{margin-top:28px;color:var(--faint);font-size:12.5px;line-height:1.6;text-align:center}
+
+  #toast{position:fixed;left:50%;transform:translateX(-50%) translateY(20px);bottom:18px;z-index:60;background:#fff;color:#14100c;font-weight:800;font-size:14px;padding:12px 18px;border-radius:12px;opacity:0;pointer-events:none;transition:.25s;max-width:calc(100vw - 32px);text-align:center;box-shadow:0 12px 32px rgba(0,0,0,.45)}
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <div class="brand"><span class="flame" aria-hidden="true">🔥</span><span><small>Blaze · Part 10</small><strong>Admin Panel</strong></span></div>
+    <div class="badges"><span class="badge internal">Internal · Admin only</span><span class="badge demo">Demo data</span></div>
+  </div>
+  <nav class="nav" aria-label="Admin sections">
+    <a href="#overview">Overview</a><a href="#settings">Settings</a><a href="#users">Users &amp; fraud</a><a href="#payouts">Payout approvals</a><a href="#test">Test steps</a>
+  </nav>
+</header>
+
+<main class="wrap">
+  <div class="hero">
+    <h1>Run Blaze from <span>one place.</span></h1>
+    <p>Conversion rates, safeguards, flagged accounts and payout approvals. <strong>Nothing here is shown to players</strong> — the revenue share and fraud thresholds on this page are internal only.</p>
+  </div>
+
+  <!-- OVERVIEW -->
+  <section id="overview" aria-label="Overview">
+    <div class="stats">
+      <div class="stat"><div class="label">Total users · demo</div><div class="value" id="statUsers">12,847</div><div class="sub">+312 this week</div></div>
+      <div class="stat"><div class="label">Ad revenue · estimated</div><div class="value">$4,820</div><div class="sub">Not yet confirmed by ad network</div></div>
+      <div class="stat hot"><div class="label">Ad revenue · settled</div><div class="value orange">$3,914</div><div class="sub">Confirmed — conversions draw on this</div></div>
+      <div class="stat"><div class="label">Points issued · total</div><div class="value">8.42M</div><div class="sub">1.96M still pending</div></div>
+      <div class="stat"><div class="label">Payouts pending</div><div class="value" id="statPayouts">4</div><div class="sub">Waiting for approval below</div></div>
+      <div class="stat"><div class="label">Flagged accounts</div><div class="value" id="statFlagged">2</div><div class="sub">Need review in Users &amp; fraud</div></div>
+    </div>
+    <p class="hint" style="margin-top:8px"><span class="dot"></span><strong style="color:var(--muted)">Estimated vs settled matters:</strong> players only convert points against <strong style="color:var(--text)">settled</strong> revenue, after the pending hold — never against same-day estimates.</p>
+  </section>
+
+  <!-- SETTINGS -->
+  <section id="settings">
+    <div class="sec-head">
+      <div><div class="sec-num">01 — SETTINGS</div><h2>Rates &amp; safeguards</h2><p>Every value is editable. Saving updates the live anchor and split preview on this page (demo — no server yet).</p></div>
+    </div>
+
+    <div class="anchor" role="status" aria-live="polite">
+      <div><div class="big" id="anchorText">1,000 points &nbsp;=&nbsp; <b>0.50 USDT</b> &nbsp;=&nbsp; <b>3,072 MB</b></div><p>The anchor rate. Change any of the three values in Conversion rates and this line updates when you save.</p></div>
+      <span class="live">● Live anchor</span>
+    </div>
+
+    <div class="grid2" style="margin-top:12px">
+      <!-- Conversion -->
+      <div class="card">
+        <h3>Conversion rates</h3>
+        <p class="desc">What a block of points is worth when a player converts to USDT or to mobile data.</p>
+        <div class="field"><label for="inPoints">Points per block</label><div class="row"><input id="inPoints" type="number" min="1" step="1" value="1000"><span class="unit">points</span></div></div>
+        <div class="field"><label for="inUsdt">USDT per block</label><div class="row"><input id="inUsdt" type="number" min="0" step="0.01" value="0.5"><span class="unit">USDT</span></div></div>
+        <div class="field"><label for="inMb">MB per block</label><div class="row"><input id="inMb" type="number" min="0" step="1" value="3072"><span class="unit">MB</span></div>
+        <p class="hint">⚠ <strong>MB follows the data provider:</strong> set this from the provider's per-GB price so an MB redemption never costs Blaze more than the USDT value it replaces. 3,072 MB = 3 GB at the current anchor.</p>
+        <div class="save-row"><button class="btn btn-primary" data-save="conversion">Save conversion rates</button><span class="saved-note" id="saved-conversion">✓ Saved</span></div>
+      </div>
+
+      <!-- Safeguards -->
+      <div class="card">
+        <h3>Safeguards <span class="admin-only">Admin only</span></h3>
+        <p class="desc">The approved model: no earning cap — protection comes from the hold, the settled-revenue limit, and the circuit-breaker.</p>
+        <div class="field"><label for="inShare">Ad revenue share paid as points</label><div class="row"><input id="inShare" type="number" min="1" max="100" step="1" value="45"><span class="unit">%</span></div><p class="hint">Internal only — never shown on public pages. Players see points earned, not this percentage.</p></div>
+        <div class="field"><label for="inHold">Pending → available hold</label><div class="row"><input id="inHold" type="number" min="0" step="1" value="7"><span class="unit">days</span></div></div>
+        <div class="field"><label for="inBreaker">Anti-fraud circuit-breaker</label><div class="row"><input id="inBreaker" type="number" min="0" step="100" value="6000"><span class="unit">pts / day</span></div><p class="hint">Earning above this in 24h auto-flags the account for review. It is a fraud tripwire, not a cap — genuine players are unaffected.</p></div>
+        <div class="no-cap"><span aria-hidden="true">✓</span><span><strong>No weekly earning cap.</strong> There is deliberately no cap setting here — a genuine player's earning also grows Blaze's revenue.</span></div>
+        <div class="save-row"><button class="btn btn-primary" data-save="safeguards">Save safeguards</button><span class="saved-note" id="saved-safeguards">✓ Saved</span></div>
+      </div>
+
+      <!-- Tournament -->
+      <div class="card">
+        <h3>Weekly tournament</h3>
+        <p class="desc">Open to all players. Prizes in USDT, paid to the top 20 only.</p>
+        <div class="field"><label for="inPool">Prize pool</label><div class="row"><input id="inPool" type="number" min="0" step="10" value="500"><span class="unit">USDT</span></div></div>
+        <table class="split-table" aria-label="Top 20 prize split">
+          <thead><tr><th>Place</th><th>Share</th><th>Payout</th></tr></thead>
+          <tbody id="splitBody"></tbody>
+        </table>
+        <div class="save-row"><button class="btn btn-primary" data-save="tournament">Save tournament</button><span class="saved-note" id="saved-tournament">✓ Saved</span></div>
+      </div>
+
+      <!-- Withdrawals -->
+      <div class="card">
+        <h3>Minimum withdrawals</h3>
+        <p class="desc">Players can only request a payout at or above these amounts, and only from <strong style="color:var(--text)">available</strong> points backed by settled revenue.</p>
+        <div class="field"><label for="inMinUsdt">Minimum USDT withdrawal</label><div class="row"><input id="inMinUsdt" type="number" min="0" step="0.5" value="5"><span class="unit">USDT</span></div></div>
+        <div class="field"><label for="inMinMb">Minimum data redemption</label><div class="row"><input id="inMinMb" type="number" min="0" step="64" value="1024"><span class="unit">MB</span></div></div>
+        <div class="field"><label for="inMinPts">Minimum points to convert</label><div class="row"><input id="inMinPts" type="number" min="0" step="100" value="1000"><span class="unit">points</span></div></div>
+        <p class="hint">At the current anchor, the USDT minimum equals <strong id="minUsdtInPts">10,000 points</strong>.</p>
+        <div class="save-row"><button class="btn btn-primary" data-save="withdrawals">Save minimums</button><span class="saved-note" id="saved-withdrawals">✓ Saved</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- USERS -->
+  <section id="users">
+    <div class="sec-head">
+      <div><div class="sec-num">02 — USERS &amp; FRAUD</div><h2>Users &amp; device review</h2><p>Demo accounts. One account per phone and per device — duplicates and breaker trips land here flagged.</p></div>
+    </div>
+    <div class="toolbar" style="margin-bottom:12px">
+      <input class="search" id="userSearch" type="search" placeholder="Search phone or fingerprint…" aria-label="Search users">
+      <button class="filter-btn active" data-filter="all">All</button>
+      <button class="filter-btn" data-filter="flagged">Flagged only</button>
+      <button class="filter-btn" data-filter="clear">Clear only</button>
+    </div>
+    <div class="table-card">
+      <table class="users-table" aria-label="Demo users">
+        <thead><tr><th>Phone</th><th>Device fingerprint</th><th>Points</th><th>Status</th><th>Actions</th></tr></thead>
+        <tbody id="usersBody"></tbody>
+      </table>
+      <p id="noUsers" style="display:none;padding:18px;color:var(--muted);font-size:14px;margin:0">No demo users match that search.</p>
+    </div>
+
+    <div class="review-panel" id="reviewPanel" aria-live="polite">
+      <h3 id="reviewTitle">Review</h3>
+      <div class="kv" id="reviewKv"></div>
+      <div class="save-row">
+        <button class="btn btn-ok btn-sm" id="reviewClear">Clear flag — account is genuine</button>
+        <button class="btn btn-danger btn-sm" id="reviewKeep">Keep flagged</button>
+        <button class="btn btn-ghost btn-sm" id="reviewClose">Close</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- PAYOUTS -->
+  <section id="payouts">
+    <div class="sec-head">
+      <div><div class="sec-num">03 — PAYOUT APPROVALS</div><h2>Payout queue</h2><p>Demo requests. Approving or rejecting updates the pending count in Overview. In production, approval would release USDT or data to the player.</p></div>
+    </div>
+    <div id="payoutList"></div>
+    <p id="noPayouts" style="display:none;color:var(--muted);font-size:14px">Queue clear — no payouts waiting.</p>
+  </section>
+
+  <!-- TEST -->
+  <section id="test">
+    <div class="test">
+      <h2>🧪 Test Part 10 v1</h2>
+      <ol>
+        <li><strong>Change a rate:</strong> set MB per block to <strong>2048</strong>, tap <strong>Save conversion rates</strong> — the orange anchor line at the top of Settings updates.</li>
+        <li><strong>Check safeguards:</strong> confirm hold = <strong>7 days</strong>, share = <strong>45%</strong>, and that there is <strong>no weekly cap</strong> field anywhere.</li>
+        <li><strong>Resize the pool:</strong> set the tournament pool to <strong>1000</strong> and save — every top-20 payout in the split table doubles.</li>
+        <li><strong>Review a flag:</strong> in Users, tap <strong>Review</strong> on a flagged account, then <strong>Clear flag</strong> — its status and the Overview flagged count update.</li>
+        <li><strong>Clear the queue:</strong> approve or reject each payout — the <strong>Payouts pending</strong> stat counts down to 0.</li>
+      </ol>
+    </div>
+  </section>
+
+  <footer>Blaze Part 10 v1 — Admin Panel prototype. All users, payouts and revenue figures on this page are demo data for review; nothing is connected to a live backend yet.</footer>
+</main>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function(){
+  "use strict";
+  var $ = function(id){ return document.getElementById(id); };
+  var toastTimer = null;
+  function toast(msg){
+    var t = $("toast"); t.textContent = msg; t.classList.add("show");
+    clearTimeout(toastTimer); toastTimer = setTimeout(function(){ t.classList.remove("show"); }, 2600);
+  }
+  function num(id, fallback){ var v = parseFloat($(id).value); return isNaN(v) ? fallback : v; }
+  function fmt(n){ return n.toLocaleString("en-US"); }
+  function fmtUsdt(n){ return (Math.round(n*100)/100).toLocaleString("en-US",{minimumFractionDigits:2, maximumFractionDigits:2}); }
+
+  /* ---------- Tournament split ---------- */
+  var SPLIT = [
+    {place:"1st", pct:30},{place:"2nd", pct:18},{place:"3rd", pct:12},{place:"4th", pct:8},{place:"5th", pct:6},
+    {place:"6th – 10th · each", pct:3, count:5},{place:"11th – 20th · each", pct:1.1, count:10}
+  ];
+  function renderSplit(){
+    var pool = num("inPool", 500), html = "", totalPct = 0, totalPay = 0;
+    SPLIT.forEach(function(r){
+      var count = r.count || 1, pay = pool * r.pct / 100;
+      totalPct += r.pct * count; totalPay += pay * count;
+      html += "<tr><td>"+r.place+"</td><td>"+r.pct+"%</td><td class='mono'>"+fmtUsdt(pay)+" USDT</td></tr>";
+    });
+    html += "<tr><td>Top 20 total</td><td>"+(Math.round(totalPct*10)/10)+"%</td><td class='mono'>"+fmtUsdt(totalPay)+" USDT</td></tr>";
+    $("splitBody").innerHTML = html;
+  }
+
+  /* ---------- Anchor + minimums ---------- */
+  function renderAnchor(){
+    var pts = num("inPoints",1000), usdt = num("inUsdt",0.5), mb = num("inMb",3072);
+    $("anchorText").innerHTML = fmt(pts)+" points &nbsp;=&nbsp; <b>"+fmtUsdt(usdt)+" USDT</b> &nbsp;=&nbsp; <b>"+fmt(mb)+" MB</b>";
+    var minUsdt = num("inMinUsdt",5);
+    var inPts = usdt > 0 ? Math.round(minUsdt / usdt * pts) : 0;
+    $("minUsdtInPts").textContent = fmt(inPts)+" points";
+  }
+
+  /* ---------- Saves ---------- */
+  document.querySelectorAll("[data-save]").forEach(function(btn){
+    btn.addEventListener("click", function(){
+      var key = btn.getAttribute("data-save");
+      if(key === "conversion"){
+        if(num("inPoints",0) <= 0 || num("inUsdt",-1) < 0 || num("inMb",-1) < 0){ toast("⚠ Check the conversion values — points must be above 0."); return; }
+        renderAnchor();
+      }
+      if(key === "tournament"){ renderSplit(); }
+      if(key === "withdrawals"){ renderAnchor(); }
+      if(key === "safeguards"){
+        var share = num("inShare",45);
+        if(share < 1 || share > 100){ toast("⚠ Revenue share must be between 1% and 100%."); return; }
+      }
+      var note = $("saved-"+key);
+      if(note){ note.classList.add("show"); setTimeout(function(){ note.classList.remove("show"); }, 3000); }
+      toast("✓ Settings saved (demo — held on this page only)");
+    });
+  });
+  ["inPool"].forEach(function(id){ $(id).addEventListener("input", renderSplit); });
+
+  /* ---------- Users ---------- */
+  var users = [
+    {id:1, phone:"+234 803 555 0142", fp:"fp_9f2ac41d · Android 14 · Pixel 8", pending:1240, available:8630, status:"clear", note:"Normal play pattern. No duplicates."},
+    {id:2, phone:"+234 705 555 0198", fp:"fp_41bd77e0 · Android 13 · Galaxy A54", pending:6920, available:410, status:"flagged", note:"Circuit-breaker tripped: 6,420 pts in one day. Same fingerprint seen on a second signup attempt."},
+    {id:3, phone:"+234 909 555 0117", fp:"fp_c07e19ab · iOS 17 · iPhone 12", pending:0, available:15240, status:"clear", note:"Tournament regular. Top-20 finisher twice."},
+    {id:4, phone:"+234 813 555 0163", fp:"fp_41bd77e0 · Android 13 · Galaxy A54", pending:3180, available:0, status:"flagged", note:"Duplicate device fingerprint — matches +234 705 555 0198. Possible second account on one phone."},
+    {id:5, phone:"+234 706 555 0129", fp:"fp_77aa03c5 · Android 12 · Tecno Spark 20", pending:860, available:2940, status:"review", note:"Unusual session times (02:00–04:00 daily). Watching before deciding."},
+    {id:6, phone:"+234 815 555 0171", fp:"fp_e512bd90 · iOS 18 · iPhone 14", pending:430, available:5110, status:"clear", note:"Steady earner, well under the breaker threshold."}
+  ];
+  var filter = "all", reviewingId = null;
+
+  function statusPill(s){
+    if(s === "flagged") return "<span class='pill flagged'>⛔ Flagged</span>";
+    if(s === "review") return "<span class='pill review'>👁 Under review</span>";
+    return "<span class='pill clear'>✓ Clear</span>";
+  }
+  function renderUsers(){
+    var q = $("userSearch").value.trim().toLowerCase(), rows = "", shown = 0;
+    users.forEach(function(u){
+      var matchQ = !q || u.phone.toLowerCase().indexOf(q) > -1 || u.fp.toLowerCase().indexOf(q) > -1;
+      var matchF = filter === "all" || (filter === "flagged" && u.status !== "clear") || (filter === "clear" && u.status === "clear");
+      if(!matchQ || !matchF) return;
+      shown++;
+      var flagBtn = u.status === "clear"
+        ? "<button class='btn btn-danger btn-sm' data-act='flag' data-id='"+u.id+"'>Flag</button>"
+        : "<button class='btn btn-ok btn-sm' data-act='unflag' data-id='"+u.id+"'>Clear flag</button>";
+      rows += "<tr><td data-label='Phone'><span class='phone'>"+u.phone+"</span></td>"
+        + "<td data-label='Device fingerprint'><span class='fp'>"+u.fp+"</span></td>"
+        + "<td data-label='Points'><span class='pts'>"+fmt(u.available)+" avail.<small>"+fmt(u.pending)+" pending</small></span></td>"
+        + "<td data-label='Status'>"+statusPill(u.status)+"</td>"
+        + "<td data-label='Actions'><span class='actions'><button class='btn btn-ghost btn-sm' data-act='review' data-id='"+u.id+"'>Review</button>"+flagBtn+"</span></td></tr>";
+    });
+    $("usersBody").innerHTML = rows;
+    $("noUsers").style.display = shown ? "none" : "block";
+    $("statFlagged").textContent = users.filter(function(u){ return u.status === "flagged"; }).length;
+    bindUserButtons();
+  }
+  function bindUserButtons(){
+    document.querySelectorAll("[data-act]").forEach(function(b){
+      b.addEventListener("click", function(){
+        var id = parseInt(b.getAttribute("data-id"),10), act = b.getAttribute("data-act");
+        var u = users.filter(function(x){ return x.id === id; })[0]; if(!u) return;
+        if(act === "flag"){ u.status = "flagged"; toast("⛔ "+u.phone+" flagged for review"); renderUsers(); }
+        if(act === "unflag"){ u.status = "clear"; toast("✓ Flag cleared for "+u.phone); renderUsers(); }
+        if(act === "review"){ openReview(u); }
+      });
+    });
+  }
+  function openReview(u){
+    reviewingId = u.id;
+    $("reviewTitle").textContent = "Review — " + u.phone;
+    $("reviewKv").innerHTML =
+      "<div><span>Device fingerprint</span>"+u.fp+"</div>"
+      + "<div><span>Status</span>"+(u.status === "flagged" ? "Flagged" : u.status === "review" ? "Under review" : "Clear")+"</div>"
+      + "<div><span>Available points</span>"+fmt(u.available)+" pts</div>"
+      + "<div><span>Pending points</span>"+fmt(u.pending)+" pts (inside hold period)</div>"
+      + "<div style='grid-column:1/-1'><span>Reviewer note</span>"+u.note+"</div>";
+    $("reviewPanel").classList.add("open");
+    $("reviewPanel").scrollIntoView({behavior:"smooth", block:"nearest"});
+  }
+  $("reviewClear").addEventListener("click", function(){
+    var u = users.filter(function(x){ return x.id === reviewingId; })[0]; if(!u) return;
+    u.status = "clear"; $("reviewPanel").classList.remove("open"); renderUsers(); toast("✓ Flag cleared — "+u.phone+" is genuine");
+  });
+  $("reviewKeep").addEventListener("click", function(){ $("reviewPanel").classList.remove("open"); toast("Account stays flagged"); });
+  $("reviewClose").addEventListener("click", function(){ $("reviewPanel").classList.remove("open"); });
+  $("userSearch").addEventListener("input", renderUsers);
+  document.querySelectorAll("[data-filter]").forEach(function(b){
+    b.addEventListener("click", function(){
+      document.querySelectorAll("[data-filter]").forEach(function(x){ x.classList.remove("active"); });
+      b.classList.add("active"); filter = b.getAttribute("data-filter"); renderUsers();
+    });
+  });
+
+  /* ---------- Payouts ---------- */
+  var payouts = [
+    {id:1, who:"+234 909 555 0117", type:"USDT withdrawal", detail:"Wallet · TRC20 · requested today, 09:12", amount:"25.00 USDT", equiv:"50,000 points · available, settled-backed", state:"pending"},
+    {id:2, who:"+234 803 555 0142", type:"Data redemption", detail:"MTN · to own number · requested today, 08:47", amount:"3,072 MB", equiv:"1,000 points · available, settled-backed", state:"pending"},
+    {id:3, who:"+234 815 555 0171", type:"USDT withdrawal", detail:"Wallet · TRC20 · requested yesterday, 21:30", amount:"12.50 USDT", equiv:"25,000 points · available, settled-backed", state:"pending"},
+    {id:4, who:"+234 706 555 0129", type:"Data redemption", detail:"Airtel · to own number · requested yesterday, 19:05", amount:"6,144 MB", equiv:"2,000 points · available, settled-backed", state:"pending"}
+  ];
+  function renderPayouts(){
+    var html = "", pending = 0;
+    payouts.forEach(function(p){
+      if(p.state === "pending") pending++;
+      var controls = p.state === "pending"
+        ? "<span class='actions'><button class='btn btn-primary btn-sm' data-pay='approve' data-id='"+p.id+"'>Approve</button><button class='btn btn-danger btn-sm' data-pay='reject' data-id='"+p.id+"'>Reject</button></span>"
+        : "<div class='status-line "+p.state+"'>"+(p.state === "approved" ? "✓ Approved — payout released (demo)" : "✕ Rejected — points returned to available balance (demo)")+"</div>";
+      html += "<div class='payout"+(p.state === "pending" ? "" : " done")+"'><div><div class='who'>"+p.who+" · "+p.type+"</div><div class='meta'>"+p.detail+"<br>"+p.equiv+"</div></div>"
+        + "<div style='text-align:right'><div class='amount'>"+p.amount+"<small>payout value</small></div><div style='margin-top:8px'>"+controls+"</div></div></div>";
+    });
+    $("payoutList").innerHTML = html;
+    $("statPayouts").textContent = pending;
+    $("noPayouts").style.display = pending ? "none" : "block";
+    document.querySelectorAll("[data-pay]").forEach(function(b){
+      b.addEventListener("click", function(){
+        var p = payouts.filter(function(x){ return x.id === parseInt(b.getAttribute("data-id"),10); })[0]; if(!p) return;
+        p.state = b.getAttribute("data-pay") === "approve" ? "approved" : "rejected";
+        toast(p.state === "approved" ? "✓ Payout approved for "+p.who : "✕ Payout rejected for "+p.who);
+        renderPayouts();
+      });
+    });
+  }
+
+  renderSplit(); renderAnchor(); renderUsers(); renderPayouts();
+})();
+</script>
+</body>
+</html>
