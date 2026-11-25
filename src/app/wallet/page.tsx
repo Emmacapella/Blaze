@@ -6,10 +6,13 @@ type Balances = {
   available: number; pending: number; total: number;
   availableUsdt: number; availableMb: number; pendingUsdt: number; pendingMb: number;
 };
-type HistoryRow = { kind: string; amount: number; status: string; availableAt: string | null; createdAt: string };
+type Conversion = { points: number; usdt: number; mb: number };
+type Tokens = { pending: number; converted: number };
+type HistoryRow = { kind: string; amount: number; status: string; availableAt: string | null; sourceRef: string | null; createdAt: string };
+type TokenRow = { kind: string; amount: number; status: string; availableAt: string | null; createdAt: string };
 
 const KIND_LABEL: Record<string, { icon: string; label: string }> = {
-  earn_game: { icon: "🎮", label: "Game points" },
+  earn_game: { icon: "🎮", label: "Game earnings" },
   earn_ad: { icon: "📺", label: "Rewarded ad" },
   convert_usdt: { icon: "💵", label: "Converted to USDT" },
   convert_data: { icon: "📶", label: "Converted to data" },
@@ -23,6 +26,7 @@ function fmtDate(iso: string): string {
 }
 function fmtUsdt(n: number): string { return n.toFixed(4); }
 function fmtMb(n: number): string { return parseFloat(n.toFixed(2)).toLocaleString(); }
+function fmtRateNum(n: number): string { return parseFloat(n.toFixed(4)).toLocaleString(); }
 
 const card: React.CSSProperties = {
   background: "#1c1917", border: "1px solid #292524", borderRadius: 18, padding: "18px 16px",
@@ -31,6 +35,9 @@ const card: React.CSSProperties = {
 export default function WalletPage() {
   const [user, setUser] = useState<BlazeUser | null>(null);
   const [balances, setBalances] = useState<Balances | null>(null);
+  const [conversion, setConversion] = useState<Conversion>({ points: 1000, usdt: 0.5, mb: 3072 });
+  const [tokens, setTokens] = useState<Tokens>({ pending: 0, converted: 0 });
+  const [tokenHistory, setTokenHistory] = useState<TokenRow[]>([]);
   const [history, setHistory] = useState<HistoryRow[]>([]);
   const [state, setState] = useState<"loading" | "guest" | "ready" | "error">("loading");
   const [msg, setMsg] = useState("");
@@ -53,6 +60,9 @@ export default function WalletPage() {
           throw new Error(d.error ?? "Could not load wallet");
         }
         setBalances(d.balances as Balances);
+        if (d.conversion) setConversion(d.conversion as Conversion);
+        setTokens((d.tokens ?? { pending: 0, converted: 0 }) as Tokens);
+        setTokenHistory((d.tokenHistory ?? []) as TokenRow[]);
         setHistory((d.history ?? []) as HistoryRow[]);
         setState("ready");
       })
@@ -61,6 +71,8 @@ export default function WalletPage() {
 
   const available = balances?.available ?? 0;
   const pending = balances?.pending ?? 0;
+  const rateLine = `${conversion.points.toLocaleString()} pts = ${fmtRateNum(conversion.usdt)} USDT = ${conversion.mb.toLocaleString()} MB`;
+  const pendingTokens = tokenHistory.filter((t) => t.status === "pending");
 
   return (
     <main className="shell">
@@ -90,7 +102,7 @@ export default function WalletPage() {
       </div>
 
       <h1 style={{ fontSize: 30, margin: "10px 0 4px" }}>👛 Wallet</h1>
-      <p style={{ color: "#d6d3d1", marginTop: 0 }}>Your real points — earned in games, ready to convert.</p>
+      <p style={{ color: "#d6d3d1", marginTop: 0 }}>Your tokens and points — earned in games, ready to convert.</p>
 
       {state === "loading" && <div style={{ ...card, color: "#a8a29e" }}>Loading your wallet…</div>}
 
@@ -101,7 +113,7 @@ export default function WalletPage() {
           <div style={{ fontSize: 40 }}>🔒</div>
           <h2 style={{ margin: "10px 0 6px", fontSize: 20 }}>Sign in to see your wallet</h2>
           <p style={{ color: "#d6d3d1", margin: "0 auto 16px", maxWidth: 340 }}>
-            Your points live on your account. Sign in to check your balance, watch pending points clear, and convert.
+            Your tokens and points live on your account. Sign in to watch tokens convert to points, check your balance, and convert.
           </p>
           <a href="/account" style={{ display: "inline-block", background: "linear-gradient(90deg,#f97316,#f59e0b)", color: "#1c0a00", fontWeight: 900, padding: "12px 26px", borderRadius: 10, textDecoration: "none" }}>
             Sign in / Create account
@@ -112,6 +124,44 @@ export default function WalletPage() {
       {state === "ready" && balances && (
         <div className="wallet-grid">
           <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+            {/* Tokens */}
+            <div style={{ ...card, border: "1px solid #854d0e", background: "linear-gradient(160deg,#1c1917 60%,#292018)" }}>
+              <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between" }}>
+                <h2 style={{ fontSize: 17, margin: 0 }}>🪙 Tokens</h2>
+                <span style={{ color: "#a8a29e", fontSize: 12, fontWeight: 700 }}>EARNED IN GAMES & ADS</span>
+              </div>
+              <div style={{ display: "flex", gap: 12, marginTop: 12 }}>
+                <div style={{ flex: 1, background: "#292524", borderRadius: 14, padding: "12px 14px" }}>
+                  <div style={{ color: "#fde68a", fontSize: 11.5, fontWeight: 800 }}>⏳ PENDING</div>
+                  <div style={{ fontSize: 22, fontWeight: 900 }}>{tokens.pending.toLocaleString()} <span style={{ fontSize: 13 }}>tokens</span></div>
+                </div>
+                <div style={{ flex: 1, background: "#292524", borderRadius: 14, padding: "12px 14px" }}>
+                  <div style={{ color: "#4ade80", fontSize: 11.5, fontWeight: 800 }}>✓ CONVERTED</div>
+                  <div style={{ fontSize: 22, fontWeight: 900 }}>{tokens.converted.toLocaleString()} <span style={{ fontSize: 13 }}>tokens</span></div>
+                </div>
+              </div>
+              <p style={{ color: "#d6d3d1", fontSize: 13.5, margin: "12px 0 0" }}>
+                Tokens convert to points automatically once approved.
+              </p>
+              {pendingTokens.length > 0 && (
+                <div style={{ marginTop: 10 }}>
+                  {pendingTokens.slice(0, 5).map((t, i) => (
+                    <div key={i} style={{ display: "flex", justifyContent: "space-between", padding: "7px 0", borderTop: "1px solid #292524", fontSize: 13.5 }}>
+                      <span style={{ color: "#d6d3d1" }}>{(KIND_LABEL[t.kind]?.label ?? t.kind)} · {fmtDate(t.createdAt)}</span>
+                      <span style={{ fontWeight: 800, color: "#fbbf24" }}>
+                        +{t.amount.toLocaleString()} tokens{t.availableAt ? ` · hold ends ${fmtDate(t.availableAt)}` : ""}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {tokens.pending === 0 && tokens.converted === 0 && (
+                <p style={{ color: "#a8a29e", fontSize: 13, margin: "10px 0 0" }}>
+                  No tokens yet. <a href="/games/stroop-rush" style={{ fontWeight: 800 }}>Play a game</a> to earn your first tokens.
+                </p>
+              )}
+            </div>
+
             {/* Balances */}
             <div style={{ borderRadius: 20, padding: "20px 18px", background: "linear-gradient(120deg,#7c2d12 0%,#9a3412 55%,#b45309 100%)", boxShadow: "0 14px 30px rgba(0,0,0,.45)" }}>
               <div style={{ color: "#ffedd5", fontSize: 12, fontWeight: 800, letterSpacing: 1 }}>TOTAL POINTS</div>
@@ -128,7 +178,7 @@ export default function WalletPage() {
                   <div style={{ color: "#e7e5e4", fontSize: 12.5 }}>≈ {fmtUsdt(balances.pendingUsdt)} USDT · {fmtMb(balances.pendingMb)} MB</div>
                 </div>
               </div>
-              <p style={{ color: "#ffedd5", fontSize: 12.5, margin: "12px 0 0" }}>Pending points become available after a 7-day safety hold.</p>
+              <p style={{ color: "#ffedd5", fontSize: 12.5, margin: "12px 0 0" }}>Points come from your tokens once they're approved — see Tokens above.</p>
             </div>
 
             {/* Convert */}
@@ -137,7 +187,7 @@ export default function WalletPage() {
               <span style={{ flex: 1 }}>
                 <span style={{ display: "block", fontWeight: 900, fontSize: 16 }}>Convert points → data or USDT</span>
                 <span style={{ color: "#bbf7d0", fontSize: 13 }}>
-                  {available > 0 ? `${available.toLocaleString()} pts available to convert` : "No available points yet — pending points clear after 7 days"}
+                  {available > 0 ? `${available.toLocaleString()} pts available to convert` : "No available points yet — your tokens convert after the hold"}
                 </span>
               </span>
               <span style={{ fontWeight: 900, fontSize: 18 }}>→</span>
@@ -145,11 +195,11 @@ export default function WalletPage() {
 
             {/* How points work */}
             <div style={card}>
-              <h2 style={{ fontSize: 17, margin: "0 0 12px" }}>How points work</h2>
+              <h2 style={{ fontSize: 17, margin: "0 0 12px" }}>How it works</h2>
               {[
-                ["1️⃣", "Earn", "Play games and finish rewarded ads — points land in your wallet straight away."],
-                ["2️⃣", "Wait 7 days", "New points sit in Pending during a short safety hold, then move to Available on their own."],
-                ["3️⃣", "Convert", "Turn Available points into mobile data or USDT whenever you're ready."],
+                ["1️⃣", "Earn tokens", "Play games and finish rewarded ads — tokens land in your wallet straight away."],
+                ["2️⃣", "Wait 7 days", "After the hold, tokens convert to points automatically once approved — 1 token = 1 point."],
+                ["3️⃣", "Convert points", "Turn Available points into mobile data or USDT whenever you're ready."],
               ].map(([icon, title, text]) => (
                 <div key={title} style={{ display: "flex", gap: 12, marginBottom: 12 }}>
                   <span style={{ fontSize: 22 }}>{icon}</span>
@@ -164,7 +214,7 @@ export default function WalletPage() {
             {/* Conversion rate */}
             <div style={card}>
               <h2 style={{ fontSize: 17, margin: "0 0 8px" }}>Conversion rate</h2>
-              <div style={{ fontSize: 20, fontWeight: 900, color: "#fb923c" }}>1,000 pts = 0.005 USDT = 30.72 MB</div>
+              <div style={{ fontSize: 20, fontWeight: 900, color: "#fb923c" }}>{rateLine}</div>
               <p style={{ color: "#a8a29e", fontSize: 13, margin: "8px 0 0" }}>
                 Values on this page use the current rate. Only Available points can be converted.
               </p>
@@ -176,11 +226,14 @@ export default function WalletPage() {
             <h2 style={{ fontSize: 17, margin: "0 0 6px" }}>Points history</h2>
             {history.length === 0 && (
               <div style={{ color: "#a8a29e", fontSize: 14, padding: "14px 0 8px" }}>
-                No points yet. <a href="/games/stroop-rush" style={{ fontWeight: 800 }}>Play a game</a> to earn your first points.
+                No points yet — they arrive here when your tokens convert. <a href="/games/stroop-rush" style={{ fontWeight: 800 }}>Play a game</a> to start earning tokens.
               </div>
             )}
             {history.map((row, i) => {
-              const meta = KIND_LABEL[row.kind] ?? { icon: "•", label: row.kind };
+              const fromTokens = !!row.sourceRef && row.sourceRef.startsWith("token:");
+              const meta = fromTokens
+                ? { icon: "🪙", label: "Tokens converted to points" }
+                : (KIND_LABEL[row.kind] ?? { icon: "•", label: row.kind });
               const isPending = row.status === "pending";
               return (
                 <div key={i} style={{ display: "flex", alignItems: "center", gap: 12, padding: "11px 0", borderBottom: i < history.length - 1 ? "1px solid #292524" : "none" }}>
@@ -210,9 +263,9 @@ export default function WalletPage() {
       {(state === "guest" || state === "error") && (
         <div style={{ ...card, marginTop: 16 }}>
           <h2 style={{ fontSize: 17, margin: "0 0 8px" }}>Conversion rate</h2>
-          <div style={{ fontSize: 20, fontWeight: 900, color: "#fb923c" }}>1,000 pts = 0.005 USDT = 30.72 MB</div>
+          <div style={{ fontSize: 20, fontWeight: 900, color: "#fb923c" }}>1,000 pts = 0.5 USDT = 3,072 MB</div>
           <p style={{ color: "#a8a29e", fontSize: 13, margin: "8px 0 0" }}>
-            Earn points in games, wait 7 days for them to become available, then convert to mobile data or USDT.
+            Earn tokens in games — they convert to points automatically once approved, then convert points to mobile data or USDT.
           </p>
         </div>
       )}

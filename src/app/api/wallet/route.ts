@@ -1,29 +1,44 @@
 import { NextResponse } from "next/server";
 import { createServiceSupabase } from "@/lib/supabase";
-import { userFromToken } from "@/lib/accounts";
+import { approvalCapacity, settleTokens, tokensSummary, userFromToken } from "@/lib/accounts";
 
 export const dynamic = "force-dynamic";
 
-// Wallet — the user's real points, straight from points_ledger.
+// Wallet — the user's real tokens and points, straight from the ledgers.
 //
 // Identity comes ONLY from the verified Supabase access token in the
 // Authorization header. No client-supplied user id is accepted or trusted.
 //
-// Effective balance rule (read-only, date-aware): a 'pending' row whose
-// available_at has passed counts as Available, even though its stored
-// status has not been flipped. Nothing is written back here.
+// Token model: games/ads credit TOKENS (tokens_ledger, pending). After the
+// hold, a token converts into POINTS 1:1 — but only as far as the user's
+// settled ad revenue approves (approvalCapacity in src/lib/accounts.ts).
+// settleTokens runs first here, crediting approved due tokens into
+// points_ledger (source_ref "token:<id>") and flipping those token rows to
+// 'converted'. Only then are balances read, so the user sees settled state.
+// The settled revenue amount itself is INTERNAL and is never returned.
+//
+// Points effective balance rule (read-only, date-aware): a 'pending' points
+// row whose available_at has passed counts as Available, even though its
+// stored status has not been flipped.
 //   Available = sum('available' rows) + sum('pending' rows past available_at)
 //   Pending   = sum('pending' rows not yet due)
 // Other stored statuses ('consumed', 'held') count in neither balance.
 //
-// Conversion anchor (corrected, admin-adjustable in admin_settings later):
-//   1,000 pts = 0.005 USDT = 30.72 MB  →  1 pt = 0.000005 USDT = 0.03072 MB
-//   (Final anchor, correction #3: USDT side reduced 100x — points are
-//   easy to earn; MB side unchanged.)
-const USDT_PER_POINT = 0.000005;
-const MB_PER_POINT = 0.03072;
+// Conversion rates come from admin_settings (key 'conversion'), never
+// hardcoded in page maths. Fallback is the current anchor:
+//   1,000 pts = 0.5 USDT = 3,072 MB  →  1 pt = 0.0005 USDT = 3.072 MB
+const FALLBACK_CONVERSION = { points: 1000, usdt: 0.5, mb: 3072 };
 
 type LedgerRow = {
+  kind: string;
+  amount: number;
+  status: string;
+  available_at: string | null;
+  source_ref: string | null;
+  created_at: string;
+};
+
+type TokenRow = {
   kind: string;
   amount: number;
   status: string;
@@ -46,9 +61,24 @@ export async function GET(req: Request) {
   const user = await userFromToken(svc, token);
   if (!user) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
 
+  // Settle any due tokens into points BEFORE reading balances/history.
+  await settleTokens(svc, user.id);
+
+  // Conversion rates from admin settings (fallback: current anchor).
+  let conversion = FALLBACK_CONVERSION;
+  const { data: convSetting } = await svc
+    .from("admin_settings").select("value").eq("key", "conversion").maybeSingle();
+  const v = convSetting?.value as { points?: unknown; usdt?: unknown; mb?: unknown } | null;
+  if (v && typeof v.points === "number" && v.points > 0 &&
+      typeof v.usdt === "number" && typeof v.mb === "number") {
+    conversion = { points: v.points, usdt: v.usdt, mb: v.mb };
+  }
+  const usdtPerPoint = conversion.usdt / conversion.points;
+  const mbPerPoint = conversion.mb / conversion.points;
+
   const { data, error } = await svc
     .from("points_ledger")
-    .select("kind, amount, status, available_at, created_at")
+    .select("kind, amount, status, available_at, source_ref, created_at")
     .eq("user_id", user.id)
     .order("created_at", { ascending: false });
   if (error) return NextResponse.json({ error: "Could not load wallet" }, { status: 500 });
@@ -69,6 +99,32 @@ export async function GET(req: Request) {
     amount: row.amount,
     status: effectiveStatus(row, now),
     availableAt: row.available_at,
+    sourceRef: row.source_ref,
+    createdAt: row.created_at,
+  }));
+
+  // Tokens: summary + approval capacity + latest rows. A missing tokens
+  // table (migration not run yet) degrades to zeroes rather than failing
+  // the whole wallet. settledUsd from approvalCapacity is deliberately
+  // NOT exposed — only token counts leave the server.
+  const tokens = await tokensSummary(svc, user.id);
+  const cap = await approvalCapacity(svc, user.id);
+  const approval = {
+    capacityTokens: cap.capacityTokens,
+    convertedTokens: cap.convertedTokens,
+    remainingTokens: cap.remainingTokens,
+  };
+  const { data: tokenData } = await svc
+    .from("tokens_ledger")
+    .select("kind, amount, status, available_at, created_at")
+    .eq("user_id", user.id)
+    .order("created_at", { ascending: false })
+    .limit(50);
+  const tokenHistory = ((tokenData ?? []) as TokenRow[]).map((row) => ({
+    kind: row.kind,
+    amount: row.amount,
+    status: row.status,
+    availableAt: row.available_at,
     createdAt: row.created_at,
   }));
 
@@ -77,12 +133,15 @@ export async function GET(req: Request) {
       available,
       pending,
       total: available + pending,
-      availableUsdt: +(available * USDT_PER_POINT).toFixed(6),
-      availableMb: +(available * MB_PER_POINT).toFixed(2),
-      pendingUsdt: +(pending * USDT_PER_POINT).toFixed(6),
-      pendingMb: +(pending * MB_PER_POINT).toFixed(2),
+      availableUsdt: +(available * usdtPerPoint).toFixed(4),
+      availableMb: +(available * mbPerPoint).toFixed(2),
+      pendingUsdt: +(pending * usdtPerPoint).toFixed(4),
+      pendingMb: +(pending * mbPerPoint).toFixed(2),
     },
-    conversion: { points: 1000, usdt: 0.005, mb: 30.72 },
+    conversion,
+    tokens,
+    approval,
+    tokenHistory,
     history,
   });
 }
