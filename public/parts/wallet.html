@@ -1,0 +1,781 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>Blaze Part 3 - Points Wallet &amp; Conversions</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    color-scheme: dark;
+    --bg:#0c0705;
+    --bg-2:#140b06;
+    --card:#1b110a;
+    --card-2:#241610;
+    --line:#3a2317;
+    --line-soft:#2c1a10;
+    --ink:#fff3e6;
+    --ink-2:#e8cdb4;
+    --muted:#b08d6f;
+    --faint:#8a6a52;
+    --flame:#ff6b1a;
+    --flame-2:#ff9a2e;
+    --amber:#ffc24d;
+    --green:#3ddc84;
+    --green-dim:#123526;
+    --red:#ff6b5e;
+    --radius:18px;
+    --font-body:"Manrope",system-ui,-apple-system,"Segoe UI",sans-serif;
+    --font-display:"Bricolage Grotesque","Manrope",system-ui,sans-serif;
+    --font-mono:"JetBrains Mono",ui-monospace,SFMono-Regular,monospace;
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0;background:var(--bg);color:var(--ink);
+    font-family:var(--font-body);font-size:16px;line-height:1.5;
+    background-image:
+      radial-gradient(560px 300px at 85% -60px, rgba(255,107,26,.20), transparent 65%),
+      radial-gradient(420px 260px at -10% 180px, rgba(255,154,46,.08), transparent 60%);
+    background-repeat:no-repeat;
+    min-height:100vh;
+  }
+  button,[role="button"],select,input{min-height:44px}
+  button{font-family:inherit;cursor:pointer}
+  .wrap{max-width:620px;margin:0 auto;padding:18px 16px 56px}
+  @media(min-width:900px){ .wrap{max-width:880px;padding:28px 24px 72px} }
+
+  /* ---------- top strip ---------- */
+  .topstrip{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+  .brand{display:flex;align-items:center;gap:10px;font-family:var(--font-display);font-weight:800;font-size:1.15rem;letter-spacing:.01em}
+  .flame-mark{width:38px;height:38px;border-radius:11px;background:linear-gradient(145deg,var(--flame),#c63d05);display:grid;place-items:center;flex:none;box-shadow:0 6px 18px rgba(255,107,26,.35)}
+  .flame-mark svg{width:21px;height:21px}
+  .demo-badge{font-size:.72rem;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--amber);border:1px solid #6b4a17;background:#2a1c07;padding:7px 11px;border-radius:999px;white-space:nowrap}
+
+  h1{font-family:var(--font-display);font-weight:800;font-size:1.65rem;line-height:1.12;margin:2px 0 4px}
+  .lede{color:var(--ink-2);margin:0 0 18px;font-size:.98rem}
+
+  /* ---------- balance card ---------- */
+  .balance-card{
+    background:linear-gradient(160deg,#2b170c 0%,var(--card) 55%,#170d07 100%);
+    border:1px solid var(--line);border-radius:24px;padding:22px 20px 18px;position:relative;overflow:hidden;
+  }
+  .balance-card::after{content:"";position:absolute;right:-46px;top:-46px;width:170px;height:170px;border-radius:50%;background:radial-gradient(circle,rgba(255,154,46,.28),transparent 68%)}
+  .bc-label{font-size:.74rem;font-weight:800;letter-spacing:.11em;text-transform:uppercase;color:var(--muted)}
+  .bc-total{font-family:var(--font-mono);font-weight:700;font-size:2.9rem;line-height:1.05;margin:6px 0 2px}
+  .bc-total small{font-size:1.05rem;color:var(--amber);font-weight:700}
+  .bc-equiv{color:var(--ink-2);font-size:.92rem;margin:0}
+  .bc-equiv strong{color:var(--ink)}
+  .split{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px;position:relative;z-index:1}
+  .split-cell{background:rgba(12,7,5,.55);border:1px solid var(--line-soft);border-radius:var(--radius);padding:13px 14px}
+  .split-cell .sc-head{display:flex;align-items:center;gap:7px;font-size:.78rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
+  .dot{width:9px;height:9px;border-radius:50%;flex:none}
+  .dot-pend{background:var(--amber)} .dot-avail{background:var(--green)}
+  .sc-pts{font-family:var(--font-mono);font-weight:700;font-size:1.45rem;margin:5px 0 1px}
+  .sc-pts small{font-size:.8rem;color:var(--muted);font-weight:500}
+  .sc-equiv{font-size:.8rem;color:var(--muted);margin:0;line-height:1.45}
+  .sc-equiv strong{color:var(--ink-2);font-weight:700}
+  .avail-note{font-size:.8rem;color:var(--green);margin:8px 0 0}
+  .pend-note{font-size:.8rem;color:var(--amber);margin:8px 0 0}
+  .bc-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px;position:relative;z-index:1}
+  @media(max-width:420px){ .bc-actions{grid-template-columns:1fr} .bc-total{font-size:2.45rem} }
+
+  .btn{border:0;border-radius:14px;padding:12px 16px;font-weight:800;font-size:.98rem;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;transition:transform .08s ease, filter .15s ease}
+  .btn:active{transform:scale(.98)}
+  .btn-flame{background:linear-gradient(135deg,var(--flame-2),var(--flame) 55%,#e04e06);color:#fff;box-shadow:0 8px 20px rgba(255,107,26,.30)}
+  .btn-flame:hover{filter:brightness(1.07)}
+  .btn-ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+  .btn-ghost:hover{border-color:var(--flame)}
+  .btn:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}
+  .btn svg{width:18px;height:18px;flex:none}
+
+  /* ---------- sections ---------- */
+  section{margin-top:26px}
+  .sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:12px}
+  h2{font-family:var(--font-display);font-weight:700;font-size:1.22rem;margin:0}
+  .sec-sub{color:var(--muted);font-size:.88rem;margin:3px 0 0}
+  .tag{font-size:.7rem;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--faint);border:1px solid var(--line-soft);padding:5px 9px;border-radius:999px;white-space:nowrap}
+
+  .card{background:var(--card);border:1px solid var(--line-soft);border-radius:var(--radius);padding:18px}
+  @media(min-width:900px){ .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start} .grid-2 section{margin-top:26px} }
+
+  /* earn demo */
+  .earn-row{display:flex;gap:12px;align-items:flex-start;padding:14px 0;border-bottom:1px dashed var(--line-soft)}
+  .earn-row:first-child{padding-top:2px}
+  .earn-row:last-of-type{border-bottom:0}
+  .earn-ic{width:44px;height:44px;border-radius:12px;background:var(--card-2);border:1px solid var(--line-soft);display:grid;place-items:center;flex:none}
+  .earn-ic svg{width:22px;height:22px}
+  .earn-body{flex:1;min-width:0}
+  .earn-body h3{margin:0;font-size:1rem;font-weight:800}
+  .earn-body p{margin:2px 0 0;color:var(--muted);font-size:.86rem}
+  .earn-pts{font-family:var(--font-mono);font-weight:700;color:var(--amber);white-space:nowrap;font-size:.95rem;padding-top:3px}
+  .earn-btn{width:100%;margin-top:4px}
+  .ff-row{margin-top:14px;background:#221206;border:1px dashed #6b4a17;border-radius:14px;padding:13px 14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+  .ff-row p{margin:0;flex:1;min-width:200px;font-size:.86rem;color:var(--ink-2)}
+  .ff-row p strong{color:var(--amber)}
+  .btn-small{min-height:40px;padding:8px 14px;font-size:.88rem;border-radius:11px}
+
+  /* rate card */
+  .rate-anchor{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;font-family:var(--font-mono);font-weight:700;font-size:1.02rem;text-align:center;padding:6px 0 2px}
+  .rate-anchor .eq{color:var(--flame-2)}
+  .rate-anchor .pill{background:var(--card-2);border:1px solid var(--line);border-radius:11px;padding:8px 12px}
+  .rate-list{margin:14px 0 0;padding:0;list-style:none}
+  .rate-list li{display:flex;justify-content:space-between;gap:14px;padding:9px 0;border-top:1px dashed var(--line-soft);font-size:.92rem}
+  .rate-list li span:first-child{color:var(--muted)}
+  .rate-list li span:last-child{font-family:var(--font-mono);font-weight:700;white-space:nowrap}
+  .fineprint{color:var(--faint);font-size:.8rem;margin:12px 0 0}
+
+  /* how it works */
+  .steps{display:grid;gap:10px}
+  @media(min-width:640px){ .steps{grid-template-columns:repeat(3,1fr)} }
+  .step{background:var(--card);border:1px solid var(--line-soft);border-radius:var(--radius);padding:15px}
+  .step-num{width:28px;height:28px;border-radius:9px;background:linear-gradient(145deg,var(--flame),#c63d05);color:#fff;font-family:var(--font-mono);font-weight:700;font-size:.85rem;display:grid;place-items:center;margin-bottom:9px}
+  .step h3{margin:0 0 3px;font-size:.96rem;font-weight:800}
+  .step p{margin:0;color:var(--muted);font-size:.85rem}
+
+  /* history */
+  .filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+  .chip{border:1px solid var(--line);background:transparent;color:var(--ink-2);border-radius:999px;padding:8px 15px;font-weight:700;font-size:.86rem;min-height:38px}
+  .chip[aria-pressed="true"]{background:var(--flame);border-color:var(--flame);color:#fff}
+  .tx-list{list-style:none;margin:0;padding:0}
+  .tx{display:flex;gap:12px;padding:14px 2px;border-bottom:1px solid var(--line-soft);align-items:flex-start}
+  .tx:last-child{border-bottom:0}
+  .tx-ic{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;flex:none;border:1px solid var(--line-soft);background:var(--card-2)}
+  .tx-ic svg{width:20px;height:20px}
+  .tx-ic.earn{color:var(--amber)} .tx-ic.conv{color:var(--flame-2)} .tx-ic.clear{color:var(--green)}
+  .tx-main{flex:1;min-width:0}
+  .tx-title{font-weight:800;font-size:.96rem;margin:0}
+  .tx-meta{color:var(--muted);font-size:.82rem;margin:2px 0 0}
+  .tx-right{text-align:right;flex:none}
+  .tx-pts{font-family:var(--font-mono);font-weight:700;font-size:1rem}
+  .tx-pts.plus{color:var(--amber)} .tx-pts.minus{color:var(--ink-2)}
+  .status{display:inline-block;font-size:.68rem;font-weight:800;letter-spacing:.07em;text-transform:uppercase;border-radius:999px;padding:3px 8px;margin-top:4px}
+  .status-pending{background:#2a1c07;color:var(--amber);border:1px solid #6b4a17}
+  .status-available{background:var(--green-dim);color:var(--green);border:1px solid #1e5c3a}
+  .status-done{background:var(--card-2);color:var(--ink-2);border:1px solid var(--line)}
+  .empty{color:var(--muted);text-align:center;padding:22px 10px;font-size:.92rem}
+
+  /* ---------- convert screen ---------- */
+  .screen{display:none}
+  .screen.active{display:block}
+  .back-btn{background:none;border:0;color:var(--ink-2);font-weight:800;font-size:.95rem;display:inline-flex;align-items:center;gap:7px;padding:10px 6px;margin:-6px 0 8px -6px}
+  .back-btn svg{width:18px;height:18px}
+  .seg{display:grid;grid-template-columns:1fr 1fr;gap:8px;background:var(--bg-2);border:1px solid var(--line-soft);border-radius:15px;padding:6px;margin-bottom:18px}
+  .seg button{border:0;background:transparent;color:var(--muted);border-radius:11px;font-weight:800;font-size:.98rem;padding:10px}
+  .seg button[aria-pressed="true"]{background:linear-gradient(135deg,var(--flame-2),var(--flame));color:#fff}
+  label.f-label{display:block;font-weight:800;font-size:.88rem;margin:16px 0 7px}
+  label.f-label:first-of-type{margin-top:0}
+  .f-input{width:100%;background:var(--bg-2);border:1px solid var(--line);border-radius:13px;color:var(--ink);padding:12px 14px;font-size:1rem;font-family:inherit}
+  .f-input:focus{outline:2px solid var(--flame);outline-offset:1px;border-color:var(--flame)}
+  .f-input.mono{font-family:var(--font-mono);font-weight:700;font-size:1.15rem}
+  select.f-input{appearance:none}
+  .quick{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .quick button{border:1px solid var(--line);background:var(--card-2);color:var(--ink-2);border-radius:999px;padding:8px 14px;font-weight:800;font-size:.85rem;min-height:38px;font-family:var(--font-mono)}
+  .quick button:hover{border-color:var(--flame);color:var(--ink)}
+  .hint{font-size:.84rem;color:var(--muted);margin:7px 0 0}
+  .hint strong{color:var(--ink-2)}
+  .error{display:none;background:#331512;border:1px solid #7a2d24;color:#ffb4a8;border-radius:12px;padding:11px 13px;font-size:.88rem;font-weight:600;margin-top:14px}
+  .error.show{display:block}
+  .maths{background:var(--bg-2);border:1px solid var(--line-soft);border-radius:15px;padding:15px 16px;margin-top:18px}
+  .maths h3{margin:0 0 9px;font-size:.8rem;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+  .maths .m-row{display:flex;justify-content:space-between;gap:14px;padding:6px 0;font-size:.94rem}
+  .maths .m-row span:first-child{color:var(--muted)}
+  .maths .m-row span:last-child{font-family:var(--font-mono);font-weight:700;text-align:right}
+  .maths .m-total{border-top:1px dashed var(--line);margin-top:7px;padding-top:11px}
+  .maths .m-total span:last-child{color:var(--amber);font-size:1.08rem}
+  .receive-big{font-family:var(--font-display);font-weight:800;font-size:2rem;text-align:center;margin:4px 0 0;color:var(--ink)}
+  .receive-big small{display:block;font-family:var(--font-body);font-weight:600;font-size:.85rem;color:var(--muted);margin-top:2px}
+  .confirm-box{display:none}
+  .confirm-box.show{display:block}
+  .success-box{display:none;text-align:center;padding:10px 0 4px}
+  .success-box.show{display:block}
+  .success-ring{width:76px;height:76px;border-radius:50%;background:var(--green-dim);border:2px solid var(--green);display:grid;place-items:center;margin:8px auto 14px}
+  .success-ring svg{width:36px;height:36px;color:var(--green)}
+  .success-box h3{font-family:var(--font-display);font-size:1.35rem;margin:0 0 6px}
+  .success-box p{color:var(--ink-2);margin:0 auto 18px;max-width:40ch;font-size:.94rem}
+  .stack{display:grid;gap:10px;margin-top:18px}
+
+  /* toast */
+  .toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,90px);background:#2b170c;border:1px solid var(--flame);color:var(--ink);border-radius:14px;padding:13px 18px;font-weight:700;font-size:.92rem;box-shadow:0 14px 34px rgba(0,0,0,.55);z-index:50;transition:transform .3s ease;max-width:calc(100vw - 32px);text-align:center}
+  .toast.show{transform:translate(-50%,0)}
+  .toast strong{color:var(--amber)}
+
+  footer{margin-top:34px;border-top:1px solid var(--line-soft);padding-top:16px;color:var(--faint);font-size:.8rem}
+  footer p{margin:0 0 6px}
+  footer code{font-family:var(--font-mono);font-size:.76rem;color:var(--muted)}
+  @media (prefers-reduced-motion: reduce){ *{transition:none !important} }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ================= WALLET SCREEN ================= -->
+  <div class="screen active" id="screen-wallet">
+    <div class="topstrip">
+      <div class="brand">
+        <span class="flame-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M12 2.5c.6 3.2-.9 4.9-2.3 6.6C8.2 10.9 7 12.6 7 15a5 5 0 0 0 10 0c0-1.5-.6-2.7-1.3-3.9-.5 1-1.2 1.7-2.2 2.1.4-2.9-.3-7.4-1.5-10.7Z" fill="#fff"/><path d="M12 21.5a3.4 3.4 0 0 1-3.4-3.4c0-1.3.7-2.2 1.4-3.1.7-.9 1.5-1.8 2-3.1.5 1.3 1.3 2.2 2 3.1.7.9 1.4 1.8 1.4 3.1A3.4 3.4 0 0 1 12 21.5Z" fill="#ffc24d"/></svg></span>
+        Blaze
+      </div>
+      <span class="demo-badge">Part 3 · v1 Demo</span>
+    </div>
+
+    <h1>Points Wallet</h1>
+    <p class="lede">Everything you earn from games and rewarded ads lands here as points. Convert your available points to USDT or mobile data whenever you're ready.</p>
+
+    <!-- Balance -->
+    <div class="balance-card" aria-label="Points balance">
+      <div class="bc-label">Total points</div>
+      <div class="bc-total"><span id="totalPts">0</span> <small>pts</small></div>
+      <p class="bc-equiv">Worth <strong id="totalUsdt">0.00 USDT</strong> · or <strong id="totalMb">0 MB</strong> of data at the current rate</p>
+      <div class="split">
+        <div class="split-cell">
+          <div class="sc-head"><span class="dot dot-avail"></span> Available</div>
+          <div class="sc-pts"><span id="availPts">0</span> <small>pts</small></div>
+          <p class="sc-equiv">= <strong id="availUsdt">0.00 USDT</strong><br>= <strong id="availMb">0 MB</strong></p>
+          <p class="avail-note">Ready to convert</p>
+        </div>
+        <div class="split-cell">
+          <div class="sc-head"><span class="dot dot-pend"></span> Pending</div>
+          <div class="sc-pts"><span id="pendPts">0</span> <small>pts</small></div>
+          <p class="sc-equiv">= <strong id="pendUsdt">0.00 USDT</strong><br>= <strong id="pendMb">0 MB</strong></p>
+          <p class="pend-note" id="pendNote">Clears after the 7-day hold</p>
+        </div>
+      </div>
+      <div class="bc-actions">
+        <button class="btn btn-flame" id="goConvert">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 10h11l-3.5-3.5M17 14H6l3.5 3.5"/></svg>
+          Convert points
+        </button>
+        <button class="btn btn-ghost" id="goEarn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+          Earn points
+        </button>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div>
+        <!-- Earn demo -->
+        <section id="earnSection" aria-labelledby="earnH">
+          <div class="sec-head">
+            <div>
+              <h2 id="earnH">Earn points</h2>
+              <p class="sec-sub">Demo actions — in the live app these fire from real games and ads.</p>
+            </div>
+            <span class="tag">Demo</span>
+          </div>
+          <div class="card">
+            <div class="earn-row">
+              <div class="earn-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#ff9a2e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 12h4l2-5 2 10 2-5h2"/><rect x="2.5" y="4.5" width="19" height="15" rx="3"/></svg></div>
+              <div class="earn-body">
+                <h3>Win a game round</h3>
+                <p>Simulates a Stroop Rush win. Points land as pending.</p>
+              </div>
+              <span class="earn-pts">+120 pts</span>
+            </div>
+            <button class="btn btn-ghost earn-btn" id="earnGame">Simulate game win · +120 pts</button>
+            <div class="earn-row">
+              <div class="earn-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#ff9a2e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="13" rx="3"/><path d="M10.5 9.2v4.6l4-2.3-4-2.3Z" fill="#ff9a2e" stroke="none"/></svg></div>
+              <div class="earn-body">
+                <h3>Watch a rewarded ad</h3>
+                <p>Simulates a completed rewarded video ad.</p>
+              </div>
+              <span class="earn-pts">+40 pts</span>
+            </div>
+            <button class="btn btn-ghost earn-btn" id="earnAd">Simulate rewarded ad · +40 pts</button>
+            <div class="ff-row">
+              <p><strong>Demo shortcut:</strong> new points wait 7 days before they can be converted. Fast-forward to clear everything pending right now.</p>
+              <button class="btn btn-flame btn-small" id="fastForward">Fast-forward 7 days</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Rate card -->
+        <section aria-labelledby="rateH">
+          <div class="sec-head">
+            <div>
+              <h2 id="rateH">Conversion rate</h2>
+              <p class="sec-sub">The same points buy either payout — your choice at conversion.</p>
+            </div>
+          </div>
+          <div class="card">
+            <div class="rate-anchor">
+              <span class="pill">1,000 pts</span><span class="eq">=</span>
+              <span class="pill">0.5 USDT</span><span class="eq">=</span>
+              <span class="pill">3,072 MB</span>
+            </div>
+            <ul class="rate-list">
+              <li><span>1 point in USDT</span><span>0.0005 USDT</span></li>
+              <li><span>1 point in data</span><span>3.072 MB</span></li>
+              <li><span>Minimum conversion</span><span>500 pts</span></li>
+              <li><span>500 pts gets you</span><span>0.25 USDT or 1,536 MB</span></li>
+              <li><span>Pending hold</span><span>7 days</span></li>
+            </ul>
+            <p class="fineprint">Rates are set by Blaze and can be updated. The rate shown when you confirm a conversion is the rate you get.</p>
+          </div>
+        </section>
+      </div>
+
+      <div>
+        <!-- How it works -->
+        <section aria-labelledby="howH">
+          <div class="sec-head"><h2 id="howH">How points work</h2></div>
+          <div class="steps">
+            <div class="step">
+              <div class="step-num">1</div>
+              <h3>Earn</h3>
+              <p>Play games and watch rewarded ads. Points are credited straight to your wallet.</p>
+            </div>
+            <div class="step">
+              <div class="step-num">2</div>
+              <h3>Wait 7 days</h3>
+              <p>New points sit as <strong style="color:var(--amber)">Pending</strong> during a short hold, then clear automatically.</p>
+            </div>
+            <div class="step">
+              <div class="step-num">3</div>
+              <h3>Convert</h3>
+              <p>Cleared points become <strong style="color:var(--green)">Available</strong> — swap them for USDT or mobile data.</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- History -->
+        <section aria-labelledby="histH">
+          <div class="sec-head">
+            <div>
+              <h2 id="histH">Points history</h2>
+              <p class="sec-sub">Every earn, clear and conversion, newest first.</p>
+            </div>
+          </div>
+          <div class="filters" role="group" aria-label="Filter history">
+            <button class="chip" data-filter="all" aria-pressed="true">All</button>
+            <button class="chip" data-filter="earned" aria-pressed="false">Earned</button>
+            <button class="chip" data-filter="pending" aria-pressed="false">Pending</button>
+            <button class="chip" data-filter="converted" aria-pressed="false">Converted</button>
+          </div>
+          <div class="card" style="padding-top:6px;padding-bottom:6px">
+            <ul class="tx-list" id="txList"></ul>
+            <p class="empty" id="txEmpty" style="display:none">Nothing here yet for this filter.</p>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <footer>
+      <p><strong style="color:var(--ink-2)">Blaze Part 3 v1 — prototype.</strong> Balances and history on this page are demo data held in this tab only; nothing is sent anywhere or saved.</p>
+      <p>Backend hookup (later part): wallet, holds and conversions move to Supabase — <code>points_ledger</code> for history, a scheduled job to clear pending points after the hold, and payout calls for USDT / data delivery on conversion.</p>
+    </footer>
+  </div>
+
+  <!-- ================= CONVERT SCREEN ================= -->
+  <div class="screen" id="screen-convert">
+    <button class="back-btn" id="backToWallet">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+      Back to wallet
+    </button>
+    <h1>Convert points</h1>
+    <p class="lede">Only <strong style="color:var(--green)">available</strong> points can be converted — you have <strong id="convAvailLabel">0 pts</strong> available. Minimum conversion is <strong>500 pts</strong>.</p>
+
+    <!-- Step 1: form -->
+    <div id="convForm">
+      <div class="seg" role="group" aria-label="Convert to">
+        <button id="segUsdt" aria-pressed="true">USDT</button>
+        <button id="segMb" aria-pressed="false">Mobile data (MB)</button>
+      </div>
+      <div class="card">
+        <label class="f-label" for="convAmount">Points to convert</label>
+        <input class="f-input mono" id="convAmount" type="number" inputmode="numeric" min="0" step="10" placeholder="e.g. 1000" />
+        <div class="quick">
+          <button type="button" data-quick="500">500</button>
+          <button type="button" data-quick="1000">1,000</button>
+          <button type="button" data-quick="2000">2,000</button>
+          <button type="button" data-quick="max">Use max</button>
+        </div>
+        <p class="hint">Available: <strong id="convAvailHint">0 pts</strong> · Pending points can't be converted until they clear.</p>
+
+        <div id="destUsdt">
+          <label class="f-label" for="usdtNetwork">USDT network</label>
+          <select class="f-input" id="usdtNetwork">
+            <option value="TRC20 (Tron)">TRC20 (Tron) — lowest fees</option>
+            <option value="BEP20 (BNB Chain)">BEP20 (BNB Chain)</option>
+            <option value="ERC20 (Ethereum)">ERC20 (Ethereum)</option>
+          </select>
+          <label class="f-label" for="usdtAddress">Your USDT wallet address</label>
+          <input class="f-input" id="usdtAddress" type="text" autocomplete="off" placeholder="Paste your wallet address" />
+        </div>
+
+        <div id="destMb" style="display:none">
+          <label class="f-label" for="mbNetwork">Mobile network</label>
+          <select class="f-input" id="mbNetwork">
+            <option value="MTN">MTN</option>
+            <option value="Airtel">Airtel</option>
+            <option value="Glo">Glo</option>
+            <option value="9mobile">9mobile</option>
+          </select>
+          <label class="f-label" for="mbPhone">Phone number to receive the data</label>
+          <input class="f-input" id="mbPhone" type="tel" autocomplete="tel" placeholder="e.g. 0803 000 0000" />
+        </div>
+
+        <div class="maths" aria-live="polite">
+          <h3>The maths</h3>
+          <div class="m-row"><span>Rate</span><span id="mRate">1,000 pts = 0.5 USDT</span></div>
+          <div class="m-row"><span>You're converting</span><span id="mPts">0 pts</span></div>
+          <div class="m-row"><span>Calculation</span><span id="mCalc">0 × 0.0005</span></div>
+          <div class="m-row m-total"><span>You receive</span><span id="mReceive">0.00 USDT</span></div>
+        </div>
+
+        <div class="error" id="convError" role="alert"></div>
+        <div class="stack">
+          <button class="btn btn-flame" id="reviewBtn">Review conversion</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Step 2: confirm -->
+    <div class="card confirm-box" id="convConfirm">
+      <h2 style="margin-bottom:4px">Check it before it goes</h2>
+      <p class="sec-sub" style="margin-bottom:6px">Conversions can't be undone once confirmed.</p>
+      <div class="receive-big"><span id="cfReceive">0.00 USDT</span><small id="cfFor">for 0 points</small></div>
+      <div class="maths">
+        <div class="m-row"><span>Points deducted</span><span id="cfPts">0 pts</span></div>
+        <div class="m-row"><span>Rate applied</span><span id="cfRate">1,000 pts = 0.5 USDT</span></div>
+        <div class="m-row"><span id="cfDestLabel">Sent to</span><span id="cfDest">—</span></div>
+        <div class="m-row m-total"><span>Available after</span><span id="cfAfter">0 pts</span></div>
+      </div>
+      <div class="stack">
+        <button class="btn btn-flame" id="confirmBtn">Confirm conversion</button>
+        <button class="btn btn-ghost" id="editBtn">Go back and edit</button>
+      </div>
+    </div>
+
+    <!-- Step 3: success -->
+    <div class="card success-box" id="convSuccess">
+      <div class="success-ring" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12.5l5 5 10-11"/></svg></div>
+      <h3>Conversion complete</h3>
+      <p id="successText">You converted 1,000 pts to 0.50 USDT. It's been recorded in your points history.</p>
+      <div class="stack" style="max-width:340px;margin-left:auto;margin-right:auto">
+        <button class="btn btn-flame" id="successWalletBtn">Back to wallet</button>
+        <button class="btn btn-ghost" id="successAgainBtn">Convert more</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ===== Locked Part 3 rules (v1) ===== */
+  var RATE_USDT_PER_PT = 0.5 / 1000;      // 1,000 pts = 0.5 USDT
+  var RATE_MB_PER_PT   = 3072 / 1000;     // 1,000 pts = 3,072 MB
+  var MIN_CONVERT      = 500;             // minimum conversion, points
+  var HOLD_DAYS        = 7;               // pending -> available hold
+
+  /* ===== Demo ledger (in-memory only; Supabase points_ledger later) ===== */
+  var DAY = 86400000;
+  function daysAgo(n){ return new Date(Date.now() - n*DAY); }
+  var seq = 0;
+  function mkTx(type, title, pts, status, date, clearsDate, detail){
+    seq += 1;
+    return { id: seq, type:type, title:title, pts:pts, status:status, date:date, clearsDate:clearsDate||null, detail:detail||"" };
+  }
+  var txs = [
+    mkTx("earn_game", "Stroop Rush — game win",        120, "available", daysAgo(11)),
+    mkTx("earn_ad",   "Rewarded ad watched",            40, "available", daysAgo(10)),
+    mkTx("earn_game", "Stroop Rush — game win",        120, "available", daysAgo(9)),
+    mkTx("earn_game", "Stroop Rush — high-score bonus", 300, "available", daysAgo(8)),
+    mkTx("earn_ad",   "Rewarded ad watched",            40, "available", daysAgo(8)),
+    mkTx("earn_game", "Stroop Rush — game win",        120, "available", daysAgo(8)),
+    mkTx("earn_ad",   "Rewarded ad watched",            40, "available", daysAgo(7)),
+    mkTx("convert_mb","Converted to mobile data",     -500, "done",      daysAgo(6), null, "500 pts → 1,536 MB · MTN"),
+    mkTx("earn_game", "Stroop Rush — game win",        120, "available", daysAgo(5)),
+    mkTx("earn_ad",   "Rewarded ad watched",            40, "available", daysAgo(5)),
+    mkTx("earn_game", "Stroop Rush — game win",        120, "available", daysAgo(4)),
+    mkTx("earn_ad",   "Rewarded ad watched",            40, "available", daysAgo(3)),
+    mkTx("earn_game", "Stroop Rush — game win",        120, "pending",   daysAgo(2), new Date(Date.now() + 5*DAY)),
+    mkTx("earn_ad",   "Rewarded ad watched",            40, "pending",   daysAgo(1), new Date(Date.now() + 6*DAY)),
+    mkTx("earn_game", "Stroop Rush — game win",        120, "pending",   new Date(),  new Date(Date.now() + 7*DAY))
+  ];
+
+  /* ===== Helpers ===== */
+  function $(id){ return document.getElementById(id); }
+  function fmt(n){ return Math.round(n).toLocaleString("en-GB"); }
+  function fmtUsdt(pts){ return (pts * RATE_USDT_PER_PT).toFixed(2) + " USDT"; }
+  function fmtMb(pts){
+    var mb = pts * RATE_MB_PER_PT;
+    if (mb >= 1024 && mb % 1024 === 0) return fmt(mb) + " MB (" + (mb/1024) + " GB)";
+    return fmt(mb) + " MB";
+  }
+  function fmtDate(d){
+    return d.toLocaleDateString("en-GB", { day:"numeric", month:"short", year:"numeric" });
+  }
+  function balances(){
+    var avail = 0, pend = 0;
+    txs.forEach(function(t){
+      if (t.status === "available") avail += t.pts;
+      else if (t.status === "pending") pend += t.pts;
+      else if (t.status === "done") avail += t.pts; /* conversions are negative */
+    });
+    return { avail: avail, pend: pend, total: avail + pend };
+  }
+  function nextClear(){
+    var best = null;
+    txs.forEach(function(t){
+      if (t.status === "pending" && t.clearsDate && (!best || t.clearsDate < best)) best = t.clearsDate;
+    });
+    return best;
+  }
+
+  var toastTimer = null;
+  function toast(html){
+    var el = $("toast");
+    el.innerHTML = html;
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ el.classList.remove("show"); }, 3400);
+  }
+
+  /* ===== Rendering ===== */
+  var ICONS = {
+    game: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 12h4l2-5 2 10 2-5h2"/><rect x="2.5" y="4.5" width="19" height="15" rx="3"/></svg>',
+    ad:   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="13" rx="3"/><path d="M10.5 9.2v4.6l4-2.3-4-2.3Z" fill="currentColor" stroke="none"/></svg>',
+    usdt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v10M15 9.2c-.6-.8-1.7-1.2-3-1.2-1.7 0-3 .9-3 2.1 0 2.9 6 1.5 6 4 0 1.2-1.3 2.1-3 2.1-1.3 0-2.4-.4-3-1.2"/></svg>',
+    mb:   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 18.5h.01M8.5 15.2a5 5 0 0 1 7 0M5.6 12a9.4 9.4 0 0 1 12.8 0M3 8.8a13.6 13.6 0 0 1 18 0"/></svg>',
+    clear:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12.5l5 5 10-11"/></svg>'
+  };
+  var currentFilter = "all";
+
+  function txMatches(t){
+    if (currentFilter === "all") return true;
+    if (currentFilter === "earned") return t.type === "earn_game" || t.type === "earn_ad";
+    if (currentFilter === "pending") return t.status === "pending";
+    if (currentFilter === "converted") return t.type === "convert_usdt" || t.type === "convert_mb";
+    return true;
+  }
+  function renderHistory(){
+    var list = $("txList");
+    list.innerHTML = "";
+    var shown = txs.slice().reverse().filter(txMatches);
+    $("txEmpty").style.display = shown.length ? "none" : "block";
+    shown.forEach(function(t){
+      var li = document.createElement("li");
+      li.className = "tx";
+      var iconCls = "earn", icon = ICONS.game;
+      if (t.type === "earn_ad"){ icon = ICONS.ad; }
+      if (t.type === "convert_usdt"){ iconCls = "conv"; icon = ICONS.usdt; }
+      if (t.type === "convert_mb"){ iconCls = "conv"; icon = ICONS.mb; }
+      if (t.type === "cleared"){ iconCls = "clear"; icon = ICONS.clear; }
+      var meta = fmtDate(t.date);
+      if (t.detail) meta += " · " + t.detail;
+      if (t.status === "pending" && t.clearsDate) meta += " · clears " + fmtDate(t.clearsDate);
+      var statusHtml = "";
+      if (t.status === "pending") statusHtml = '<span class="status status-pending">Pending</span>';
+      else if (t.status === "available") statusHtml = '<span class="status status-available">Available</span>';
+      else statusHtml = '<span class="status status-done">Done</span>';
+      var ptsCls = t.pts >= 0 ? "plus" : "minus";
+      var ptsTxt = (t.pts >= 0 ? "+" : "−") + fmt(Math.abs(t.pts)) + " pts";
+      li.innerHTML =
+        '<div class="tx-ic ' + iconCls + '" aria-hidden="true">' + icon + '</div>' +
+        '<div class="tx-main"><p class="tx-title"></p><p class="tx-meta"></p></div>' +
+        '<div class="tx-right"><div class="tx-pts ' + ptsCls + '">' + ptsTxt + '</div>' + statusHtml + '</div>';
+      li.querySelector(".tx-title").textContent = t.title;
+      li.querySelector(".tx-meta").textContent = meta;
+      list.appendChild(li);
+    });
+  }
+  function renderWallet(){
+    var b = balances();
+    $("totalPts").textContent = fmt(b.total);
+    $("totalUsdt").textContent = fmtUsdt(b.total);
+    $("totalMb").textContent = fmtMb(b.total);
+    $("availPts").textContent = fmt(b.avail);
+    $("availUsdt").textContent = fmtUsdt(b.avail);
+    $("availMb").textContent = fmtMb(b.avail);
+    $("pendPts").textContent = fmt(b.pend);
+    $("pendUsdt").textContent = fmtUsdt(b.pend);
+    $("pendMb").textContent = fmtMb(b.pend);
+    var nc = nextClear();
+    $("pendNote").textContent = b.pend > 0 && nc
+      ? "Next batch clears " + fmtDate(nc)
+      : "Clears after the 7-day hold";
+    $("goConvert").disabled = b.avail < MIN_CONVERT;
+    if (b.avail < MIN_CONVERT){
+      $("goConvert").textContent = "Convert points (" + fmt(MIN_CONVERT - b.avail) + " more pts needed)";
+    } else {
+      $("goConvert").innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 10h11l-3.5-3.5M17 14H6l3.5 3.5"/></svg> Convert points';
+    }
+    renderHistory();
+  }
+
+  /* ===== Earn demo actions ===== */
+  function earn(type, pts, title){
+    var now = new Date();
+    txs.push(mkTx(type, title, pts, "pending", now, new Date(now.getTime() + HOLD_DAYS*DAY)));
+    renderWallet();
+    toast("<strong>+" + pts + " pts</strong> added as pending — available " + fmtDate(new Date(now.getTime() + HOLD_DAYS*DAY)));
+  }
+  $("earnGame").addEventListener("click", function(){ earn("earn_game", 120, "Stroop Rush — game win"); });
+  $("earnAd").addEventListener("click", function(){ earn("earn_ad", 40, "Rewarded ad watched"); });
+  $("fastForward").addEventListener("click", function(){
+    var cleared = 0;
+    txs.forEach(function(t){
+      if (t.status === "pending"){ t.status = "available"; t.clearsDate = null; cleared += t.pts; }
+    });
+    if (cleared > 0){
+      renderWallet();
+      toast("<strong>" + fmt(cleared) + " pts</strong> cleared — now available to convert");
+    } else {
+      toast("No pending points to clear right now");
+    }
+  });
+  $("goEarn").addEventListener("click", function(){
+    $("earnSection").scrollIntoView({ behavior:"smooth", block:"start" });
+  });
+
+  /* ===== History filters ===== */
+  document.querySelectorAll(".chip").forEach(function(chip){
+    chip.addEventListener("click", function(){
+      document.querySelectorAll(".chip").forEach(function(c){ c.setAttribute("aria-pressed","false"); });
+      chip.setAttribute("aria-pressed","true");
+      currentFilter = chip.getAttribute("data-filter");
+      renderHistory();
+    });
+  });
+
+  /* ===== Convert flow ===== */
+  var mode = "usdt"; /* or "mb" */
+  function showScreen(name){
+    $("screen-wallet").classList.toggle("active", name === "wallet");
+    $("screen-convert").classList.toggle("active", name === "convert");
+    window.scrollTo({ top:0 });
+  }
+  function resetConvert(){
+    $("convForm").style.display = "block";
+    $("convConfirm").classList.remove("show");
+    $("convSuccess").classList.remove("show");
+    $("convError").classList.remove("show");
+    updateMaths();
+  }
+  $("goConvert").addEventListener("click", function(){ resetConvert(); showScreen("convert"); });
+  $("backToWallet").addEventListener("click", function(){ showScreen("wallet"); });
+  $("successWalletBtn").addEventListener("click", function(){ showScreen("wallet"); });
+  $("successAgainBtn").addEventListener("click", function(){ resetConvert(); });
+
+  function setMode(m){
+    mode = m;
+    $("segUsdt").setAttribute("aria-pressed", m === "usdt" ? "true" : "false");
+    $("segMb").setAttribute("aria-pressed", m === "mb" ? "true" : "false");
+    $("destUsdt").style.display = m === "usdt" ? "block" : "none";
+    $("destMb").style.display = m === "mb" ? "block" : "none";
+    updateMaths();
+  }
+  $("segUsdt").addEventListener("click", function(){ setMode("usdt"); });
+  $("segMb").addEventListener("click", function(){ setMode("mb"); });
+
+  function convAmount(){
+    var v = parseInt($("convAmount").value, 10);
+    return isNaN(v) ? 0 : v;
+  }
+  function receiveFor(pts){
+    return mode === "usdt" ? fmtUsdt(pts) : fmtMb(pts);
+  }
+  function updateMaths(){
+    var b = balances();
+    var pts = convAmount();
+    $("convAvailLabel").textContent = fmt(b.avail) + " pts";
+    $("convAvailHint").textContent = fmt(b.avail) + " pts";
+    if (mode === "usdt"){
+      $("mRate").textContent = "1,000 pts = 0.5 USDT";
+      $("mCalc").textContent = fmt(pts) + " × 0.0005";
+    } else {
+      $("mRate").textContent = "1,000 pts = 3,072 MB";
+      $("mCalc").textContent = fmt(pts) + " × 3.072";
+    }
+    $("mPts").textContent = fmt(pts) + " pts";
+    $("mReceive").textContent = receiveFor(pts);
+  }
+  $("convAmount").addEventListener("input", updateMaths);
+  document.querySelectorAll("[data-quick]").forEach(function(btn){
+    btn.addEventListener("click", function(){
+      var q = btn.getAttribute("data-quick");
+      $("convAmount").value = q === "max" ? balances().avail : q;
+      updateMaths();
+    });
+  });
+
+  function showError(msg){
+    var e = $("convError");
+    e.textContent = msg;
+    e.classList.add("show");
+    e.scrollIntoView({ behavior:"smooth", block:"center" });
+  }
+  function destSummary(){
+    if (mode === "usdt"){
+      var addr = $("usdtAddress").value.trim();
+      var short = addr.length > 14 ? addr.slice(0,8) + "…" + addr.slice(-6) : addr;
+      return short + " · " + $("usdtNetwork").value;
+    }
+    return $("mbPhone").value.trim() + " · " + $("mbNetwork").value;
+  }
+  $("reviewBtn").addEventListener("click", function(){
+    var b = balances();
+    var pts = convAmount();
+    $("convError").classList.remove("show");
+    if (pts <= 0){ showError("Enter how many points you want to convert."); return; }
+    if (pts < MIN_CONVERT){ showError("Minimum conversion is " + fmt(MIN_CONVERT) + " pts — you're " + fmt(MIN_CONVERT - pts) + " pts short. Earn a little more first."); return; }
+    if (pts > b.avail){ showError("You only have " + fmt(b.avail) + " available pts. Pending points (" + fmt(b.pend) + " pts) can't be converted until they clear."); return; }
+    if (mode === "usdt"){
+      var addr = $("usdtAddress").value.trim();
+      if (addr.length < 20){ showError("That wallet address looks too short — paste your full USDT address so the payout doesn't go astray."); return; }
+    } else {
+      var phone = $("mbPhone").value.replace(/[\s-]/g,"");
+      if (!/^\+?\d{10,13}$/.test(phone)){ showError("Enter a valid phone number to receive the data (10–13 digits)."); return; }
+    }
+    $("cfReceive").textContent = receiveFor(pts);
+    $("cfFor").textContent = "for " + fmt(pts) + " points";
+    $("cfPts").textContent = "−" + fmt(pts) + " pts";
+    $("cfRate").textContent = mode === "usdt" ? "1,000 pts = 0.5 USDT" : "1,000 pts = 3,072 MB";
+    $("cfDestLabel").textContent = mode === "usdt" ? "Sent to wallet" : "Data sent to";
+    $("cfDest").textContent = destSummary();
+    $("cfAfter").textContent = fmt(b.avail - pts) + " pts";
+    $("convForm").style.display = "none";
+    $("convSuccess").classList.remove("show");
+    $("convConfirm").classList.add("show");
+    window.scrollTo({ top:0 });
+  });
+  $("editBtn").addEventListener("click", function(){
+    $("convConfirm").classList.remove("show");
+    $("convForm").style.display = "block";
+    window.scrollTo({ top:0 });
+  });
+  $("confirmBtn").addEventListener("click", function(){
+    var pts = convAmount();
+    var got = receiveFor(pts);
+    var dest = destSummary();
+    txs.push(mkTx(
+      mode === "usdt" ? "convert_usdt" : "convert_mb",
+      mode === "usdt" ? "Converted to USDT" : "Converted to mobile data",
+      -pts, "done", new Date(), null,
+      fmt(pts) + " pts → " + got + " · " + dest
+    ));
+    $("successText").textContent = "You converted " + fmt(pts) + " pts to " + got + (mode === "usdt" ? ", on its way to your wallet — " + dest + "." : ", sent to " + dest + ".") + " It's been recorded in your points history.";
+    $("convConfirm").classList.remove("show");
+    $("convSuccess").classList.add("show");
+    $("convAmount").value = "";
+    renderWallet();
+    updateMaths();
+    window.scrollTo({ top:0 });
+  });
+
+  renderWallet();
+  updateMaths();
+})();
+</script>
+</body>
+</html>
