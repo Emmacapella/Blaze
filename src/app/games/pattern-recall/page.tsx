@@ -7,7 +7,9 @@ import { useEffect, useReducer, useRef, useState } from "react";
 // plays a little faster, tones with a sound toggle, ONE mistake ends the run.
 // Scoring (prototype): +10 per step in every sequence you finish, so clearing
 // level L adds 10 × L score. The page sends ONLY that final score to the
-// server; the server decides the points (10 score = 1 point, Pending).
+// server; the server decides the tokens (10 score = 1 token). Tokens
+// convert to points automatically after the 7-day hold, as settled ad
+// revenue approves them (backend approvalCapacity).
 
 const PADS = [
   { name: "Orange", hex: "#ff6a00", shadow: "#9c3f00", freq: 329.63 },
@@ -23,7 +25,7 @@ type Phase = "intro" | "showing" | "input" | "between" | "over";
 
 interface SaveState {
   status: "idle" | "saving" | "saved" | "guest" | "error";
-  points?: number;
+  tokens?: number;
   message?: string;
 }
 
@@ -248,7 +250,7 @@ export default function PatternRecallPage() {
       });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error ?? "Could not save");
-      setSave({ status: "saved", points: d.pointsAwarded });
+      setSave({ status: "saved", tokens: d.tokensAwarded ?? d.pointsAwarded });
       if (d.totals) setBalance(d.totals.available + d.totals.pending);
     } catch (e) {
       setSave({ status: "error", message: e instanceof Error ? e.message : "Could not save" });
@@ -283,7 +285,7 @@ export default function PatternRecallPage() {
       <div style={{ textAlign: "center", marginTop: 18 }}>
         <div style={{ fontSize: 40 }}>🧠</div>
         <h1 style={{ margin: "4px 0", fontSize: 30 }}>Pattern Recall</h1>
-        <p style={{ color: "#d6d3d1", margin: 0 }}>Watch the pads light up, then tap the pattern back. Every level adds one step. 10 score = 1 point.</p>
+        <p style={{ color: "#d6d3d1", margin: 0 }}>Watch the pads light up, then tap the pattern back. Every level adds one step. 10 score = 1 token.</p>
       </div>
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 16 }}>
@@ -301,7 +303,7 @@ export default function PatternRecallPage() {
             <b style={{ color: "#fafaf9" }}> One mistake ends the run</b> — no second chances.
           </p>
           <button onClick={start} style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, fontSize: 18, padding: "14px 42px", borderRadius: 12, cursor: "pointer" }}>▶ Start game</button>
-          {!signedIn && <p style={{ color: "#a8a29e", fontSize: 13.5, marginBottom: 0 }}>Playing as guest — <a href="/account" style={{ color: "#fb923c", fontWeight: 800 }}>sign in</a> to bank points from your scores.</p>}
+          {!signedIn && <p style={{ color: "#a8a29e", fontSize: 13.5, marginBottom: 0 }}>Playing as guest — <a href="/account" style={{ color: "#fb923c", fontWeight: 800 }}>sign in</a> to bank tokens from your scores.</p>}
         </div>
       )}
 
@@ -354,8 +356,13 @@ export default function PatternRecallPage() {
           </div>
           <div style={{ marginTop: 16, fontSize: 15.5 }}>
             {save.status === "saving" && <span style={{ color: "#a8a29e" }}>Saving your score…</span>}
-            {save.status === "saved" && <span style={{ color: "#4ade80", fontWeight: 800 }}>✓ +{save.points} points added to your Pending balance</span>}
-            {save.status === "guest" && <span style={{ color: "#facc15" }}>You played as a guest, so this score wasn't banked. <a href="/account" style={{ color: "#fb923c", fontWeight: 800 }}>Sign in</a> to earn points.</span>}
+            {save.status === "saved" && (
+              <>
+                <span style={{ color: "#4ade80", fontWeight: 800 }}>✓ +{save.tokens} tokens earned</span>
+                <div style={{ color: "#a8a29e", fontSize: 13.5, marginTop: 6 }}>Tokens convert to points automatically after the hold</div>
+              </>
+            )}
+            {save.status === "guest" && <span style={{ color: "#facc15" }}>You played as a guest, so this score wasn't banked. <a href="/account" style={{ color: "#fb923c", fontWeight: 800 }}>Sign in</a> to earn tokens.</span>}
             {save.status === "error" && <span style={{ color: "#f87171" }}>Score couldn't be saved: {save.message}</span>}
           </div>
           <div style={{ display: "flex", gap: 10, justifyContent: "center", marginTop: 18 }}>
