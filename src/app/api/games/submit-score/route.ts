@@ -61,10 +61,16 @@ export async function POST(req: Request) {
 
   let availableAt: string | null = null;
   if (tokens > 0) {
-    const { data: holdSetting } = await svc
-      .from("admin_settings").select("value").eq("key", "points_hold_days").maybeSingle();
-    const holdDays = typeof holdSetting?.value === "number" ? holdSetting.value : 7;
-    availableAt = new Date(Date.now() + holdDays * 86400_000).toISOString();
+    const { getTokenSettlement } = await import("@/lib/accounts");
+    const settleCfg = await getTokenSettlement(svc);
+    if (settleCfg.mode === "timed_auto") {
+      availableAt = new Date(Date.now() + settleCfg.autoAfterHours * 3600_000).toISOString();
+    } else {
+      const { data: holdSetting } = await svc
+        .from("admin_settings").select("value").eq("key", "points_hold_days").maybeSingle();
+      const holdDays = typeof holdSetting?.value === "number" ? holdSetting.value : 7;
+      availableAt = new Date(Date.now() + holdDays * 86400_000).toISOString();
+    }
     const { error: ledgerErr } = await svc.from("tokens_ledger").insert({
       user_id: user.id, kind: "earn_game", amount: tokens,
       status: "pending", available_at: availableAt, source_ref: scoreRow.id,

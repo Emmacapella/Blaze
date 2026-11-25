@@ -148,7 +148,10 @@ insert into public.admin_settings (key, value) values
   ('min_payout_usdt_points', '1000'::jsonb),
   ('min_payout_naira_points', '2000'::jsonb),
   ('min_payout_data_points', '500'::jsonb),
-  ('circuit_breaker_level', '"high"'::jsonb)
+  ('circuit_breaker_level', '"high"'::jsonb),
+  -- TEMPORARY (Emmanuel, 25 Nov 2026): timed_auto settles tokens 3h after
+  -- earning at 45% credit until real ad revenue lands; then {"mode":"revenue"}.
+  ('token_settlement', '{"mode": "timed_auto", "auto_after_hours": 3, "credit_percent": 45}'::jsonb)
 on conflict (key) do nothing;
 
 -- ---------- Row Level Security ----------

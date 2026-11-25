@@ -86,7 +86,55 @@ export async function approvalCapacity(svc: SupabaseClient, userId: string) {
  * points credited always equal 45% of the revenue that backed them.
  * Idempotent via the unique points source_ref "token:<id>".
  */
+export type TokenSettlement = {
+  mode: "timed_auto" | "revenue";
+  autoAfterHours: number;
+  creditPercent: number;
+};
+
+/**
+ * Token settlement config (admin_settings key "token_settlement").
+ * TEMPORARY DEFAULT (Emmanuel, 25 Nov 2026, "just for now"): while no real
+ * ad revenue flows yet, tokens settle automatically 3 hours after they are
+ * earned, crediting 45% of the token amount as points. When Part 8 revenue
+ * lands, set the setting to {"mode": "revenue"} and approval becomes fully
+ * revenue-gated (approvalCapacity) with 1 token = 1 point.
+ */
+export async function getTokenSettlement(svc: SupabaseClient): Promise<TokenSettlement> {
+  const { data } = await svc.from("admin_settings").select("value").eq("key", "token_settlement").maybeSingle();
+  const v = (data?.value ?? {}) as { mode?: string; auto_after_hours?: number; credit_percent?: number };
+  return {
+    mode: v.mode === "revenue" ? "revenue" : "timed_auto",
+    autoAfterHours: typeof v.auto_after_hours === "number" ? v.auto_after_hours : 3,
+    creditPercent: typeof v.credit_percent === "number" ? v.credit_percent : 45,
+  };
+}
+
 export async function settleTokens(svc: SupabaseClient, userId: string) {
+  const cfg = await getTokenSettlement(svc);
+  if (cfg.mode === "timed_auto") {
+    const cutoff = new Date(Date.now() - cfg.autoAfterHours * 3600_000).toISOString();
+    const { data: due } = await svc
+      .from("tokens_ledger")
+      .select("id, kind, amount")
+      .eq("user_id", userId)
+      .eq("status", "pending")
+      .lte("created_at", cutoff)
+      .order("created_at", { ascending: true });
+    for (const row of due ?? []) {
+      const credited = Math.floor((row.amount * cfg.creditPercent) / 100);
+      if (credited > 0) {
+        const { error: insErr } = await svc.from("points_ledger").insert({
+          user_id: userId, kind: row.kind, amount: credited,
+          status: "available", available_at: new Date().toISOString(),
+          source_ref: `token:${row.id}`,
+        });
+        if (insErr && !String(insErr.message).includes("duplicate")) continue;
+      }
+      await svc.from("tokens_ledger").update({ status: "converted" }).eq("id", row.id).eq("status", "pending");
+    }
+    return;
+  }
   const { remainingTokens } = await approvalCapacity(svc, userId);
   if (remainingTokens <= 0) return;
   const { data: due } = await svc
