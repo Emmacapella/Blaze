@@ -14,6 +14,6 @@ export async function POST(req: Request) {
     email: email.toLowerCase().trim(),
     options: { shouldCreateUser: true },
   });
-  if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+  if (error) return NextResponse.json({ error: error.message, code: error.code ?? null, status: error.status ?? null }, { status: 400 });
   return NextResponse.json({ ok: true });
 }
