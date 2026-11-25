@@ -1,0 +1,766 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="data:," />
+    <title>Blaze Part 4: Stroop Rush</title>
+    <style>
+      :root {
+        --bg: #0e0a08;
+        --bg-2: #171008;
+        --panel: #1d140d;
+        --panel-2: #241a10;
+        --line: #3a2716;
+        --ink: #f7ead9;
+        --ink-dim: #c9a87f;
+        --ink-faint: #8d7357;
+        --flame: #ff6a1a;
+        --flame-2: #ffa02e;
+        --flame-deep: #c7430a;
+        --good: #4ade80;
+        --bad: #ff4d4d;
+        --radius: 14px;
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; padding: 0; }
+      body {
+        background:
+          radial-gradient(120% 60% at 50% -10%, rgba(255, 106, 26, 0.16), transparent 60%),
+          var(--bg);
+        color: var(--ink);
+        font-family: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+        min-height: 100vh;
+        -webkit-tap-highlight-color: transparent;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      .wrap {
+        max-width: 480px;
+        margin: 0 auto;
+        padding: 18px 16px calc(28px + env(safe-area-inset-bottom));
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+
+      /* ---------- Header ---------- */
+      header.brand {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .brand-name {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        font-weight: 800;
+        letter-spacing: 0.14em;
+        font-size: 15px;
+      }
+      .flame-mark {
+        width: 26px; height: 26px;
+        display: inline-grid; place-items: center;
+        background: linear-gradient(160deg, var(--flame-2), var(--flame-deep));
+        border-radius: 8px;
+        box-shadow: 0 4px 14px rgba(255, 106, 26, 0.35);
+      }
+      .flame-mark svg { width: 16px; height: 16px; fill: #fff7ec; }
+      .demo-tag {
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        color: var(--flame-2);
+        border: 1px solid var(--line);
+        background: var(--panel);
+        padding: 6px 10px;
+        border-radius: 999px;
+        white-space: nowrap;
+      }
+
+      /* ---------- Screens ---------- */
+      .screen { display: none; flex-direction: column; gap: 16px; }
+      .screen.active { display: flex; }
+
+      h1.game-title {
+        margin: 4px 0 0;
+        font-size: 40px;
+        line-height: 1.02;
+        font-weight: 900;
+        letter-spacing: -0.01em;
+      }
+      h1.game-title .rush { color: var(--flame); }
+      .lede { margin: 0; color: var(--ink-dim); font-size: 16px; line-height: 1.5; }
+
+      .howto {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .howto h2 { margin: 0; font-size: 13px; letter-spacing: 0.12em; color: var(--ink-faint); font-weight: 800; }
+      .howto-row { display: flex; gap: 12px; align-items: flex-start; }
+      .howto-num {
+        flex: 0 0 auto;
+        width: 24px; height: 24px;
+        border-radius: 50%;
+        background: var(--flame);
+        color: #1a0d02;
+        font-weight: 900; font-size: 13px;
+        display: grid; place-items: center;
+        margin-top: 1px;
+      }
+      .howto-row p { margin: 0; font-size: 15px; line-height: 1.45; color: var(--ink); }
+      .howto-row p b { color: var(--flame-2); }
+      .demo-word {
+        font-size: 34px; font-weight: 900; letter-spacing: 0.04em;
+        color: #4f8dff;
+        background: var(--bg-2);
+        border: 1px dashed var(--line);
+        border-radius: 10px;
+        text-align: center;
+        padding: 10px 0 12px;
+      }
+      .demo-word small {
+        display: block;
+        font-size: 12px; font-weight: 600; letter-spacing: 0.06em;
+        color: var(--ink-dim); margin-top: 2px;
+      }
+
+      .stat-strip {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+      .stat-card {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        padding: 12px 14px;
+      }
+      .stat-card .k { font-size: 11px; letter-spacing: 0.12em; color: var(--ink-faint); font-weight: 800; }
+      .stat-card .v { font-size: 24px; font-weight: 900; margin-top: 2px; }
+      .stat-card .v small { font-size: 13px; color: var(--ink-dim); font-weight: 700; }
+
+      .btn {
+        appearance: none;
+        border: 0;
+        cursor: pointer;
+        font: inherit;
+        font-weight: 900;
+        letter-spacing: 0.04em;
+        border-radius: var(--radius);
+        min-height: 56px;
+        padding: 14px 20px;
+        font-size: 18px;
+        color: #fff7ec;
+        background: linear-gradient(180deg, var(--flame-2), var(--flame) 55%, var(--flame-deep));
+        box-shadow: 0 8px 22px rgba(255, 106, 26, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+        transition: transform 0.06s ease, filter 0.12s ease;
+      }
+      .btn:active { transform: scale(0.97); filter: brightness(1.08); }
+      .btn.ghost {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        color: var(--ink);
+        box-shadow: none;
+      }
+      .fineprint { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--ink-faint); text-align: center; }
+
+      /* ---------- Game screen ---------- */
+      .hud {
+        display: grid;
+        grid-template-columns: 1fr auto 1fr;
+        align-items: center;
+        gap: 10px;
+      }
+      .hud .cell .k { font-size: 10.5px; letter-spacing: 0.12em; color: var(--ink-faint); font-weight: 800; }
+      .hud .cell .v { font-size: 22px; font-weight: 900; line-height: 1.1; }
+      .hud .cell.right { text-align: right; }
+      .hud .timer-cell { text-align: center; }
+      .hud .timer-cell .v { font-size: 30px; font-variant-numeric: tabular-nums; }
+      .hud .timer-cell .v.low { color: var(--bad); }
+      .streak-fire { color: var(--flame-2); }
+
+      .timebar {
+        height: 8px;
+        background: var(--panel-2);
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        overflow: hidden;
+      }
+      .timebar > div {
+        height: 100%;
+        width: 100%;
+        background: linear-gradient(90deg, var(--flame-deep), var(--flame), var(--flame-2));
+        border-radius: 999px;
+      }
+
+      .stage {
+        position: relative;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 20px;
+        min-height: 190px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        padding: 22px 12px;
+        overflow: hidden;
+      }
+      .stage .prompt-label {
+        font-size: 12px; letter-spacing: 0.16em; font-weight: 800; color: var(--ink-faint);
+      }
+      #word {
+        font-size: 64px;
+        font-weight: 900;
+        letter-spacing: 0.03em;
+        line-height: 1;
+        text-transform: uppercase;
+      }
+      #word.pop { animation: pop 0.14s ease; }
+      @keyframes pop {
+        0% { transform: scale(0.82); }
+        100% { transform: scale(1); }
+      }
+      .stage.flash-good { box-shadow: inset 0 0 0 3px var(--good); }
+      .stage.flash-bad { box-shadow: inset 0 0 0 3px var(--bad); animation: shake 0.22s ease; }
+      @keyframes shake {
+        0%, 100% { transform: translateX(0); }
+        25% { transform: translateX(-7px); }
+        75% { transform: translateX(7px); }
+      }
+      #feedback {
+        position: absolute;
+        top: 12px; right: 14px;
+        font-size: 20px; font-weight: 900;
+        opacity: 0;
+        pointer-events: none;
+      }
+      #feedback.show { animation: feedfloat 0.55s ease forwards; }
+      #feedback.good { color: var(--good); }
+      #feedback.bad { color: var(--bad); }
+      @keyframes feedfloat {
+        0% { opacity: 0; transform: translateY(8px); }
+        20% { opacity: 1; }
+        100% { opacity: 0; transform: translateY(-14px); }
+      }
+      .wordbar {
+        position: absolute;
+        left: 0; bottom: 0;
+        height: 5px;
+        background: var(--flame-2);
+        width: 100%;
+      }
+
+      .answers {
+        display: grid;
+        grid-template-columns: repeat(6, 1fr);
+        gap: 10px;
+      }
+      .chip {
+        appearance: none;
+        border: 2px solid rgba(255, 255, 255, 0.14);
+        border-radius: var(--radius);
+        min-height: 64px;
+        cursor: pointer;
+        font: inherit;
+        font-weight: 800;
+        font-size: 15px;
+        letter-spacing: 0.05em;
+        color: #fff;
+        text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+        padding: 8px 6px;
+        transition: transform 0.05s ease, filter 0.1s ease;
+      }
+      .chip:active { transform: scale(0.94); filter: brightness(1.15); }
+      .chip .chip-name {
+        background: rgba(0, 0, 0, 0.42);
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 12px;
+      }
+      .answers .chip { grid-column: span 2; }
+      .answers .chip:nth-child(4) { grid-column: 2 / 4; }
+      .answers .chip:nth-child(5) { grid-column: 4 / 6; }
+
+      .quit-row { display: flex; justify-content: center; }
+      .quit-row button {
+        background: none; border: 0; cursor: pointer; font: inherit;
+        color: var(--ink-faint); font-size: 14px; font-weight: 700;
+        padding: 10px 18px; min-height: 40px;
+      }
+
+      /* ---------- Results ---------- */
+      .result-hero {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 20px;
+        padding: 22px 16px;
+        text-align: center;
+      }
+      .result-hero .k { font-size: 12px; letter-spacing: 0.16em; font-weight: 800; color: var(--ink-faint); }
+      .result-hero .score { font-size: 64px; font-weight: 900; line-height: 1.05; color: var(--flame-2); font-variant-numeric: tabular-nums; }
+      .result-hero .newbest {
+        display: inline-block;
+        margin-top: 6px;
+        background: var(--flame);
+        color: #1a0d02;
+        font-weight: 900; font-size: 12px; letter-spacing: 0.08em;
+        padding: 5px 12px; border-radius: 999px;
+      }
+      .result-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+      .points-banner {
+        background: linear-gradient(160deg, rgba(255, 160, 46, 0.18), rgba(255, 106, 26, 0.08));
+        border: 1px solid var(--flame-deep);
+        border-radius: var(--radius);
+        padding: 14px 16px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .points-banner .k { font-size: 12px; letter-spacing: 0.1em; font-weight: 800; color: var(--ink-dim); }
+      .points-banner .v { font-size: 26px; font-weight: 900; color: var(--flame-2); white-space: nowrap; }
+      .points-banner .v small { font-size: 13px; color: var(--ink-dim); font-weight: 700; }
+
+      .board {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        padding: 6px 0;
+        overflow: hidden;
+      }
+      .board h2 {
+        margin: 0; padding: 12px 16px 8px;
+        font-size: 13px; letter-spacing: 0.12em; color: var(--ink-faint); font-weight: 800;
+        display: flex; justify-content: space-between; align-items: baseline;
+      }
+      .board h2 span { color: var(--flame-2); letter-spacing: 0.02em; font-size: 13px; }
+      .board table { width: 100%; border-collapse: collapse; font-size: 15px; }
+      .board td { padding: 9px 16px; border-top: 1px solid rgba(58, 39, 22, 0.6); }
+      .board td.rank { width: 44px; color: var(--ink-faint); font-weight: 800; font-variant-numeric: tabular-nums; }
+      .board td.score { text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; }
+      .board tr.me td { background: rgba(255, 106, 26, 0.14); color: var(--flame-2); font-weight: 800; }
+      .board tr.me td.rank { color: var(--flame-2); }
+
+      .btn-row { display: flex; flex-direction: column; gap: 10px; }
+
+      .countdown-num {
+        font-size: 84px; font-weight: 900; text-align: center; color: var(--flame-2);
+        padding: 48px 0;
+        animation: pop 0.3s ease;
+      }
+
+      @media (min-width: 560px) {
+        h1.game-title { font-size: 48px; }
+        #word { font-size: 76px; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #word.pop, .stage.flash-bad, #feedback.show, .countdown-num { animation: none; }
+        #feedback.show { opacity: 1; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="brand">
+        <div class="brand-name">
+          <span class="flame-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M12 2c1 4-3.5 5.6-3.5 9.5A3.5 3.5 0 0 0 12 15a3.5 3.5 0 0 0 3.5-3.5c0-1.2-.5-2.1-1-3 2 1 3.5 3 3.5 5.5A6 6 0 0 1 12 19.5 6 6 0 0 1 6 13.5C6 8 11 6.5 12 2z"/></svg>
+          </span>
+          BLAZE
+        </div>
+        <span class="demo-tag">PART 4 · V1 DEMO</span>
+      </header>
+
+      <!-- ============ START SCREEN ============ -->
+      <section class="screen active" id="screen-start">
+        <div>
+          <h1 class="game-title">Stroop <span class="rush">Rush</span></h1>
+          <p class="lede" style="margin-top:10px;">The word lies. The colour tells the truth. Tap the colour of the <b>ink</b> — not what the word says — as fast as you can for 60 seconds.</p>
+        </div>
+
+        <div class="howto">
+          <h2>HOW IT PLAYS</h2>
+          <div class="demo-word">RED<small>This word says RED, but the ink is BLUE — tap BLUE.</small></div>
+          <div class="howto-row">
+            <span class="howto-num">1</span>
+            <p>Correct tap: <b>+10 points</b>, plus a speed bonus for fast answers. The pace speeds up as you score.</p>
+          </div>
+          <div class="howto-row">
+            <span class="howto-num">2</span>
+            <p>Wrong tap or too slow: <b>−5 points</b> and your streak resets. Every 5 in a row earns a <b>+25 streak bonus</b>.</p>
+          </div>
+          <div class="howto-row">
+            <span class="howto-num">3</span>
+            <p>Your final score converts to <b>Blaze points</b> at the demo rate shown on the results screen.</p>
+          </div>
+        </div>
+
+        <div class="stat-strip">
+          <div class="stat-card">
+            <div class="k">YOUR BEST SCORE</div>
+            <div class="v" id="best-start">—</div>
+          </div>
+          <div class="stat-card">
+            <div class="k">ROUND LENGTH</div>
+            <div class="v">60<small> sec</small></div>
+          </div>
+        </div>
+
+        <button class="btn" id="btn-start" type="button">Start round</button>
+        <p class="fineprint">Demo build: scores and points stay on this device for now. Server-side score validation and real point crediting arrive when Stroop Rush is wired into your Blaze account.</p>
+      </section>
+
+      <!-- ============ COUNTDOWN SCREEN ============ -->
+      <section class="screen" id="screen-count">
+        <div class="countdown-num" id="count-num">3</div>
+        <p class="fineprint">Tap the <b>ink colour</b>, not the word. Get ready…</p>
+      </section>
+
+      <!-- ============ GAME SCREEN ============ -->
+      <section class="screen" id="screen-game">
+        <div class="hud">
+          <div class="cell">
+            <div class="k">SCORE</div>
+            <div class="v" id="hud-score">0</div>
+          </div>
+          <div class="cell timer-cell">
+            <div class="k">TIME</div>
+            <div class="v" id="hud-time">60</div>
+          </div>
+          <div class="cell right">
+            <div class="k">STREAK</div>
+            <div class="v"><span class="streak-fire" id="hud-streak">0</span></div>
+          </div>
+        </div>
+        <div class="timebar" aria-hidden="true"><div id="timebar-fill"></div></div>
+
+        <div class="stage" id="stage">
+          <div class="prompt-label">TAP THE INK COLOUR</div>
+          <div id="word">READY</div>
+          <div id="feedback" aria-hidden="true"></div>
+          <div class="wordbar" id="wordbar"></div>
+        </div>
+
+        <div class="answers" id="answers" role="group" aria-label="Colour answers"></div>
+
+        <div class="quit-row">
+          <button type="button" id="btn-quit">End round early</button>
+        </div>
+      </section>
+
+      <!-- ============ RESULTS SCREEN ============ -->
+      <section class="screen" id="screen-result">
+        <div class="result-hero">
+          <div class="k">FINAL SCORE</div>
+          <div class="score" id="res-score">0</div>
+          <div id="res-newbest" class="newbest" style="display:none;">NEW PERSONAL BEST</div>
+        </div>
+
+        <div class="result-grid">
+          <div class="stat-card">
+            <div class="k">ACCURACY</div>
+            <div class="v" id="res-acc">0%</div>
+          </div>
+          <div class="stat-card">
+            <div class="k">BEST STREAK</div>
+            <div class="v" id="res-streak">0</div>
+          </div>
+          <div class="stat-card">
+            <div class="k">CORRECT / TOTAL</div>
+            <div class="v" id="res-count">0 / 0</div>
+          </div>
+          <div class="stat-card">
+            <div class="k">AVG. REACTION</div>
+            <div class="v" id="res-speed">—</div>
+          </div>
+        </div>
+
+        <div class="points-banner">
+          <div>
+            <div class="k">BLAZE POINTS EARNED</div>
+            <div style="font-size:12.5px; color:var(--ink-faint); margin-top:2px;">Demo rate: 10 score = 1 point</div>
+          </div>
+          <div class="v"><span id="res-points">0</span> <small>pts</small></div>
+        </div>
+
+        <div class="board">
+          <h2>WEEKLY TOURNAMENT — DEMO BOARD <span id="res-rank"></span></h2>
+          <table id="board-table" aria-label="Demo leaderboard"></table>
+        </div>
+
+        <div class="btn-row">
+          <button class="btn" id="btn-again" type="button">Play again</button>
+          <button class="btn ghost" id="btn-home" type="button">Back to start</button>
+        </div>
+        <p class="fineprint">Demo leaderboard with sample players — real rankings come with the live tournament. Points shown are a demo conversion and are not yet credited to an account.</p>
+      </section>
+    </div>
+
+    <script>
+      (function () {
+        "use strict";
+
+        var COLOURS = [
+          { name: "RED",    hex: "#ff453a" },
+          { name: "BLUE",   hex: "#4f8dff" },
+          { name: "GREEN",  hex: "#3ddc68" },
+          { name: "YELLOW", hex: "#ffd60a" },
+          { name: "PINK",   hex: "#ff5da2" }
+        ];
+        var ROUND_MS = 60000;
+        var DEMO_NAMES = [
+          { name: "ChidiPlays", score: 0 },
+          { name: "NaijaFlash", score: 0 },
+          { name: "AdaSpeed", score: 0 },
+          { name: "TundeTaps", score: 0 },
+          { name: "ZainabZ", score: 0 },
+          { name: "EmekaBolt", score: 0 },
+          { name: "FunmiFast", score: 0 }
+        ];
+
+        var $ = function (id) { return document.getElementById(id); };
+        var screens = {
+          start: $("screen-start"),
+          count: $("screen-count"),
+          game: $("screen-game"),
+          result: $("screen-result")
+        };
+        function show(name) {
+          for (var k in screens) screens[k].classList.toggle("active", k === name);
+          window.scrollTo(0, 0);
+        }
+
+        // Build answer chips once.
+        var answersEl = $("answers");
+        COLOURS.forEach(function (c, i) {
+          var b = document.createElement("button");
+          b.type = "button";
+          b.className = "chip";
+          b.style.background = c.hex;
+          b.setAttribute("aria-label", c.name);
+          b.innerHTML = '<span class="chip-name">' + c.name + "</span>";
+          b.addEventListener("click", function () { answer(i); });
+          answersEl.appendChild(b);
+        });
+
+        var bestScore = null; // in-memory best for this session
+
+        var state = null;
+        var rafId = null;
+        var lastTick = 0;
+
+        function wordTimeLimit() {
+          // Starts at 3000ms, shrinks as score climbs, floor 1200ms.
+          var t = 3000 - Math.floor(state.score / 100) * 200;
+          return Math.max(1200, t);
+        }
+
+        function nextWord() {
+          var wordIdx, inkIdx;
+          do { wordIdx = Math.floor(Math.random() * COLOURS.length); }
+          while (state && wordIdx === state.wordIdx);
+          // ~80% of the time the ink disagrees with the word.
+          if (Math.random() < 0.8) {
+            do { inkIdx = Math.floor(Math.random() * COLOURS.length); }
+            while (inkIdx === wordIdx);
+          } else {
+            inkIdx = wordIdx;
+          }
+          state.wordIdx = wordIdx;
+          state.inkIdx = inkIdx;
+          // Single clock source: the rAF frame timestamp, so the word timer
+          // and the round timer can never drift apart.
+          state.wordShownAt = state.frameNow || performance.now();
+          state.wordLimit = wordTimeLimit();
+          var w = $("word");
+          w.textContent = COLOURS[wordIdx].name;
+          w.style.color = COLOURS[inkIdx].hex;
+          w.classList.remove("pop");
+          void w.offsetWidth;
+          w.classList.add("pop");
+        }
+
+        function flash(kind, text) {
+          var stage = $("stage");
+          stage.classList.remove("flash-good", "flash-bad");
+          void stage.offsetWidth;
+          stage.classList.add(kind === "good" ? "flash-good" : "flash-bad");
+          var f = $("feedback");
+          f.textContent = text;
+          f.className = "";
+          void f.offsetWidth;
+          f.className = "show " + kind;
+          setTimeout(function () { stage.classList.remove("flash-good", "flash-bad"); }, 240);
+        }
+
+        function answer(i) {
+          if (!state || !state.running) return;
+          var now = state.frameNow || performance.now();
+          var reaction = Math.max(0, now - state.wordShownAt);
+          state.total++;
+          if (i === state.inkIdx) {
+            state.correct++;
+            state.streak++;
+            if (state.streak > state.bestStreak) state.bestStreak = state.streak;
+            state.reactionSum += reaction;
+            var speedBonus = Math.min(10, Math.max(0, Math.round((state.wordLimit - reaction) / state.wordLimit * 10)));
+            var gain = 10 + speedBonus;
+            var bonusNote = "";
+            if (state.streak % 5 === 0) { gain += 25; bonusNote = " STREAK +25"; }
+            state.score += gain;
+            flash("good", "+" + gain + bonusNote);
+          } else {
+            state.streak = 0;
+            state.score = Math.max(0, state.score - 5);
+            flash("bad", "−5");
+          }
+          updateHud();
+          nextWord();
+        }
+
+        function missWord() {
+          state.total++;
+          state.streak = 0;
+          state.score = Math.max(0, state.score - 5);
+          flash("bad", "TOO SLOW −5");
+          updateHud();
+          nextWord();
+        }
+
+        function updateHud() {
+          $("hud-score").textContent = state.score;
+          $("hud-streak").textContent = state.streak + (state.streak >= 3 ? " · HOT" : "");
+        }
+
+        function tick(now) {
+          if (!state || !state.running) return;
+          state.frameNow = now;
+          var elapsed = now - state.startedAt;
+          var remain = Math.max(0, ROUND_MS - elapsed);
+          var secs = Math.ceil(remain / 1000);
+          var timeEl = $("hud-time");
+          if (timeEl.textContent !== String(secs)) timeEl.textContent = secs;
+          timeEl.classList.toggle("low", remain <= 10000);
+          $("timebar-fill").style.width = (remain / ROUND_MS * 100) + "%";
+
+          var wordElapsed = now - state.wordShownAt;
+          var wb = $("wordbar");
+          wb.style.width = Math.max(0, (1 - wordElapsed / state.wordLimit) * 100) + "%";
+          wb.style.background = wordElapsed / state.wordLimit > 0.75 ? "var(--bad)" : "var(--flame-2)";
+
+          if (wordElapsed > state.wordLimit && remain > 0) missWord();
+          if (remain <= 0) { finish(); return; }
+          rafId = requestAnimationFrame(tick);
+        }
+
+        function startCountdown(done) {
+          show("count");
+          var n = 3;
+          var el = $("count-num");
+          el.textContent = n;
+          var iv = setInterval(function () {
+            n--;
+            if (n <= 0) {
+              clearInterval(iv);
+              done();
+            } else {
+              el.textContent = n;
+              el.classList.remove("pop");
+              void el.offsetWidth;
+              el.style.animation = "none";
+              void el.offsetWidth;
+              el.style.animation = "";
+            }
+          }, 650);
+        }
+
+        function startGame() {
+          startCountdown(function () {
+            state = {
+              running: true,
+              score: 0, streak: 0, bestStreak: 0,
+              correct: 0, total: 0, reactionSum: 0,
+              wordIdx: -1, inkIdx: -1,
+              startedAt: performance.now(),
+              frameNow: performance.now(),
+              wordShownAt: performance.now(),
+              wordLimit: 3000
+            };
+            show("game");
+            updateHud();
+            $("hud-time").textContent = "60";
+            $("timebar-fill").style.width = "100%";
+            nextWord();
+            state.startedAt = state.frameNow;
+            state.wordShownAt = state.frameNow;
+            cancelAnimationFrame(rafId);
+            rafId = requestAnimationFrame(tick);
+          });
+        }
+
+        function finish() {
+          if (!state) return;
+          state.running = false;
+          cancelAnimationFrame(rafId);
+          var s = state;
+
+          var isBest = bestScore === null || s.score > bestScore;
+          if (isBest) bestScore = s.score;
+          $("best-start").textContent = bestScore === null ? "—" : bestScore;
+
+          $("res-score").textContent = s.score;
+          $("res-newbest").style.display = isBest && s.score > 0 ? "inline-block" : "none";
+          var acc = s.total ? Math.round(s.correct / s.total * 100) : 0;
+          $("res-acc").textContent = acc + "%";
+          $("res-streak").textContent = s.bestStreak;
+          $("res-count").textContent = s.correct + " / " + s.total;
+          $("res-speed").textContent = s.correct ? Math.round(s.reactionSum / s.correct) + " ms" : "—";
+          var points = Math.floor(s.score / 10);
+          $("res-points").textContent = points;
+
+          // Mock leaderboard: sample players get plausible demo scores once per result.
+          var rows = DEMO_NAMES.map(function (p) {
+            return { name: p.name, score: 180 + Math.floor(Math.random() * 620) };
+          });
+          rows.push({ name: "You", score: s.score, me: true });
+          rows.sort(function (a, b) { return b.score - a.score; });
+          var myRank = rows.findIndex(function (r) { return r.me; }) + 1;
+          $("res-rank").textContent = "You placed #" + myRank;
+          var html = "";
+          rows.forEach(function (r, i) {
+            html += '<tr' + (r.me ? ' class="me"' : "") + '><td class="rank">#' + (i + 1) +
+              '</td><td>' + r.name + '</td><td class="score">' + r.score + "</td></tr>";
+          });
+          $("board-table").innerHTML = html;
+
+          show("result");
+        }
+
+        $("btn-start").addEventListener("click", startGame);
+        $("btn-again").addEventListener("click", startGame);
+        $("btn-home").addEventListener("click", function () { show("start"); });
+        $("btn-quit").addEventListener("click", function () { if (state && state.running) finish(); });
+
+        // Prevent double-tap zoom delays on chips.
+        document.addEventListener("touchstart", function () {}, { passive: true });
+      })();
+    </script>
+  </body>
+</html>
