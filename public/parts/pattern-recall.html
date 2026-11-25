@@ -1,0 +1,767 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="data:," />
+    <title>Blaze Part 5 - Pattern Recall</title>
+    <style>
+      :root {
+        --bg: #0c0906;
+        --bg-2: #171008;
+        --panel: #1d1409;
+        --panel-edge: #33220f;
+        --ink: #fdf3e7;
+        --ink-dim: #c9ab8b;
+        --ink-faint: #8f7357;
+        --flame: #ff6a00;
+        --flame-hot: #ff9500;
+        --ember: #ff3d00;
+        --gold: #ffc21f;
+        --good: #3ddc84;
+        --bad: #ff4757;
+        --pad-orange: #ff6a00;
+        --pad-gold: #ffb020;
+        --pad-teal: #12c2a0;
+        --pad-rose: #ff4d6d;
+        --radius: 18px;
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; padding: 0; }
+      body {
+        background:
+          radial-gradient(120% 60% at 50% -10%, #2a1603 0%, rgba(42,22,3,0) 60%),
+          var(--bg);
+        color: var(--ink);
+        font-family: "Avenir Next", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+        -webkit-tap-highlight-color: transparent;
+        min-height: 100vh;
+      }
+      .wrap {
+        max-width: 460px;
+        margin: 0 auto;
+        padding: 16px 16px 40px;
+      }
+
+      /* ---------- top bar ---------- */
+      .topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 6px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-weight: 800;
+        letter-spacing: 0.14em;
+        font-size: 13px;
+        text-transform: uppercase;
+        color: var(--flame-hot);
+      }
+      .brand svg { flex: none; }
+      .top-actions { display: flex; align-items: center; gap: 8px; }
+      .chip {
+        background: var(--panel);
+        border: 1px solid var(--panel-edge);
+        border-radius: 999px;
+        padding: 6px 12px;
+        font-size: 13px;
+        font-weight: 700;
+        color: var(--ink);
+        white-space: nowrap;
+      }
+      .chip span { color: var(--gold); }
+      .icon-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 40px;
+        min-width: 40px;
+        padding: 8px 12px;
+        border-radius: 999px;
+        border: 1px solid var(--panel-edge);
+        background: var(--panel);
+        color: var(--ink);
+        font: inherit;
+        font-size: 13px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .icon-btn:active { transform: scale(0.97); }
+      .icon-btn .dot {
+        width: 8px; height: 8px; border-radius: 50%;
+        background: var(--good);
+      }
+      .icon-btn.off .dot { background: var(--ink-faint); }
+      .icon-btn.off { color: var(--ink-dim); }
+
+      /* ---------- headings ---------- */
+      h1 {
+        font-size: 34px;
+        line-height: 1.05;
+        margin: 10px 0 4px;
+        font-weight: 900;
+        letter-spacing: -0.01em;
+      }
+      h1 .accent { color: var(--flame); }
+      .sub {
+        color: var(--ink-dim);
+        font-size: 15px;
+        line-height: 1.45;
+        margin: 0 0 14px;
+      }
+      .demo-tag {
+        display: inline-block;
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--gold);
+        border: 1px solid #4a3405;
+        background: #241a02;
+        border-radius: 6px;
+        padding: 3px 8px;
+        vertical-align: middle;
+        margin-left: 8px;
+      }
+
+      /* ---------- status strip ---------- */
+      .status {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        background: var(--panel);
+        border: 1px solid var(--panel-edge);
+        border-radius: var(--radius);
+        padding: 12px 14px;
+        margin-bottom: 14px;
+      }
+      .status .msg {
+        font-size: 16px;
+        font-weight: 800;
+      }
+      .status .msg small {
+        display: block;
+        font-size: 12.5px;
+        font-weight: 600;
+        color: var(--ink-dim);
+        margin-top: 2px;
+      }
+      .level-box { text-align: right; flex: none; }
+      .level-box .num {
+        font-size: 26px;
+        font-weight: 900;
+        color: var(--flame-hot);
+        line-height: 1;
+      }
+      .level-box .lbl {
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--ink-faint);
+      }
+      .progress {
+        display: flex;
+        gap: 5px;
+        flex-wrap: wrap;
+        margin: 0 2px 14px;
+        min-height: 10px;
+      }
+      .progress i {
+        width: 10px; height: 10px;
+        border-radius: 50%;
+        background: #3a2a16;
+        flex: none;
+      }
+      .progress i.done { background: var(--flame); }
+      .progress i.next { background: var(--gold); box-shadow: 0 0 0 3px rgba(255,194,31,0.18); }
+
+      /* ---------- pads ---------- */
+      .pads {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+        margin-bottom: 16px;
+      }
+      .pad {
+        position: relative;
+        aspect-ratio: 1.15 / 1;
+        border: none;
+        border-radius: 22px;
+        cursor: pointer;
+        font: inherit;
+        padding: 0;
+        transition: filter 90ms ease, transform 90ms ease, box-shadow 90ms ease;
+        touch-action: manipulation;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      .pad::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: 22px;
+        background: linear-gradient(160deg, rgba(255,255,255,0.22), rgba(255,255,255,0) 45%);
+        pointer-events: none;
+      }
+      .pad[data-pad="0"] { background: var(--pad-orange); box-shadow: 0 6px 0 #9c3f00, 0 10px 22px rgba(255,106,0,0.16); }
+      .pad[data-pad="1"] { background: var(--pad-gold);   box-shadow: 0 6px 0 #9c6d00, 0 10px 22px rgba(255,176,32,0.14); }
+      .pad[data-pad="2"] { background: var(--pad-teal);   box-shadow: 0 6px 0 #0a6d59, 0 10px 22px rgba(18,194,160,0.14); }
+      .pad[data-pad="3"] { background: var(--pad-rose);   box-shadow: 0 6px 0 #9c2438, 0 10px 22px rgba(255,77,109,0.14); }
+      .pads.locked .pad { cursor: default; }
+      .pad.lit {
+        filter: brightness(1.65) saturate(1.2);
+        transform: scale(1.045);
+      }
+      .pad[data-pad="0"].lit { box-shadow: 0 6px 0 #9c3f00, 0 0 42px 6px rgba(255,106,0,0.65); }
+      .pad[data-pad="1"].lit { box-shadow: 0 6px 0 #9c6d00, 0 0 42px 6px rgba(255,176,32,0.6); }
+      .pad[data-pad="2"].lit { box-shadow: 0 6px 0 #0a6d59, 0 0 42px 6px rgba(18,194,160,0.55); }
+      .pad[data-pad="3"].lit { box-shadow: 0 6px 0 #9c2438, 0 0 42px 6px rgba(255,77,109,0.6); }
+      .pad.pressed { transform: scale(0.96); filter: brightness(1.35); }
+      .pad.wrong {
+        animation: shake 0.4s ease;
+        filter: brightness(0.55) saturate(0.4);
+      }
+      @keyframes shake {
+        0%, 100% { transform: translateX(0); }
+        20% { transform: translateX(-7px); }
+        40% { transform: translateX(7px); }
+        60% { transform: translateX(-5px); }
+        80% { transform: translateX(5px); }
+      }
+
+      /* ---------- buttons ---------- */
+      .btn {
+        display: block;
+        width: 100%;
+        min-height: 54px;
+        border: none;
+        border-radius: 16px;
+        background: linear-gradient(180deg, var(--flame-hot), var(--flame) 55%, var(--ember));
+        color: #fff;
+        font: inherit;
+        font-size: 17px;
+        font-weight: 900;
+        letter-spacing: 0.02em;
+        cursor: pointer;
+        box-shadow: 0 6px 0 #8f2d00, 0 12px 26px rgba(255,80,0,0.25);
+      }
+      .btn:active { transform: translateY(3px); box-shadow: 0 3px 0 #8f2d00; }
+      .btn:disabled { opacity: 0.45; cursor: default; transform: none; }
+      .btn.ghost {
+        background: var(--panel);
+        color: var(--ink);
+        border: 1px solid var(--panel-edge);
+        box-shadow: none;
+      }
+
+      /* ---------- panels ---------- */
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--panel-edge);
+        border-radius: var(--radius);
+        padding: 16px;
+        margin-top: 16px;
+      }
+      .panel h2 {
+        font-size: 15px;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--ink-dim);
+        margin: 0 0 10px;
+      }
+      .rules { list-style: none; margin: 0; padding: 0; }
+      .rules li {
+        display: flex;
+        gap: 10px;
+        padding: 7px 0;
+        font-size: 14.5px;
+        line-height: 1.45;
+        color: var(--ink);
+        border-bottom: 1px dashed #2c1e0e;
+      }
+      .rules li:last-child { border-bottom: none; }
+      .rules .n {
+        flex: none;
+        width: 24px; height: 24px;
+        border-radius: 50%;
+        background: #2c1a05;
+        border: 1px solid #4a2c07;
+        color: var(--flame-hot);
+        font-size: 13px;
+        font-weight: 900;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin-top: 1px;
+      }
+      .rules strong { color: var(--gold); }
+
+      /* ---------- game over ---------- */
+      #overPanel { display: none; }
+      #overPanel.show { display: block; }
+      .over-title {
+        font-size: 24px;
+        font-weight: 900;
+        margin: 0 0 2px;
+      }
+      .over-title .bad { color: var(--bad); }
+      .newbest {
+        display: none;
+        color: var(--gold);
+        font-weight: 800;
+        font-size: 14px;
+        margin: 4px 0 0;
+      }
+      .newbest.show { display: block; }
+      .bestline {
+        color: var(--ink-dim);
+        font-size: 14px;
+        margin: 6px 0 0;
+      }
+      .bestline strong { color: var(--gold); }
+      .stat-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        margin: 14px 0;
+      }
+      .stat {
+        background: var(--bg-2);
+        border: 1px solid var(--panel-edge);
+        border-radius: 14px;
+        padding: 12px;
+      }
+      .stat .v { font-size: 26px; font-weight: 900; line-height: 1.1; }
+      .stat .v small { font-size: 13px; font-weight: 700; color: var(--ink-dim); }
+      .stat .k {
+        font-size: 11.5px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--ink-faint);
+        margin-top: 2px;
+      }
+      .stat .v.flame { color: var(--flame-hot); }
+      .stat .v.gold { color: var(--gold); }
+
+      /* ---------- leaderboard ---------- */
+      .board { list-style: none; margin: 0; padding: 0; }
+      .board li {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 9px 10px;
+        border-radius: 12px;
+        font-size: 14.5px;
+      }
+      .board li + li { margin-top: 2px; }
+      .board .rank {
+        flex: none;
+        width: 28px;
+        text-align: center;
+        font-weight: 900;
+        color: var(--ink-faint);
+      }
+      .board .name { flex: 1; font-weight: 600; }
+      .board .score { font-weight: 900; }
+      .board li.you {
+        background: #2c1a05;
+        border: 1px solid #5a3405;
+      }
+      .board li.you .rank, .board li.you .score { color: var(--gold); }
+      .board li.you .name::after {
+        content: "YOU";
+        margin-left: 8px;
+        font-size: 10px;
+        font-weight: 900;
+        letter-spacing: 0.08em;
+        color: #14100a;
+        background: var(--gold);
+        border-radius: 4px;
+        padding: 2px 5px;
+        vertical-align: 2px;
+      }
+      .fineprint {
+        font-size: 12.5px;
+        line-height: 1.55;
+        color: var(--ink-faint);
+        margin: 14px 2px 0;
+      }
+      .fineprint strong { color: var(--ink-dim); }
+
+      @media (prefers-reduced-motion: reduce) {
+        .pad, .btn, .icon-btn { transition: none; }
+        .pad.wrong { animation: none; }
+        .pad.lit { transform: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="wrap">
+      <div class="topbar">
+        <div class="brand">
+          <svg width="18" height="22" viewBox="0 0 24 30" aria-hidden="true"><path d="M12 0c1 6-5 8-5 14a5 5 0 0 0 10 0c0-2-1-3.5-2-5 3 1.5 5 4.5 5 8a8 8 0 1 1-16 0C4 8 10 6 12 0z" fill="#ff6a00"/></svg>
+          Blaze
+        </div>
+        <div class="top-actions">
+          <div class="chip" aria-label="Your best score">Best&nbsp;<span id="bestChip">0</span></div>
+          <button class="icon-btn" id="soundBtn" type="button" aria-pressed="true" aria-label="Toggle sound">
+            <span class="dot" aria-hidden="true"></span><span id="soundLbl">Sound on</span>
+          </button>
+        </div>
+      </div>
+
+      <h1>Pattern <span class="accent">Recall</span><span class="demo-tag">Local demo</span></h1>
+      <p class="sub">Watch the pads light up, then tap the pattern back in order. Every round adds one more step — how long can your memory hold?</p>
+
+      <div class="status" role="status" aria-live="polite">
+        <div class="msg">
+          <span id="statusMsg">Ready when you are</span>
+          <small id="statusSub">Tap Start, then watch the pads.</small>
+        </div>
+        <div class="level-box">
+          <div class="num" id="levelNum">–</div>
+          <div class="lbl">Level</div>
+        </div>
+      </div>
+
+      <div class="progress" id="progress" aria-hidden="true"></div>
+
+      <div class="pads locked" id="pads">
+        <button class="pad" type="button" data-pad="0" aria-label="Orange pad"></button>
+        <button class="pad" type="button" data-pad="1" aria-label="Gold pad"></button>
+        <button class="pad" type="button" data-pad="2" aria-label="Teal pad"></button>
+        <button class="pad" type="button" data-pad="3" aria-label="Rose pad"></button>
+      </div>
+
+      <button class="btn" id="startBtn" type="button">Start game</button>
+
+      <section class="panel" id="rulesPanel" aria-label="How to play">
+        <h2>How to play</h2>
+        <ol class="rules">
+          <li><span class="n">1</span><span>The pads flash a pattern. Watch closely — it only plays once.</span></li>
+          <li><span class="n">2</span><span>Tap the pads back in the same order. Each level adds <strong>one more step</strong> and plays a little faster.</span></li>
+          <li><span class="n">3</span><span><strong>One mistake ends the run.</strong> No second chances — that is what keeps tournament scores honest.</span></li>
+          <li><span class="n">4</span><span>Score = sequences completed. You earn <strong>10 points per step</strong> in every sequence you finish (demo rate).</span></li>
+        </ol>
+      </section>
+
+      <section class="panel" id="overPanel" aria-label="Your result">
+        <p class="over-title">Run over — <span class="bad">one wrong tap</span></p>
+        <p class="newbest" id="newBest">New personal best!</p>
+        <p class="bestline">Best on this device: <strong id="finalBest">0</strong></p>
+        <div class="stat-grid">
+          <div class="stat">
+            <div class="v flame" id="finalScore">0</div>
+            <div class="k">Sequences completed</div>
+          </div>
+          <div class="stat">
+            <div class="v" id="finalLevel">0</div>
+            <div class="k">Level reached</div>
+          </div>
+          <div class="stat">
+            <div class="v gold" id="finalPoints">0 <small>pts</small></div>
+            <div class="k">Points earned (demo)</div>
+          </div>
+          <div class="stat">
+            <div class="v" id="finalRank">–</div>
+            <div class="k">Leaderboard position</div>
+          </div>
+        </div>
+        <h2>Leaderboard — this week (demo)</h2>
+        <ol class="board" id="board"></ol>
+        <button class="btn" id="againBtn" type="button" style="margin-top:16px;">Play again</button>
+      </section>
+
+      <p class="fineprint">
+        <strong>Points, demo rate:</strong> 10 points per step in each completed sequence.
+        Launch example conversion: <strong>1,000 points = 0.5 USDT = 3,072 MB</strong> — the final rate is set at launch and can be adjusted.
+        This v1 runs fully on this device for testing: scores and points are local demo values, and your best score is saved on this device (local/demo only). In the full Blaze app, scores are checked server-side before they count toward the weekly tournament.
+      </p>
+    </main>
+
+    <script>
+      (function () {
+        "use strict";
+
+        var FREQS = [329.63, 392.0, 523.25, 659.25]; // E4 G4 C5 E5, one per pad
+        var POINTS_PER_STEP = 10;
+
+        // Demo leaderboard (mock data for v1 testing only)
+        var MOCK_BOARD = [
+          { name: "Adaeze", score: 18 },
+          { name: "Tunde", score: 15 },
+          { name: "Chiamaka", score: 12 },
+          { name: "Ibrahim", score: 10 },
+          { name: "Ngozi", score: 8 },
+          { name: "Seun", score: 6 },
+          { name: "Fatima", score: 4 }
+        ];
+
+        var padsEl = document.getElementById("pads");
+        var padEls = Array.prototype.slice.call(padsEl.querySelectorAll(".pad"));
+        var statusMsg = document.getElementById("statusMsg");
+        var statusSub = document.getElementById("statusSub");
+        var levelNum = document.getElementById("levelNum");
+        var progressEl = document.getElementById("progress");
+        var startBtn = document.getElementById("startBtn");
+        var againBtn = document.getElementById("againBtn");
+        var overPanel = document.getElementById("overPanel");
+        var rulesPanel = document.getElementById("rulesPanel");
+        var bestChip = document.getElementById("bestChip");
+        var soundBtn = document.getElementById("soundBtn");
+        var soundLbl = document.getElementById("soundLbl");
+
+        var state = "idle"; // idle | showing | input | over
+        var sequence = [];
+        var inputIndex = 0;
+        var points = 0;
+        var BEST_KEY = "blaze-pattern-recall-best";
+        var best = loadBest(); // best score saved on this device (local/demo)
+        var soundOn = true;
+        var timers = [];
+        var audioCtx = null;
+
+        function later(fn, ms) { timers.push(setTimeout(fn, ms)); }
+        function clearTimers() {
+          timers.forEach(clearTimeout);
+          timers = [];
+        }
+
+        /* ---------- best score on this device ---------- */
+        function loadBest() {
+          try {
+            var v = parseInt(window.localStorage.getItem(BEST_KEY), 10);
+            return isNaN(v) || v < 0 ? 0 : v;
+          } catch (e) {
+            return 0;
+          }
+        }
+        function saveBest() {
+          try {
+            window.localStorage.setItem(BEST_KEY, String(best));
+          } catch (e) { /* storage unavailable — best still shows for this visit */ }
+        }
+
+        /* ---------- audio ---------- */
+        function ensureAudio() {
+          if (!soundOn) return null;
+          if (!audioCtx) {
+            var AC = window.AudioContext || window.webkitAudioContext;
+            if (!AC) return null;
+            audioCtx = new AC();
+          }
+          if (audioCtx.state === "suspended") audioCtx.resume();
+          return audioCtx;
+        }
+        function tone(freq, dur) {
+          if (!soundOn) return;
+          var ctx = ensureAudio();
+          if (!ctx) return;
+          var osc = ctx.createOscillator();
+          var gain = ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.value = freq;
+          gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.22, ctx.currentTime + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + dur);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start();
+          osc.stop(ctx.currentTime + dur + 0.05);
+        }
+        function errorBuzz() {
+          if (!soundOn) return;
+          var ctx = ensureAudio();
+          if (!ctx) return;
+          var osc = ctx.createOscillator();
+          var gain = ctx.createGain();
+          osc.type = "sawtooth";
+          osc.frequency.setValueAtTime(160, ctx.currentTime);
+          osc.frequency.exponentialRampToValueAtTime(70, ctx.currentTime + 0.35);
+          gain.gain.setValueAtTime(0.12, ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.38);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start();
+          osc.stop(ctx.currentTime + 0.4);
+        }
+
+        /* ---------- ui helpers ---------- */
+        function setStatus(msg, sub) {
+          statusMsg.textContent = msg;
+          statusSub.textContent = sub || "";
+        }
+        function renderProgress() {
+          progressEl.innerHTML = "";
+          if (state !== "input" && state !== "showing") return;
+          sequence.forEach(function (_, i) {
+            var d = document.createElement("i");
+            if (state === "input") {
+              if (i < inputIndex) d.className = "done";
+              else if (i === inputIndex) d.className = "next";
+            }
+            progressEl.appendChild(d);
+          });
+        }
+        function flashPad(i, ms) {
+          var el = padEls[i];
+          el.classList.add("lit");
+          tone(FREQS[i], ms / 1000);
+          later(function () { el.classList.remove("lit"); }, ms);
+        }
+        function setLocked(locked) {
+          padsEl.classList.toggle("locked", locked);
+        }
+
+        /* ---------- game flow ---------- */
+        function startGame() {
+          clearTimers();
+          sequence = [];
+          points = 0;
+          inputIndex = 0;
+          overPanel.classList.remove("show");
+          rulesPanel.style.display = "none";
+          startBtn.style.display = "none";
+          ensureAudio();
+          nextLevel();
+        }
+
+        function nextLevel() {
+          sequence.push(Math.floor(Math.random() * 4));
+          inputIndex = 0;
+          state = "showing";
+          levelNum.textContent = sequence.length;
+          setStatus("Watch the pattern…", "Level " + sequence.length + " — " + sequence.length + (sequence.length === 1 ? " step" : " steps"));
+          setLocked(true);
+          renderProgress();
+          playSequence();
+        }
+
+        function playSequence() {
+          // Speeds up gently as levels grow, with a floor so it stays playable.
+          var onMs = Math.max(240, 430 - (sequence.length - 1) * 18);
+          var gapMs = Math.max(110, 190 - (sequence.length - 1) * 8);
+          var step = onMs + gapMs;
+          later(function () {
+            sequence.forEach(function (padIdx, i) {
+              later(function () { flashPad(padIdx, onMs); }, i * step);
+            });
+            later(function () {
+              state = "input";
+              setLocked(false);
+              setStatus("Your turn", "Tap the pattern back — one mistake ends the run.");
+              renderProgress();
+            }, sequence.length * step + 60);
+          }, 550);
+        }
+
+        function onPadTap(i) {
+          if (state !== "input") return;
+          var el = padEls[i];
+          el.classList.add("pressed");
+          later(function () { el.classList.remove("pressed"); }, 130);
+
+          if (i !== sequence[inputIndex]) {
+            gameOver(el);
+            return;
+          }
+          tone(FREQS[i], 0.18);
+          inputIndex++;
+          renderProgress();
+
+          if (inputIndex === sequence.length) {
+            points += sequence.length * POINTS_PER_STEP;
+            state = "showing"; // brief pause before next playback
+            setLocked(true);
+            setStatus("Correct!", "Level " + sequence.length + " cleared · +" + (sequence.length * POINTS_PER_STEP) + " pts");
+            renderProgress();
+            later(nextLevel, 900);
+          }
+        }
+
+        function gameOver(wrongEl) {
+          state = "over";
+          setLocked(true);
+          errorBuzz();
+          if (wrongEl) {
+            wrongEl.classList.add("wrong");
+            later(function () { wrongEl.classList.remove("wrong"); }, 450);
+          }
+          var completed = sequence.length - 1;
+          var isBest = completed > best;
+          if (isBest) {
+            best = completed;
+            bestChip.textContent = best;
+            saveBest();
+          }
+          setStatus("Run over", "You reached level " + sequence.length + ".");
+          levelNum.textContent = sequence.length;
+          renderProgress();
+          showResults(completed, isBest);
+        }
+
+        function rankFor(score) {
+          var rank = 1;
+          MOCK_BOARD.forEach(function (e) { if (e.score > score) rank++; });
+          return rank;
+        }
+
+        function showResults(completed, isBest) {
+          document.getElementById("finalScore").textContent = completed;
+          document.getElementById("finalLevel").textContent = sequence.length;
+          document.getElementById("finalPoints").innerHTML = points + " <small>pts</small>";
+          var rank = rankFor(completed);
+          document.getElementById("finalRank").textContent = "#" + rank;
+          document.getElementById("newBest").classList.toggle("show", isBest && completed > 0);
+          document.getElementById("finalBest").textContent = best;
+
+          var entries = MOCK_BOARD.slice();
+          entries.push({ name: "You", score: completed, you: true });
+          entries.sort(function (a, b) { return b.score - a.score; });
+          var board = document.getElementById("board");
+          board.innerHTML = "";
+          entries.forEach(function (e, idx) {
+            var li = document.createElement("li");
+            if (e.you) li.className = "you";
+            var r = document.createElement("span"); r.className = "rank"; r.textContent = idx + 1;
+            var n = document.createElement("span"); n.className = "name"; n.textContent = e.name;
+            var s = document.createElement("span"); s.className = "score"; s.textContent = e.score;
+            li.appendChild(r); li.appendChild(n); li.appendChild(s);
+            board.appendChild(li);
+          });
+
+          overPanel.classList.add("show");
+          overPanel.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+
+        /* ---------- wiring ---------- */
+        padEls.forEach(function (el, i) {
+          el.addEventListener("click", function () { onPadTap(i); });
+        });
+        startBtn.addEventListener("click", startGame);
+        againBtn.addEventListener("click", function () {
+          startGame();
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        });
+        soundBtn.addEventListener("click", function () {
+          soundOn = !soundOn;
+          soundBtn.classList.toggle("off", !soundOn);
+          soundBtn.setAttribute("aria-pressed", soundOn ? "true" : "false");
+          soundLbl.textContent = soundOn ? "Sound on" : "Sound off";
+          if (soundOn) { ensureAudio(); tone(FREQS[0], 0.15); }
+        });
+
+        bestChip.textContent = best;
+      })();
+    </script>
+  </body>
+</html>
