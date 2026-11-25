@@ -24,6 +24,10 @@ const KIND_LABEL: Record<string, { icon: string; label: string }> = {
 function fmtDate(iso: string): string {
   return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 }
+function fmtDateTime(iso: string): string {
+  const d = new Date(iso);
+  return `${d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })} · ${d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
+}
 function fmtUsdt(n: number): string { return n.toFixed(4); }
 function fmtMb(n: number): string { return parseFloat(n.toFixed(2)).toLocaleString(); }
 function fmtRateNum(n: number): string { return parseFloat(n.toFixed(4)).toLocaleString(); }
@@ -72,7 +76,7 @@ export default function WalletPage() {
   const available = balances?.available ?? 0;
   const pending = balances?.pending ?? 0;
   const rateLine = `${conversion.points.toLocaleString()} pts = ${fmtRateNum(conversion.usdt)} USDT = ${conversion.mb.toLocaleString()} MB`;
-  const pendingTokens = tokenHistory.filter((t) => t.status === "pending");
+  const recentTokens = tokenHistory.slice(0, 8);
 
   return (
     <main className="shell">
@@ -141,16 +145,26 @@ export default function WalletPage() {
                 </div>
               </div>
               <p style={{ color: "#d6d3d1", fontSize: 13.5, margin: "12px 0 0" }}>
-                Tokens convert to points automatically once approved.
+                Tokens convert to points automatically once approved — usually within a few hours.
               </p>
-              {pendingTokens.length > 0 && (
+              {recentTokens.length > 0 && (
                 <div style={{ marginTop: 10 }}>
-                  {pendingTokens.slice(0, 5).map((t, i) => (
+                  {recentTokens.map((t, i) => (
                     <div key={i} style={{ display: "flex", justifyContent: "space-between", padding: "7px 0", borderTop: "1px solid #292524", fontSize: 13.5 }}>
                       <span style={{ color: "#d6d3d1" }}>{(KIND_LABEL[t.kind]?.label ?? t.kind)} · {fmtDate(t.createdAt)}</span>
-                      <span style={{ fontWeight: 800, color: "#fbbf24" }}>
-                        +{t.amount.toLocaleString()} tokens{t.availableAt ? ` · hold ends ${fmtDate(t.availableAt)}` : ""}
-                      </span>
+                      {t.status === "pending" ? (
+                        <span style={{ fontWeight: 800, color: "#fbbf24" }}>
+                          +{t.amount.toLocaleString()} tokens{t.availableAt ? ` · converts ${fmtDateTime(t.availableAt)}` : ""}
+                        </span>
+                      ) : t.status === "converted" ? (
+                        <span style={{ fontWeight: 800, color: "#4ade80" }}>
+                          {t.amount.toLocaleString()} tokens · ✓ converted
+                        </span>
+                      ) : (
+                        <span style={{ fontWeight: 800, color: "#a8a29e" }}>
+                          {t.amount.toLocaleString()} tokens · {t.status}
+                        </span>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -187,7 +201,7 @@ export default function WalletPage() {
               <span style={{ flex: 1 }}>
                 <span style={{ display: "block", fontWeight: 900, fontSize: 16 }}>Convert points → data or USDT</span>
                 <span style={{ color: "#bbf7d0", fontSize: 13 }}>
-                  {available > 0 ? `${available.toLocaleString()} pts available to convert` : "No available points yet — your tokens convert after the hold"}
+                  {available > 0 ? `${available.toLocaleString()} pts available to convert` : "No available points yet — your tokens convert once approved, usually within a few hours"}
                 </span>
               </span>
               <span style={{ fontWeight: 900, fontSize: 18 }}>→</span>
@@ -198,7 +212,7 @@ export default function WalletPage() {
               <h2 style={{ fontSize: 17, margin: "0 0 12px" }}>How it works</h2>
               {[
                 ["1️⃣", "Earn tokens", "Play games and finish rewarded ads — tokens land in your wallet straight away."],
-                ["2️⃣", "Wait 7 days", "After the hold, tokens convert to points automatically once approved — 1 token = 1 point."],
+                ["2️⃣", "Tokens convert", "Tokens convert to points automatically once approved — usually within a few hours."],
                 ["3️⃣", "Convert points", "Turn Available points into mobile data or USDT whenever you're ready."],
               ].map(([icon, title, text]) => (
                 <div key={title} style={{ display: "flex", gap: 12, marginBottom: 12 }}>
@@ -265,7 +279,7 @@ export default function WalletPage() {
           <h2 style={{ fontSize: 17, margin: "0 0 8px" }}>Conversion rate</h2>
           <div style={{ fontSize: 20, fontWeight: 900, color: "#fb923c" }}>1,000 pts = 0.5 USDT = 3,072 MB</div>
           <p style={{ color: "#a8a29e", fontSize: 13, margin: "8px 0 0" }}>
-            Earn tokens in games — they convert to points automatically once approved, then convert points to mobile data or USDT.
+            Earn tokens in games — they convert to points automatically once approved, usually within a few hours, then convert points to mobile data or USDT.
           </p>
         </div>
       )}

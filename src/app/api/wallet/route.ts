@@ -9,9 +9,12 @@ export const dynamic = "force-dynamic";
 // Identity comes ONLY from the verified Supabase access token in the
 // Authorization header. No client-supplied user id is accepted or trusted.
 //
-// Token model: games/ads credit TOKENS (tokens_ledger, pending). After the
-// hold, a token converts into POINTS 1:1 — but only as far as the user's
-// settled ad revenue approves (approvalCapacity in src/lib/accounts.ts).
+// Token model: games/ads credit TOKENS (tokens_ledger, pending), and
+// settleTokens (src/lib/accounts.ts) converts them into POINTS under the
+// admin_settings "token_settlement" mode — TEMPORARY timed mode (settle a
+// few hours after earning, at the configured credit percent) until real ad
+// revenue lands, then revenue mode (1:1, only as far as the user's settled
+// ad revenue approves via approvalCapacity).
 // settleTokens runs first here, crediting approved due tokens into
 // points_ledger (source_ref "token:<id>") and flipping those token rows to
 // 'converted'. Only then are balances read, so the user sees settled state.
