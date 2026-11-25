@@ -1,11 +1,16 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export async function pointsSummary(svc: SupabaseClient, userId: string) {
-  const { data } = await svc.from("points_ledger").select("amount, status").eq("user_id", userId);
+  const { data } = await svc.from("points_ledger").select("amount, status, available_at").eq("user_id", userId);
+  const now = Date.now();
   let pending = 0, available = 0;
   for (const row of data ?? []) {
-    if (row.status === "pending") pending += row.amount;
-    if (row.status === "available") available += row.amount;
+    // Effective balance: a pending row whose hold has passed counts as
+    // Available (date-aware, read-only — the stored status is not flipped).
+    const due = row.status === "available" ||
+      (row.status === "pending" && row.available_at && new Date(row.available_at).getTime() <= now);
+    if (due) available += row.amount;
+    else if (row.status === "pending") pending += row.amount;
   }
   return { pending, available };
 }
