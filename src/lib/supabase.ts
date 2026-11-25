@@ -42,3 +42,12 @@ export function createServiceSupabase(): SupabaseClient | null {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 }
+
+/** Server-side anon client for Auth OTP calls (no session persistence). */
+export function createAnonSupabase(): SupabaseClient | null {
+  const { url, publicKey, hasUrl, hasPublicKey } = supabaseConfig();
+  if (!hasUrl || !hasPublicKey) return null;
+  return createClient(url, publicKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+}

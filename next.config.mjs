@@ -3,7 +3,6 @@ const nextConfig = {
   async rewrites() {
     return [
       { source: "/", destination: "/parts/blaze-home.html" },
-      { source: "/account", destination: "/parts/accounts/index.html" },
       { source: "/wallet", destination: "/parts/wallet.html" },
       { source: "/games/stroop-rush", destination: "/parts/stroop-rush.html" },
       { source: "/games/pattern-recall", destination: "/parts/pattern-recall.html" },

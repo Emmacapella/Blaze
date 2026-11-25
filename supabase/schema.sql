@@ -12,7 +12,9 @@ create extension if not exists "pgcrypto";
 -- ---------- Users ----------
 create table if not exists public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
-  phone text unique not null,
+  email text unique not null,
+  country text,
+  phone text unique, -- optional for now; SMS OTP may be added later
   display_name text,
   flagged boolean not null default false,
   flag_reason text,
