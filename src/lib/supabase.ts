@@ -1,5 +1,8 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
+// Build marker: 2026-11-25 unify — touching this shared module forces every
+// API route chunk to recompile against the current environment, ending the
+// mixed-build state where different routes read different databases.
 // Env vars (set in Vercel, never in code):
 //  NEXT_PUBLIC_SUPABASE_URL              — Supabase Project URL
 //  NEXT_PUBLIC_SUPABASE_ANON_KEY         — anon key (or publishable key)
