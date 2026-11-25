@@ -14,7 +14,7 @@ type Phase = "intro" | "playing" | "done";
 
 interface SaveState {
   status: "idle" | "saving" | "saved" | "guest" | "error";
-  points?: number;
+  tokens?: number;
   message?: string;
 }
 
@@ -136,7 +136,7 @@ export default function StroopRushPage() {
       });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error ?? "Could not save");
-      setSave({ status: "saved", points: d.pointsAwarded });
+      setSave({ status: "saved", tokens: d.tokensAwarded ?? d.pointsAwarded });
       if (d.totals) setBalance(d.totals.available + d.totals.pending);
     } catch (e) {
       setSave({ status: "error", message: e instanceof Error ? e.message : "Could not save" });
@@ -169,7 +169,7 @@ export default function StroopRushPage() {
       <div style={{ textAlign: "center", marginTop: 18 }}>
         <div style={{ fontSize: 40 }}>⚡</div>
         <h1 style={{ margin: "4px 0", fontSize: 30 }}>Stroop Rush</h1>
-        <p style={{ color: "#d6d3d1", margin: 0 }}>Tap the <b>colour of the ink</b> — not the word. 60 seconds. 10 score = 1 point.</p>
+        <p style={{ color: "#d6d3d1", margin: 0 }}>Tap the <b>colour of the ink</b> — not the word. 60 seconds. 10 score = 1 token.</p>
       </div>
 
       {phase === "intro" && (
@@ -224,7 +224,7 @@ export default function StroopRushPage() {
           </div>
           <div style={{ marginTop: 16, fontSize: 15.5 }}>
             {save.status === "saving" && <span style={{ color: "#a8a29e" }}>Saving your score…</span>}
-            {save.status === "saved" && <span style={{ color: "#4ade80", fontWeight: 800 }}>✓ +{save.points} points added to your Pending balance</span>}
+            {save.status === "saved" && <><span style={{ color: "#4ade80", fontWeight: 800 }}>✓ +{save.tokens} tokens earned</span><div style={{ color: "#a8a29e", fontSize: 13.5, marginTop: 6 }}>Tokens convert to points automatically after the hold (100 tokens = 45 points)</div></>}
             {save.status === "guest" && <span style={{ color: "#facc15" }}>You played as a guest, so this score wasn't banked. <a href="/account" style={{ color: "#fb923c", fontWeight: 800 }}>Sign in</a> to earn points.</span>}
             {save.status === "error" && <span style={{ color: "#f87171" }}>Score couldn't be saved: {save.message}</span>}
           </div>
