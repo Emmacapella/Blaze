@@ -24,3 +24,5 @@
 - Conversion anchor: 1,000 points = 0.5 USDT = 3,072 MB (adjustable in admin; final MB rate follows data provider per-GB price)
 - No hard earning cap. Safeguards: Pending -> Available hold, conversion against settled revenue only, anti-fraud circuit-breaker
 - Never disclose the internal 45% revenue share in user-facing copy
+
+- Public config: GET /api/public-config serves conversion + minimums from admin_settings so static pages (homepage) display live rates instead of hardcoded ones.
