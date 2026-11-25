@@ -228,8 +228,8 @@
       <div class="capbar"><i style="width:64%"></i></div>
       <div class="cap-row"><span>Your points balance</span><span>No weekly cap on earning</span></div>
       <div class="hc-grid">
-        <div class="hc-box"><b>≈ 19,722 MB</b><span>in data value</span></div>
-        <div class="hc-box"><b>≈ $3.21 USDT</b><span>in crypto value</span></div>
+        <div class="hc-box"><b id="heroMB">≈ 19,722 MB</b><span>in data value</span></div>
+        <div class="hc-box"><b id="heroUSDT">≈ $3.21 USDT</b><span>in crypto value</span></div>
       </div>
       <div class="hc-convert">
         <button type="button" onclick="showToast('Data conversion opens at launch — this is a preview.')">Convert to data</button>
@@ -242,9 +242,9 @@
 
 <div class="stats"><div class="wrap stats-in">
   <div class="stat"><b>3</b><span>launch games planned</span></div>
-  <div class="stat"><b><em>3,072 MB</em></b><span>per 1,000 points at launch rate</span></div>
+  <div class="stat"><b><em id="statMB">3,072 MB</em></b><span id="statMBLabel">per 1,000 points at launch rate</span></div>
   <div class="stat"><b>Top <em>20</em></b><span>paid every tournament</span></div>
-  <div class="stat"><b><em>500 pts</em></b><span>minimum to cash out</span></div>
+  <div class="stat"><b><em id="statMinPts">500 pts</em></b><span>minimum to cash out</span></div>
 </div></div>
 
 <!-- HOW IT WORKS -->
@@ -343,10 +343,10 @@
       <div>
         <h3 style="font-size:19px;margin-bottom:6px">Launch example rate</h3>
         <table class="rate-table">
-          <tr><td>100 points</td><td>307 MB &nbsp;or&nbsp; $0.05</td></tr>
-          <tr><td>1,000 points</td><td>3,072 MB &nbsp;or&nbsp; $0.50</td></tr>
-          <tr><td>10,000 points</td><td>30,720 MB &nbsp;or&nbsp; $5.00</td></tr>
-          <tr><td>Minimum cash-out</td><td>500 points (1,536 MB / $0.25)</td></tr>
+          <tr><td>100 points</td><td id="rate100">307 MB &nbsp;or&nbsp; $0.05</td></tr>
+          <tr><td id="rateAnchorLabel">1,000 points</td><td id="rateAnchor">3,072 MB &nbsp;or&nbsp; $0.50</td></tr>
+          <tr><td>10,000 points</td><td id="rate10000">30,720 MB &nbsp;or&nbsp; $5.00</td></tr>
+          <tr><td>Minimum cash-out</td><td id="rateMin">500 points (1,536 MB / $0.25)</td></tr>
         </table>
         <p class="note">Rates shown are a launch example and are adjustable — the final MB rate depends on the per-GB price from the data provider. The rate is always shown before you convert, with no hidden fees on Blaze’s side.</p>
       </div>
@@ -365,7 +365,7 @@
   <div class="wrap">
     <div class="kicker">Questions</div><h2>Before you ask</h2>
     <details><summary>Is Blaze free to play? <span>＋</span></summary><p>Yes. There’s no deposit and no entry fee for the weekly tournament. Blaze is funded by advertising, so your rewards come from playing — not from paying.</p></details>
-    <details><summary>How do I get my data or USDT? <span>＋</span></summary><p>Once conversion is live (a later part), you’ll pick Data or USDT in your wallet, confirm, and receive it — data directly to your phone number, USDT to your wallet address. Minimum cash-out is 500 points in this prototype plan.</p></details>
+    <details><summary>How do I get my data or USDT? <span>＋</span></summary><p>Once conversion is live (a later part), you’ll pick Data or USDT in your wallet, confirm, and receive it — data directly to your phone number, USDT to your wallet address. Minimum cash-out is <span id="faqMinPts">500 points</span> in this prototype plan.</p></details>
     <details><summary>Is there a limit on how much I can earn? <span>＋</span></summary><p>No hard weekly cap. Your tokens come from your own play, so the more you play, the more you earn — tokens convert to points automatically after a 7-day hold. Anti-farming checks (phone verification and device fingerprinting) still apply to keep things fair for real players.</p></details>
     <details><summary>When do the games launch? <span>＋</span></summary><p>This page is Part 1 — the foundation and homepage. Stroop Rush, Pattern Recall and Perfect Timing are each being built as separate parts next, followed by accounts, conversion and live tournaments.</p></details>
 
@@ -407,13 +407,28 @@
       if(on) showToast(btn.getAttribute('data-game') + ' — noted for this session. Full sign-up opens at launch.');
     });
   });
-  // Points calculator — launch example rate: 1,000 pts = 0.5 USDT = 3,072 MB (1 pt = 0.0005 USDT = 3.072 MB; 1 USDT = 2,000 pts)
+  // Points calculator — the rate is read live from /api/public-config (which
+  // serves admin_settings.conversion from Supabase, same as the wallet).
+  // Fallback if the fetch fails: 1,000 pts = 0.5 USDT = 3,072 MB.
+  var RATE={points:1000, usdt:0.5, mb:3072};
+  var MIN_PTS=500;
+  var DEMO_PTS=6420; // hero wallet preview figure
   var slider=document.getElementById('pts');
   function fmt(n){return n.toLocaleString('en-US')}
+  function usdtPerPt(){return RATE.usdt/RATE.points}
+  function mbPerPt(){return RATE.mb/RATE.points}
+  function fmtUSD(v){
+    if(v>0 && v<0.01){ return '$'+v.toFixed(4).replace(/0+$/,'').replace(/\.$/,'.0'); }
+    return '$'+v.toFixed(2);
+  }
+  function rateText(pts){
+    return fmt(Math.round(pts*mbPerPt()))+' MB \u00A0or\u00A0 '+fmtUSD(pts*usdtPerPt());
+  }
+  function fmtAmt(v){ return (Math.round(v*100)/100).toLocaleString('en-US',{maximumFractionDigits:2}); }
   function updateCalc(){
     var pts=parseInt(slider.value,10);
-    var mb=Math.round(pts*3.072);
-    var usdt=(pts*0.0005);
+    var mb=Math.round(pts*mbPerPt());
+    var usdt=(pts*usdtPerPt());
     document.getElementById('ptsLabel').textContent=fmt(pts)+' points';
     document.getElementById('outMB').textContent=fmt(mb)+' MB';
     document.getElementById('outUSDT').textContent='$'+usdt.toFixed(2);
@@ -421,7 +436,42 @@
     var gbTxt = gb>=1 ? '≈ '+(Math.round(gb*10)/10).toString().replace(/\.0$/,'')+' GB of data' : fmt(mb)+' MB of data';
     document.getElementById('capNote').textContent = "That’s "+gbTxt+" — and there’s no weekly cap on what you can earn.";
   }
-  slider.addEventListener('input', updateCalc); updateCalc();
+  function applyRate(){
+    // (a) calculator multipliers are derived from RATE in updateCalc
+    updateCalc();
+    // (b) rate table
+    document.getElementById('rate100').textContent=rateText(100);
+    document.getElementById('rateAnchorLabel').textContent=fmt(RATE.points)+' points';
+    document.getElementById('rateAnchor').textContent=fmtAmt(RATE.mb)+' MB \u00A0or\u00A0 '+fmtUSD(RATE.usdt);
+    document.getElementById('rate10000').textContent=rateText(10000);
+    document.getElementById('rateMin').textContent=fmt(MIN_PTS)+' points ('+fmt(Math.round(MIN_PTS*mbPerPt()))+' MB / '+fmtUSD(MIN_PTS*usdtPerPt())+')';
+    // (c) hero wallet equivalents for the demo points figure
+    document.getElementById('heroMB').textContent='≈ '+fmt(Math.round(DEMO_PTS*mbPerPt()))+' MB';
+    document.getElementById('heroUSDT').textContent='≈ $'+(DEMO_PTS*usdtPerPt()).toFixed(2)+' USDT';
+    // (d) other anchor / minimum text
+    document.getElementById('statMB').textContent=fmtAmt(RATE.mb)+' MB';
+    document.getElementById('statMBLabel').textContent='per '+fmt(RATE.points)+' points at launch rate';
+    document.getElementById('statMinPts').textContent=fmt(MIN_PTS)+' pts';
+    var faqMin=document.getElementById('faqMinPts');
+    if(faqMin) faqMin.textContent=fmt(MIN_PTS)+' points';
+  }
+  slider.addEventListener('input', updateCalc); applyRate();
+  // Live rate from Supabase via the public endpoint; any failure keeps the
+  // hardcoded fallback above, so the page never breaks.
+  if(window.fetch){
+    fetch('/api/public-config').then(function(r){
+      if(!r.ok) throw new Error('public-config '+r.status);
+      return r.json();
+    }).then(function(cfg){
+      var c=cfg && cfg.conversion;
+      if(c && isFinite(c.points) && c.points>0 && isFinite(c.usdt) && c.usdt>0 && isFinite(c.mb) && c.mb>0){
+        RATE={points:+c.points, usdt:+c.usdt, mb:+c.mb};
+      }
+      var m=cfg && cfg.minimums;
+      if(m && isFinite(m.convertPoints) && m.convertPoints>0){ MIN_PTS=+m.convertPoints; }
+      applyRate();
+    }).catch(function(){ /* keep hardcoded fallback */ });
+  }
   // Countdown to next Sunday 23:59:59 local time
   function nextSundayEnd(){
     var now=new Date(); var d=new Date(now);
