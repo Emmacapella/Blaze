@@ -1,24 +1,19 @@
 import { NextResponse } from "next/server";
-import { createServiceSupabase, supabaseConfig } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
 
-// TEMPORARY diagnostic (supervisor, 25 Nov 2026): reports which database
-// this deployment actually reads. Delete after the split-brain is fixed.
+// TEMPORARY diagnostic v3 (supervisor, 25 Nov 2026): show the host each
+// Supabase URL env var resolves to, separately. Delete after the fix.
+function hostOf(v: string | undefined) {
+  if (!v) return null;
+  try { return new URL(v).host; } catch { return "invalid"; }
+}
 export async function GET() {
-  const cfg = supabaseConfig();
-  const svc = createServiceSupabase();
-  if (!svc) return NextResponse.json({ error: "no svc" }, { status: 503 });
-  const host = (() => { try { return new URL(cfg.url).host; } catch { return "bad-url"; } })();
-  const { data: convRows } = await svc.from("admin_settings").select("key, value").eq("key", "conversion");
-  const { data: allPoints } = await svc.from("points_ledger").select("user_id, amount, status").order("created_at", { ascending: false }).limit(25);
-  const { data: allTokens } = await svc.from("tokens_ledger").select("user_id, amount, status").order("created_at", { ascending: false }).limit(25);
-  const { count: profileCount } = await svc.from("profiles").select("id", { count: "exact", head: true });
   return NextResponse.json({
-    host,
-    conversionRows: convRows ?? [],
-    profileCount,
-    pointsLedgerSample: allPoints ?? [],
-    tokensLedgerSample: allTokens ?? [],
+    nextPublicUrlHost: hostOf(process.env.NEXT_PUBLIC_SUPABASE_URL),
+    nextUrlHost: hostOf(process.env.NEXT_SUPABASE_URL),
+    nextPublicAnonKeySet: Boolean(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY),
+    nextAnonKeySet: Boolean(process.env.NEXT_SUPABASE_ANON_KEY),
+    serviceKeySet: Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY),
   });
 }
