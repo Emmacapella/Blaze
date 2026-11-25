@@ -1,0 +1,649 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="data:," />
+    <title>Blaze - Part 6: Perfect Timing</title>
+    <style>
+      :root {
+        --bg: #0c0906;
+        --bg-2: #171008;
+        --panel: #1d1409;
+        --panel-edge: #3a2712;
+        --ink: #fdf3e7;
+        --ink-dim: #c9a87f;
+        --ink-faint: #8f7350;
+        --flame: #ff6a00;
+        --flame-hot: #ffb347;
+        --flame-deep: #d63c00;
+        --gold: #ffc21f;
+        --good: #7ee081;
+        --track: #2a1c0d;
+        --radius: 14px;
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; padding: 0; }
+      body {
+        background: var(--bg);
+        color: var(--ink);
+        font-family: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+        -webkit-tap-highlight-color: transparent;
+        min-height: 100vh;
+      }
+      .wrap {
+        max-width: 560px;
+        margin: 0 auto;
+        padding: 18px 16px 40px;
+      }
+
+      /* ---------- Header ---------- */
+      header {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 4px 0 14px;
+      }
+      .flame-mark { flex: 0 0 auto; display: block; }
+      .brand {
+        font-weight: 800;
+        letter-spacing: .14em;
+        font-size: 15px;
+        color: var(--ink);
+      }
+      .brand span { color: var(--flame); }
+      .demo-tag {
+        margin-left: auto;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: .08em;
+        text-transform: uppercase;
+        color: var(--flame-hot);
+        border: 1px solid var(--panel-edge);
+        background: var(--bg-2);
+        padding: 5px 9px;
+        border-radius: 999px;
+      }
+
+      h1 {
+        font-size: 30px;
+        line-height: 1.1;
+        margin: 2px 0 6px;
+        font-weight: 800;
+      }
+      h1 .accent { color: var(--flame); }
+      .sub { color: var(--ink-dim); font-size: 15px; margin: 0 0 18px; line-height: 1.45; }
+
+      /* ---------- HUD ---------- */
+      .hud {
+        display: grid;
+        grid-template-columns: 1fr 1fr 1fr;
+        gap: 8px;
+        margin-bottom: 14px;
+      }
+      .hud-cell {
+        background: var(--panel);
+        border: 1px solid var(--panel-edge);
+        border-radius: var(--radius);
+        padding: 9px 10px;
+        text-align: center;
+      }
+      .hud-label {
+        font-size: 10.5px;
+        letter-spacing: .1em;
+        text-transform: uppercase;
+        color: var(--ink-faint);
+        font-weight: 700;
+      }
+      .hud-value { font-size: 22px; font-weight: 800; line-height: 1.2; font-variant-numeric: tabular-nums; }
+      .hud-value.hot { color: var(--flame-hot); }
+
+      /* ---------- Game stage ---------- */
+      .stage {
+        background: var(--bg-2);
+        border: 1px solid var(--panel-edge);
+        border-radius: 20px;
+        padding: 22px 16px 18px;
+        position: relative;
+        overflow: hidden;
+      }
+      .feedback {
+        min-height: 44px;
+        text-align: center;
+        font-size: 26px;
+        font-weight: 800;
+        letter-spacing: .02em;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .feedback.perfect { color: var(--gold); }
+      .feedback.great { color: var(--flame-hot); }
+      .feedback.good { color: var(--ink); }
+      .feedback.miss { color: var(--ink-faint); }
+      .feedback-sub {
+        text-align: center;
+        color: var(--ink-dim);
+        font-size: 13.5px;
+        min-height: 20px;
+        margin-bottom: 14px;
+      }
+
+      .track-wrap { padding: 26px 2px 8px; }
+      .track {
+        position: relative;
+        height: 34px;
+        background: var(--track);
+        border-radius: 999px;
+        border: 1px solid var(--panel-edge);
+      }
+      .zone {
+        position: absolute;
+        top: -4px; bottom: -4px;
+        background: var(--flame);
+        border-radius: 6px;
+        opacity: .9;
+      }
+      .zone-core {
+        position: absolute;
+        top: -4px; bottom: -4px;
+        background: var(--gold);
+        border-radius: 3px;
+      }
+      .marker {
+        position: absolute;
+        top: 50%;
+        width: 6px;
+        height: 52px;
+        margin-top: -26px;
+        margin-left: -3px;
+        background: var(--ink);
+        border-radius: 3px;
+        box-shadow: 0 0 0 2px rgba(0,0,0,.45), 0 0 14px rgba(255,179,71,.55);
+      }
+      .marker::after {
+        content: "";
+        position: absolute;
+        left: 50%; top: -9px;
+        margin-left: -6px;
+        border: 6px solid transparent;
+        border-top: 8px solid var(--ink);
+      }
+      .track-scale {
+        display: flex;
+        justify-content: space-between;
+        font-size: 11px;
+        color: var(--ink-faint);
+        margin-top: 8px;
+        font-weight: 600;
+        letter-spacing: .05em;
+      }
+
+      .round-dots {
+        display: flex;
+        gap: 6px;
+        justify-content: center;
+        margin: 16px 0 4px;
+        flex-wrap: wrap;
+      }
+      .dot {
+        width: 12px; height: 12px;
+        border-radius: 50%;
+        background: var(--track);
+        border: 1px solid var(--panel-edge);
+      }
+      .dot.now { border-color: var(--flame-hot); box-shadow: 0 0 0 2px rgba(255,106,0,.35); }
+      .dot.perfect { background: var(--gold); border-color: var(--gold); }
+      .dot.hit { background: var(--flame); border-color: var(--flame); }
+      .dot.miss { background: transparent; border-color: var(--ink-faint); opacity: .55; }
+
+      /* ---------- Buttons ---------- */
+      .btn {
+        display: block;
+        width: 100%;
+        border: 0;
+        cursor: pointer;
+        font: inherit;
+        font-weight: 800;
+        border-radius: var(--radius);
+        min-height: 56px;
+        font-size: 18px;
+        letter-spacing: .03em;
+      }
+      .btn-stop {
+        background: var(--flame);
+        color: #1c0d00;
+        margin-top: 16px;
+        box-shadow: 0 6px 22px rgba(255,106,0,.35);
+      }
+      .btn-stop:active { background: var(--flame-hot); }
+      .btn-stop:disabled { background: var(--track); color: var(--ink-faint); box-shadow: none; cursor: default; }
+      .btn-primary {
+        background: var(--flame);
+        color: #1c0d00;
+        box-shadow: 0 6px 22px rgba(255,106,0,.35);
+      }
+      .btn-primary:active { background: var(--flame-hot); }
+      .btn-ghost {
+        background: transparent;
+        color: var(--ink-dim);
+        border: 1px solid var(--panel-edge);
+        margin-top: 10px;
+      }
+
+      /* ---------- Screens ---------- */
+      .screen { display: none; }
+      .screen.on { display: block; }
+
+      .howto {
+        background: var(--panel);
+        border: 1px solid var(--panel-edge);
+        border-radius: var(--radius);
+        padding: 14px 16px;
+        margin-bottom: 16px;
+      }
+      .howto h2 { font-size: 14px; margin: 0 0 8px; letter-spacing: .08em; text-transform: uppercase; color: var(--flame-hot); }
+      .howto ul { margin: 0; padding-left: 18px; color: var(--ink-dim); font-size: 14.5px; line-height: 1.55; }
+      .howto b { color: var(--ink); }
+
+      /* ---------- Results ---------- */
+      .result-hero {
+        text-align: center;
+        padding: 10px 0 4px;
+      }
+      .result-hero .big {
+        font-size: 56px;
+        font-weight: 800;
+        line-height: 1;
+        color: var(--flame-hot);
+        font-variant-numeric: tabular-nums;
+      }
+      .result-hero .big-label {
+        font-size: 11px; letter-spacing: .12em; text-transform: uppercase;
+        color: var(--ink-faint); font-weight: 700; margin-top: 6px;
+      }
+      .new-best {
+        display: inline-block;
+        margin-top: 10px;
+        background: var(--gold);
+        color: #241a00;
+        font-weight: 800;
+        font-size: 12.5px;
+        padding: 5px 12px;
+        border-radius: 999px;
+        letter-spacing: .04em;
+      }
+      .stat-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        margin: 18px 0;
+      }
+      .stat {
+        background: var(--panel);
+        border: 1px solid var(--panel-edge);
+        border-radius: var(--radius);
+        padding: 12px;
+        text-align: center;
+      }
+      .stat .v { font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; }
+      .stat .v.gold { color: var(--gold); }
+      .stat .v.orange { color: var(--flame-hot); }
+      .stat .l { font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-faint); font-weight: 700; margin-top: 2px; }
+
+      .board {
+        background: var(--panel);
+        border: 1px solid var(--panel-edge);
+        border-radius: var(--radius);
+        padding: 6px 0;
+        margin-bottom: 18px;
+      }
+      .board h2 {
+        font-size: 13px; letter-spacing: .1em; text-transform: uppercase;
+        color: var(--flame-hot); margin: 10px 16px 6px;
+      }
+      .board-row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 8px 16px;
+        font-size: 15px;
+      }
+      .board-row .rank { width: 26px; font-weight: 800; color: var(--ink-faint); font-variant-numeric: tabular-nums; }
+      .board-row .name { flex: 1; color: var(--ink-dim); }
+      .board-row .pts { font-weight: 700; font-variant-numeric: tabular-nums; }
+      .board-row.you {
+        background: rgba(255,106,0,.14);
+        border-top: 1px solid var(--panel-edge);
+        border-bottom: 1px solid var(--panel-edge);
+      }
+      .board-row.you .name { color: var(--ink); font-weight: 800; }
+      .board-row.you .rank { color: var(--flame-hot); }
+
+      .fineprint {
+        color: var(--ink-faint);
+        font-size: 12.5px;
+        line-height: 1.5;
+        text-align: center;
+        margin-top: 18px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <svg class="flame-mark" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true">
+          <path fill="#ff6a00" d="M12.7 1.6c.3 3.2-1.1 5-2.6 6.9C8.7 10.3 7.3 12 7.3 14.4A4.9 4.9 0 0 0 12.2 19.3c2.4 0 4.4-1.8 4.7-4.1.1-1.4-.5-2.6-1.3-3.7-.3 1-.9 1.8-1.8 2.3.4-3.2-.4-7.4-3-10.3-.5-.6.5-2.5 1.9-1.9z"/>
+          <path fill="#ffb347" d="M12.2 21.5a6.9 6.9 0 0 1-6.9-6.9c0-2.1 1-3.9 2.2-5.6-.1 1.5.3 2.7 1.2 3.7-.2-2 .6-4.3 2.3-6.1 2.9-3.1 4-5 4.3-6.9 2.6 1.9 4.4 5.4 4.4 8.9a7.5 7.5 0 0 1-7.5 7.9z" opacity=".45"/>
+        </svg>
+        <div class="brand">BLAZE<span>.</span></div>
+        <div class="demo-tag">Part 6 · Demo v1</div>
+      </header>
+
+      <!-- ============ START SCREEN ============ -->
+      <section class="screen on" id="screen-start">
+        <h1>Perfect <span class="accent">Timing</span></h1>
+        <p class="sub">The marker races across the bar. Tap <b>STOP</b> the instant it crosses the glowing zone — dead centre is a perfect hit.</p>
+
+        <div class="howto">
+          <h2>How it plays</h2>
+          <ul>
+            <li><b>10 rounds.</b> The marker gets faster every round and the zone jumps to a new spot.</li>
+            <li><b>Closer = more points.</b> Base score is up to 100 per round.</li>
+            <li><b>Perfect hit</b> (gold core) pays a bonus multiplier — chain perfects to raise it up to <b>×4</b>.</li>
+            <li>Points earned at the demo rate: <b>10 score = 1 Blaze point</b>.</li>
+          </ul>
+        </div>
+
+        <button class="btn btn-primary" id="btn-start" type="button">Start game</button>
+        <p class="fineprint" id="start-best"></p>
+      </section>
+
+      <!-- ============ GAME SCREEN ============ -->
+      <section class="screen" id="screen-game">
+        <div class="hud" aria-hidden="true">
+          <div class="hud-cell">
+            <div class="hud-label">Round</div>
+            <div class="hud-value" id="hud-round">1 / 10</div>
+          </div>
+          <div class="hud-cell">
+            <div class="hud-label">Score</div>
+            <div class="hud-value hot" id="hud-score">0</div>
+          </div>
+          <div class="hud-cell">
+            <div class="hud-label">Perfects</div>
+            <div class="hud-value" id="hud-perfects">0</div>
+          </div>
+        </div>
+
+        <div class="stage" id="stage">
+          <div class="feedback" id="feedback" aria-live="polite">Get ready…</div>
+          <div class="feedback-sub" id="feedback-sub">Tap STOP when the marker hits the zone</div>
+
+          <div class="track-wrap">
+            <div class="track" id="track">
+              <div class="zone" id="zone"></div>
+              <div class="zone-core" id="zone-core"></div>
+              <div class="marker" id="marker"></div>
+            </div>
+            <div class="track-scale"><span>EARLY</span><span>PERFECT ZONE</span><span>LATE</span></div>
+          </div>
+
+          <div class="round-dots" id="round-dots" aria-hidden="true"></div>
+        </div>
+
+        <button class="btn btn-stop" id="btn-stop" type="button">STOP</button>
+      </section>
+
+      <!-- ============ RESULTS SCREEN ============ -->
+      <section class="screen" id="screen-results">
+        <h1>Time's <span class="accent">up</span></h1>
+        <div class="result-hero">
+          <div class="big" id="res-score">0</div>
+          <div class="big-label">Final score</div>
+          <div><span class="new-best" id="res-newbest" hidden>New session best</span></div>
+        </div>
+
+        <div class="stat-grid">
+          <div class="stat"><div class="v gold" id="res-perfects">0</div><div class="l">Perfect hits</div></div>
+          <div class="stat"><div class="v" id="res-beststreak">0</div><div class="l">Best perfect streak</div></div>
+          <div class="stat"><div class="v orange" id="res-points">0</div><div class="l">Blaze points earned</div></div>
+          <div class="stat"><div class="v" id="res-best">0</div><div class="l">Best this session</div></div>
+        </div>
+
+        <div class="board" id="board">
+          <h2>Leaderboard · this week (demo)</h2>
+          <div id="board-rows"></div>
+        </div>
+
+        <button class="btn btn-primary" id="btn-again" type="button">Play again</button>
+        <p class="fineprint">Demo build — scores and points are local to this device and this session only. Demo rate: 10 score = 1 point. Real accounts, saved bests and the live weekly tournament leaderboard arrive at integration.</p>
+      </section>
+    </div>
+
+    <script>
+      (function () {
+        "use strict";
+
+        var ROUNDS = 10;
+        var PERFECT_HALF = 2.5;      // half-width of the gold core, in track units (0-100)
+        var SCORE_RANGE = 30;        // distance beyond the core where score falls to 0
+        var POINTS_PER_SCORE = 10;   // demo rate: 10 score = 1 point
+
+        var screens = {
+          start: document.getElementById("screen-start"),
+          game: document.getElementById("screen-game"),
+          results: document.getElementById("screen-results")
+        };
+        var hudRound = document.getElementById("hud-round");
+        var hudScore = document.getElementById("hud-score");
+        var hudPerfects = document.getElementById("hud-perfects");
+        var feedback = document.getElementById("feedback");
+        var feedbackSub = document.getElementById("feedback-sub");
+        var marker = document.getElementById("marker");
+        var zone = document.getElementById("zone");
+        var zoneCore = document.getElementById("zone-core");
+        var dotsWrap = document.getElementById("round-dots");
+        var btnStop = document.getElementById("btn-stop");
+        var startBest = document.getElementById("start-best");
+
+        var sessionBest = 0;
+
+        var state = null;
+        var rafId = null;
+        var lastTs = 0;
+
+        function show(name) {
+          for (var k in screens) screens[k].classList.toggle("on", k === name);
+        }
+
+        function buildDots() {
+          dotsWrap.innerHTML = "";
+          for (var i = 0; i < ROUNDS; i++) {
+            var d = document.createElement("span");
+            d.className = "dot";
+            dotsWrap.appendChild(d);
+          }
+        }
+
+        function speedFor(round) {
+          // Track units per second; ramps up each round.
+          return 52 + (round - 1) * 12;
+        }
+
+        function newGame() {
+          state = {
+            round: 1,
+            score: 0,
+            perfects: 0,
+            streak: 0,
+            bestStreak: 0,
+            pos: 0,
+            dir: 1,
+            center: 50,
+            running: false,
+            locked: false,
+            results: []
+          };
+          buildDots();
+          show("game");
+          updateHud();
+          startRound();
+        }
+
+        function startRound() {
+          state.center = 22 + Math.random() * 56; // 22..78
+          state.pos = Math.random() < 0.5 ? 0 : 100;
+          state.dir = state.pos === 0 ? 1 : -1;
+          state.locked = false;
+          state.running = true;
+          zone.style.left = (state.center - 7) + "%";
+          zone.style.width = "14%";
+          zoneCore.style.left = (state.center - PERFECT_HALF) + "%";
+          zoneCore.style.width = (PERFECT_HALF * 2) + "%";
+          marker.style.left = state.pos + "%";
+          feedback.textContent = "Round " + state.round;
+          feedback.className = "feedback";
+          feedbackSub.textContent = "Speed " + Math.round(speedFor(state.round)) + " — tap STOP in the zone";
+          btnStop.disabled = false;
+          btnStop.textContent = "STOP";
+          var dots = dotsWrap.children;
+          for (var i = 0; i < dots.length; i++) {
+            dots[i].classList.toggle("now", i === state.round - 1);
+          }
+          lastTs = 0;
+          cancelAnimationFrame(rafId);
+          rafId = requestAnimationFrame(tick);
+        }
+
+        function tick(ts) {
+          if (!state || !state.running) return;
+          if (lastTs) {
+            var dt = Math.min((ts - lastTs) / 1000, 0.05);
+            state.pos += state.dir * speedFor(state.round) * dt;
+            if (state.pos >= 100) { state.pos = 100; state.dir = -1; }
+            if (state.pos <= 0) { state.pos = 0; state.dir = 1; }
+            marker.style.left = state.pos + "%";
+          }
+          lastTs = ts;
+          rafId = requestAnimationFrame(tick);
+        }
+
+        function stop() {
+          if (!state || !state.running || state.locked) return;
+          state.locked = true;
+          state.running = false;
+          cancelAnimationFrame(rafId);
+          btnStop.disabled = true;
+
+          var d = Math.abs(state.pos - state.center);
+          var roundScore, kind, label, sub;
+
+          if (d <= PERFECT_HALF) {
+            state.streak += 1;
+            state.bestStreak = Math.max(state.bestStreak, state.streak);
+            var mult = Math.min(1 + state.streak, 4); // first perfect ×2, then ×3, ×4 cap
+            roundScore = 100 * mult;
+            state.perfects += 1;
+            kind = "perfect";
+            label = "PERFECT! ×" + mult;
+            sub = "+" + roundScore + " points — dead centre";
+          } else {
+            state.streak = 0;
+            var closeness = Math.max(0, 1 - (d - PERFECT_HALF) / SCORE_RANGE);
+            roundScore = Math.round(100 * closeness);
+            if (roundScore >= 70) { kind = "great"; label = "So close!"; }
+            else if (roundScore >= 35) { kind = "good"; label = "Good timing"; }
+            else if (roundScore > 0) { kind = "good"; label = "Off the mark"; }
+            else { kind = "miss"; label = "Missed it"; }
+            sub = roundScore > 0 ? "+" + roundScore + " points" : "No points — the zone was at the glow";
+          }
+
+          state.score += roundScore;
+          state.results.push(kind === "perfect" ? "perfect" : (roundScore > 0 ? "hit" : "miss"));
+
+          var dot = dotsWrap.children[state.round - 1];
+          if (dot) {
+            dot.classList.remove("now");
+            dot.classList.add(kind === "perfect" ? "perfect" : (roundScore > 0 ? "hit" : "miss"));
+          }
+
+          feedback.textContent = label;
+          feedback.className = "feedback " + kind;
+          feedbackSub.textContent = sub;
+          updateHud();
+
+          setTimeout(function () {
+            if (state.round >= ROUNDS) {
+              finish();
+            } else {
+              state.round += 1;
+              updateHud();
+              startRound();
+            }
+          }, 950);
+        }
+
+        function updateHud() {
+          hudRound.textContent = state.round + " / " + ROUNDS;
+          hudScore.textContent = state.score;
+          hudPerfects.textContent = state.perfects;
+        }
+
+        var MOCK_BOARD = [
+          { name: "Adaeze", score: 1240 },
+          { name: "Tunde", score: 1115 },
+          { name: "Chiamaka", score: 980 },
+          { name: "Ibrahim", score: 905 },
+          { name: "Funke", score: 860 },
+          { name: "Seun", score: 790 },
+          { name: "Ngozi", score: 720 },
+          { name: "Yusuf", score: 655 },
+          { name: "Blessing", score: 540 },
+          { name: "Emeka", score: 410 }
+        ];
+
+        function finish() {
+          var isBest = state.score > sessionBest;
+          if (isBest) sessionBest = state.score;
+
+          document.getElementById("res-score").textContent = state.score;
+          document.getElementById("res-perfects").textContent = state.perfects + " / " + ROUNDS;
+          document.getElementById("res-beststreak").textContent = state.bestStreak > 0 ? "×" + Math.min(1 + state.bestStreak, 4) : "—";
+          document.getElementById("res-points").textContent = Math.floor(state.score / POINTS_PER_SCORE);
+          document.getElementById("res-best").textContent = sessionBest;
+          document.getElementById("res-newbest").hidden = !isBest || state.score === 0;
+
+          var rows = MOCK_BOARD.slice();
+          rows.push({ name: "You", score: state.score, you: true });
+          rows.sort(function (a, b) { return b.score - a.score; });
+          var html = "";
+          rows.forEach(function (r, i) {
+            html += '<div class="board-row' + (r.you ? " you" : "") + '">' +
+              '<span class="rank">' + (i + 1) + '</span>' +
+              '<span class="name">' + r.name + '</span>' +
+              '<span class="pts">' + r.score + '</span></div>';
+          });
+          document.getElementById("board-rows").innerHTML = html;
+
+          startBest.textContent = sessionBest > 0 ? "Best this session: " + sessionBest : "";
+          show("results");
+        }
+
+        document.getElementById("btn-start").addEventListener("click", newGame);
+        document.getElementById("btn-again").addEventListener("click", newGame);
+        btnStop.addEventListener("click", stop);
+        document.getElementById("stage").addEventListener("pointerdown", function (e) {
+          if (state && state.running && !state.locked) { e.preventDefault(); stop(); }
+        });
+        document.addEventListener("keydown", function (e) {
+          if ((e.code === "Space" || e.code === "Enter") && screens.game.classList.contains("on")) {
+            e.preventDefault();
+            stop();
+          }
+        });
+      })();
+    </script>
+  </body>
+</html>
