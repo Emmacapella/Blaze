@@ -1,0 +1,239 @@
+"use client";
+
+import { useEffect, useReducer, useRef, useState } from "react";
+
+const COLORS = [
+  { name: "RED", hex: "#ef4444" },
+  { name: "BLUE", hex: "#38bdf8" },
+  { name: "GREEN", hex: "#22c55e" },
+  { name: "YELLOW", hex: "#facc15" },
+];
+const ROUND_SECONDS = 60;
+
+type Phase = "intro" | "playing" | "done";
+
+interface SaveState {
+  status: "idle" | "saving" | "saved" | "guest" | "error";
+  points?: number;
+  message?: string;
+}
+
+function wordLimit(answered: number): number {
+  return Math.max(1.2, 3.0 - Math.floor(answered / 8) * 0.25);
+}
+
+export default function StroopRushPage() {
+  const [, force] = useReducer((x: number) => x + 1, 0);
+  const [phase, setPhase] = useState<Phase>("intro");
+  const [save, setSave] = useState<SaveState>({ status: "idle" });
+  const [signedIn, setSignedIn] = useState(false);
+  const [balance, setBalance] = useState<number | null>(null);
+  const [best, setBest] = useState(0);
+  const submitted = useRef(false);
+
+  const G = useRef({
+    score: 0, streak: 0, bestStreak: 0, correct: 0, answered: 0,
+    reactions: [] as number[],
+    wordIdx: 0, inkIdx: 1, wordStart: 0, limit: 3.0,
+    endsAt: 0, now: 0, flash: "" as "" | "good" | "bad",
+  });
+
+  useEffect(() => {
+    setBest(Number(localStorage.getItem("blaze_best_stroop") ?? 0));
+    const token = localStorage.getItem("blaze_token");
+    if (token) {
+      setSignedIn(true);
+      fetch("/api/auth/me", { headers: { Authorization: `Bearer ${token}` } })
+        .then((r) => r.json())
+        .then((d) => { if (d.points) setBalance(d.points.available + d.points.pending); })
+        .catch(() => {});
+    }
+  }, []);
+
+  function nextWord() {
+    const g = G.current;
+    const wordIdx = Math.floor(Math.random() * COLORS.length);
+    let inkIdx = Math.floor(Math.random() * COLORS.length);
+    if (Math.random() < 0.8) {
+      while (inkIdx === wordIdx) inkIdx = Math.floor(Math.random() * COLORS.length);
+    }
+    g.wordIdx = wordIdx; g.inkIdx = inkIdx;
+    g.limit = wordLimit(g.answered);
+    g.wordStart = Date.now();
+  }
+
+  function start() {
+    const g = G.current;
+    g.score = 0; g.streak = 0; g.bestStreak = 0; g.correct = 0; g.answered = 0;
+    g.reactions = []; g.flash = "";
+    g.endsAt = Date.now() + ROUND_SECONDS * 1000;
+    g.now = Date.now();
+    submitted.current = false;
+    setSave({ status: "idle" });
+    nextWord();
+    setPhase("playing");
+  }
+
+  useEffect(() => {
+    if (phase !== "playing") return;
+    const t = setInterval(() => {
+      const g = G.current;
+      g.now = Date.now();
+      if (g.now >= g.endsAt) {
+        clearInterval(t);
+        finish();
+        return;
+      }
+      if (g.now - g.wordStart > g.limit * 1000) {
+        // timeout counts as a miss
+        g.score = Math.max(0, g.score - 5);
+        g.streak = 0; g.answered++; g.flash = "bad";
+        nextWord();
+      }
+      force();
+    }, 50);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase]);
+
+  function answer(chosen: number) {
+    if (phase !== "playing") return;
+    const g = G.current;
+    const rt = Date.now() - g.wordStart;
+    if (chosen === g.inkIdx) {
+      const bonus = Math.max(0, Math.min(10, Math.round((1 - rt / (g.limit * 1000)) * 10)));
+      let gain = 10 + bonus;
+      g.streak++;
+      g.bestStreak = Math.max(g.bestStreak, g.streak);
+      if (g.streak % 5 === 0) gain += 25;
+      g.score += gain; g.correct++; g.reactions.push(rt); g.flash = "good";
+    } else {
+      g.score = Math.max(0, g.score - 5);
+      g.streak = 0; g.flash = "bad";
+    }
+    g.answered++;
+    nextWord();
+    force();
+  }
+
+  async function finish() {
+    const g = G.current;
+    setPhase("done");
+    if (g.score > best) {
+      setBest(g.score);
+      localStorage.setItem("blaze_best_stroop", String(g.score));
+    }
+    if (submitted.current) return;
+    submitted.current = true;
+    const token = localStorage.getItem("blaze_token");
+    if (!token) { setSave({ status: "guest" }); return; }
+    setSave({ status: "saving" });
+    try {
+      const r = await fetch("/api/games/submit-score", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ game: "stroop_rush", score: g.score }),
+      });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error ?? "Could not save");
+      setSave({ status: "saved", points: d.pointsAwarded });
+      if (d.totals) setBalance(d.totals.available + d.totals.pending);
+    } catch (e) {
+      setSave({ status: "error", message: e instanceof Error ? e.message : "Could not save" });
+    }
+  }
+
+  const g = G.current;
+  const timeLeft = phase === "playing" ? Math.max(0, (g.endsAt - g.now) / 1000) : ROUND_SECONDS;
+  const wordLeft = phase === "playing" ? Math.max(0, 1 - (g.now - g.wordStart) / (g.limit * 1000)) : 1;
+  const accuracy = g.answered ? Math.round((g.correct / g.answered) * 100) : 0;
+  const avgReaction = g.reactions.length ? Math.round(g.reactions.reduce((a, b) => a + b, 0) / g.reactions.length) : 0;
+
+  return (
+    <main className="shell">
+      <style>{`
+        .shell{width:min(480px,94vw);margin:0 auto;padding:24px 0 48px}
+        @media (min-width:900px){ .shell{width:min(720px,94vw)} }
+        .chip-btn{border:none;border-radius:16px;padding:20px 0;font-size:19px;font-weight:900;color:#0c0a09;cursor:pointer;width:100%}
+        .chip-btn:active{transform:scale(.97)}
+      `}</style>
+
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <a href="/account" style={{ color: "#fb923c", fontWeight: 800, textDecoration: "none" }}>← Lobby</a>
+        <div style={{ fontWeight: 800 }}>🔥 BLAZE</div>
+        <div style={{ background: "#1c1917", border: "1px solid #44403c", borderRadius: 999, padding: "6px 12px", fontWeight: 800, color: "#fb923c", fontSize: 13.5 }}>
+          {balance === null ? "🪙 —" : `🪙 ${balance} pts`}
+        </div>
+      </div>
+
+      <div style={{ textAlign: "center", marginTop: 18 }}>
+        <div style={{ fontSize: 40 }}>⚡</div>
+        <h1 style={{ margin: "4px 0", fontSize: 30 }}>Stroop Rush</h1>
+        <p style={{ color: "#d6d3d1", margin: 0 }}>Tap the <b>colour of the ink</b> — not the word. 60 seconds. 10 score = 1 point.</p>
+      </div>
+
+      {phase === "intro" && (
+        <div style={{ background: "#1c1917", border: "1px solid #292524", borderRadius: 18, padding: 20, marginTop: 20, textAlign: "center" }}>
+          <p style={{ color: "#d6d3d1", lineHeight: 1.55, marginTop: 0 }}>
+            Correct tap: <b style={{ color: "#fafaf9" }}>+10</b> plus a speed bonus. Every 5-streak: <b style={{ color: "#fafaf9" }}>+25</b>.
+            Wrong tap or timeout: <b style={{ color: "#fafaf9" }}>−5</b>. The words speed up as you score.
+          </p>
+          {best > 0 && <div style={{ color: "#facc15", fontWeight: 800, marginBottom: 12 }}>Your best: {best}</div>}
+          <button onClick={start} style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, fontSize: 18, padding: "14px 42px", borderRadius: 12, cursor: "pointer" }}>▶ Start round</button>
+          {!signedIn && <p style={{ color: "#a8a29e", fontSize: 13.5, marginBottom: 0 }}>Playing as guest — <a href="/account" style={{ color: "#fb923c", fontWeight: 800 }}>sign in</a> to bank points from your scores.</p>}
+        </div>
+      )}
+
+      {phase === "playing" && (
+        <div style={{ marginTop: 20 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 800, fontSize: 15 }}>
+            <span>⏱ {timeLeft.toFixed(0)}s</span>
+            <span style={{ color: "#fb923c" }}>Score {g.score}</span>
+            <span>{g.streak >= 2 ? `🔥×${g.streak}` : `Streak ${g.streak}`}</span>
+          </div>
+          <div style={{ height: 8, background: "#292524", borderRadius: 99, marginTop: 8, overflow: "hidden" }}>
+            <div style={{ height: "100%", width: `${(timeLeft / ROUND_SECONDS) * 100}%`, background: "#f97316", transition: "width .1s linear" }} />
+          </div>
+
+          <div style={{ background: g.flash === "good" ? "#14532d" : g.flash === "bad" ? "#450a0a" : "#1c1917", border: "1px solid #292524", borderRadius: 20, padding: "38px 10px 30px", textAlign: "center", marginTop: 16, transition: "background .15s" }}>
+            <div style={{ fontSize: 56, fontWeight: 900, letterSpacing: 2, color: COLORS[g.inkIdx].hex }}>
+              {COLORS[g.wordIdx].name}
+            </div>
+            <div style={{ height: 6, background: "#292524", borderRadius: 99, margin: "22px auto 0", width: "70%", overflow: "hidden" }}>
+              <div style={{ height: "100%", width: `${wordLeft * 100}%`, background: "#facc15" }} />
+            </div>
+          </div>
+
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginTop: 16 }}>
+            {COLORS.map((c, i) => (
+              <button key={c.name} className="chip-btn" style={{ background: c.hex }} onClick={() => answer(i)}>{c.name}</button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {phase === "done" && (
+        <div style={{ background: "#1c1917", border: "1px solid #292524", borderRadius: 18, padding: 22, marginTop: 20, textAlign: "center" }}>
+          <div style={{ fontSize: 15, color: "#a8a29e", fontWeight: 700 }}>FINAL SCORE</div>
+          <div style={{ fontSize: 52, fontWeight: 900, color: "#fb923c" }}>{g.score}</div>
+          <div style={{ display: "flex", justifyContent: "center", gap: 22, color: "#d6d3d1", fontSize: 14.5, flexWrap: "wrap" }}>
+            <span>Accuracy <b style={{ color: "#fafaf9" }}>{accuracy}%</b></span>
+            <span>Best streak <b style={{ color: "#fafaf9" }}>×{g.bestStreak}</b></span>
+            <span>Avg reaction <b style={{ color: "#fafaf9" }}>{avgReaction}ms</b></span>
+            <span>Best <b style={{ color: "#fafaf9" }}>{best}</b></span>
+          </div>
+          <div style={{ marginTop: 16, fontSize: 15.5 }}>
+            {save.status === "saving" && <span style={{ color: "#a8a29e" }}>Saving your score…</span>}
+            {save.status === "saved" && <span style={{ color: "#4ade80", fontWeight: 800 }}>✓ +{save.points} points added to your Pending balance</span>}
+            {save.status === "guest" && <span style={{ color: "#facc15" }}>You played as a guest, so this score wasn't banked. <a href="/account" style={{ color: "#fb923c", fontWeight: 800 }}>Sign in</a> to earn points.</span>}
+            {save.status === "error" && <span style={{ color: "#f87171" }}>Score couldn't be saved: {save.message}</span>}
+          </div>
+          <div style={{ display: "flex", gap: 10, justifyContent: "center", marginTop: 18 }}>
+            <button onClick={start} style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, padding: "12px 26px", borderRadius: 11, cursor: "pointer" }}>Play again</button>
+            <a href="/tournament" style={{ background: "#292524", color: "#fafaf9", fontWeight: 800, padding: "12px 22px", borderRadius: 11, textDecoration: "none" }}>Tournament</a>
+          </div>
+        </div>
+      )}
+    </main>
+  );
+}

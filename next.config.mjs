@@ -4,7 +4,6 @@ const nextConfig = {
     return [
       { source: "/", destination: "/parts/blaze-home.html" },
       { source: "/wallet", destination: "/parts/wallet.html" },
-      { source: "/games/stroop-rush", destination: "/parts/stroop-rush.html" },
       { source: "/games/pattern-recall", destination: "/parts/pattern-recall.html" },
       { source: "/games/perfect-timing", destination: "/parts/perfect-timing.html" },
       { source: "/tournament", destination: "/parts/tournament.html" },
