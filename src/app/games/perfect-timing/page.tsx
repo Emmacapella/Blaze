@@ -315,7 +315,7 @@ export default function PerfectTimingPage() {
             {save.status === "saved" && (
               <span>
                 <span style={{ color: "#4ade80", fontWeight: 800 }}>✓ +{save.tokens} tokens earned</span>
-                <span style={{ display: "block", color: "#a8a29e", fontSize: 13.5, marginTop: 6 }}>Tokens convert to points automatically after the hold (100 tokens = 45 points).</span>
+                <span style={{ display: "block", color: "#a8a29e", fontSize: 13.5, marginTop: 6 }}>Tokens convert to points automatically once approved.</span>
               </span>
             )}
             {save.status === "guest" && <span style={{ color: "#facc15" }}>You played as a guest, so this score wasn&apos;t banked. <a href="/account" style={{ color: "#fb923c", fontWeight: 800 }}>Sign in</a> to bank tokens.</span>}
