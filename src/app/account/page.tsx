@@ -66,16 +66,20 @@ export default function AccountPage() {
       // refreshed by the server, so ask for a fresh login.
       localStorage.removeItem("blaze_user");
       setMsg("Please log in again to sync your points.");
+      return;
     }
-    if (raw && token) {
-      try {
-        const u = JSON.parse(raw) as BlazeUser;
-        setUser(u);
-        fetch(`/api/auth/me`, { headers: { Authorization: `Bearer ${token}` } }).then(r => r.json()).then(d => {
-          if (d.user) { setUser(d.user); setPoints(d.points); if (d.tokens) setTokens(d.tokens); localStorage.setItem("blaze_user", JSON.stringify(d.user)); }
-          else { localStorage.removeItem("blaze_user"); localStorage.removeItem("blaze_token"); setUser(null); }
-        }).catch(() => {});
-      } catch { /* ignore */ }
+    if (token) {
+      // A token exists: the server is the source of truth. The cached user
+      // may render as a brief placeholder, but the final state on every
+      // mount/refresh MUST come from a fresh /api/auth/me response —
+      // never from localStorage, and never from the HTTP cache.
+      if (raw) {
+        try { setUser(JSON.parse(raw) as BlazeUser); } catch { /* corrupt cache must not block the re-fetch */ }
+      }
+      fetch(`/api/auth/me`, { cache: "no-store", headers: { Authorization: `Bearer ${token}` } }).then(r => r.json()).then(d => {
+        if (d.user) { setUser(d.user); if (d.points) setPoints(d.points); if (d.tokens) setTokens(d.tokens); localStorage.setItem("blaze_user", JSON.stringify(d.user)); }
+        else { localStorage.removeItem("blaze_user"); localStorage.removeItem("blaze_token"); setUser(null); setPoints({ pending: 0, available: 0 }); setTokens({ pending: 0, converted: 0 }); }
+      }).catch(() => {});
     }
   }, []);
 
