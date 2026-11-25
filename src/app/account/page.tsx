@@ -163,8 +163,8 @@ export default function AccountPage() {
             <div style={{ position: "absolute", right: -30, top: -30, width: 150, height: 150, borderRadius: "50%", background: "rgba(255,255,255,.12)" }} />
             <div style={{ position: "absolute", right: 26, bottom: 34, fontSize: 74, transform: "rotate(8deg)" }}>🏆</div>
             <span style={{ background: "#dc2626", color: "#fff", fontSize: 11, fontWeight: 900, padding: "3px 9px", borderRadius: 6, letterSpacing: 1 }}>● LIVE WEEKLY</span>
-            <div style={{ fontSize: 24, fontWeight: 900, lineHeight: 1.15, marginTop: 10, maxWidth: 240 }}>TOP 20 WIN USDT. EVERY WEEK.</div>
-            <p style={{ color: "#ffe4e6", margin: "8px 0 14px", maxWidth: 250, fontSize: 14 }}>Every game score climbs one leaderboard. Finish in the top 20 and get paid.</p>
+            <div className="hero-title">TOP 20 WIN USDT. EVERY WEEK.</div>
+            <p className="hero-sub" style={{ color: "#ffe4e6", margin: "8px 0 14px", fontSize: 14 }}>Every game score climbs one leaderboard. Finish in the top 20 and get paid.</p>
             <a href="/tournament" style={{ background: "#fafaf9", color: "#7f1d1d", fontWeight: 900, padding: "10px 18px", borderRadius: 10, textDecoration: "none", fontSize: 14 }}>View leaderboard</a>
           </div>
 
@@ -196,7 +196,7 @@ export default function AccountPage() {
             <h2 style={{ fontSize: 18, margin: 0 }}>Hot games</h2>
             <a href="/hub" style={{ color: "#fb923c", fontSize: 13.5, fontWeight: 800, textDecoration: "none" }}>All →</a>
           </div>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+          <div className="games-grid">
             {[
               { href: "/games/stroop-rush", art: "⚡", name: "Stroop Rush", tag: "REACTION · 60S", badge: "STREAK ×5", grad: "linear-gradient(140deg,#7c3aed,#db2777)" },
               { href: "/games/pattern-recall", art: "🧠", name: "Pattern Recall", tag: "MEMORY · LEVELS", badge: "ENDLESS", grad: "linear-gradient(140deg,#0f766e,#22c55e)" },
@@ -204,7 +204,7 @@ export default function AccountPage() {
               { href: "/tournament", art: "🏆", name: "Tournament", tag: "WEEKLY · TOP 20", badge: "USDT PRIZES", grad: "linear-gradient(140deg,#b45309,#eab308)" },
             ].map(g => (
               <a key={g.href} href={g.href} style={{ textDecoration: "none", color: "#fafaf9", borderRadius: 18, overflow: "hidden", background: "#1c1917", border: "1px solid #292524", display: "block" }}>
-                <div style={{ height: 104, background: g.grad, position: "relative", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                <div className="game-art" style={{ background: g.grad, position: "relative", display: "flex", alignItems: "center", justifyContent: "center" }}>
                   <span style={{ fontSize: 52, filter: "drop-shadow(0 6px 10px rgba(0,0,0,.45))" }}>{g.art}</span>
                   <span style={{ position: "absolute", top: 8, left: 8, background: "rgba(0,0,0,.45)", color: "#fff", fontSize: 10, fontWeight: 900, padding: "3px 8px", borderRadius: 999 }}>{g.badge}</span>
                   <span style={{ position: "absolute", bottom: 8, right: 8, background: "#fafaf9", color: "#111", fontSize: 11, fontWeight: 900, padding: "4px 10px", borderRadius: 999 }}>▶ PLAY</span>
@@ -231,7 +231,7 @@ export default function AccountPage() {
           <div style={{ color: "#57534e", fontSize: 11.5, textAlign: "center", marginTop: 16 }}>Device {fp.slice(0, 14)}… · 1 account per device · Fair play enforced</div>
 
           {/* Bottom nav */}
-          <nav style={{ position: "fixed", left: 0, right: 0, bottom: 0, background: "rgba(12,10,9,.96)", borderTop: "1px solid #292524", display: "flex", justifyContent: "space-around", padding: "8px 4px 12px", zIndex: 50 }}>
+          <nav className="bottom-nav" style={{ position: "fixed", left: 0, right: 0, bottom: 0, background: "rgba(12,10,9,.96)", borderTop: "1px solid #292524", display: "flex", justifyContent: "space-around", padding: "8px 4px 12px", zIndex: 50 }}>
             {[
               ["/", "🏠", "Home", false],
               ["/hub", "🎮", "Games", false],
