@@ -1,0 +1,269 @@
+"use client";
+import { useEffect, useMemo, useState } from "react";
+
+type Row = { rank: number; displayName: string; country: string | null; totalScore: number; gamesPlayed: number; isYou?: boolean };
+type You = { rank: number; totalScore: number; gamesPlayed: number; displayName: string; country: string | null } | null;
+type Data = { weekStart: string; weekEnd: string; leaderboard: Row[]; you: You; signedIn: boolean };
+
+// Prototype prize split — % of the weekly pool, top 20 only. Sums to 100%.
+const SPLIT = [22, 14, 11, 9, 7, 6, 5, 4, 3.5, 3, 2.5, 2.2, 2, 1.8, 1.6, 1.4, 1.2, 1.1, 0.9, 0.8];
+
+const GAMES = [
+  { href: "/games/stroop-rush", art: "⚡", name: "Stroop Rush", tag: "REACTION · 60S", grad: "linear-gradient(140deg,#7c3aed,#db2777)" },
+  { href: "/games/pattern-recall", art: "🧠", name: "Pattern Recall", tag: "MEMORY · LEVELS", grad: "linear-gradient(140deg,#0f766e,#22c55e)" },
+  { href: "/games/perfect-timing", art: "🎯", name: "Perfect Timing", tag: "PRECISION · 1 TAP", grad: "linear-gradient(140deg,#ea580c,#dc2626)" },
+];
+
+function nextMondayUTC(from = new Date()) {
+  const d = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate()));
+  const day = d.getUTCDay();
+  const add = ((8 - day) % 7) || 7; // days until next Monday (if today is Monday, the coming one)
+  // If today is Monday, week ends next Monday; countdown targets that.
+  d.setUTCDate(d.getUTCDate() + (day === 1 ? 7 : add));
+  return d;
+}
+
+function useCountdown(target: Date) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const ms = Math.max(0, target.getTime() - now);
+  const s = Math.floor(ms / 1000);
+  return {
+    days: Math.floor(s / 86400),
+    hours: Math.floor((s % 86400) / 3600),
+    mins: Math.floor((s % 3600) / 60),
+    secs: s % 60,
+  };
+}
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+export default function TournamentPage() {
+  const [data, setData] = useState<Data | null>(null);
+  const [error, setError] = useState("");
+  const [hasToken, setHasToken] = useState(false);
+  const target = useMemo(() => nextMondayUTC(), []);
+  const cd = useCountdown(target);
+
+  useEffect(() => {
+    const token = localStorage.getItem("blaze_token") ?? "";
+    setHasToken(!!token);
+    fetch("/api/tournament/leaderboard", {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+      .then(async r => {
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.error ?? "Could not load leaderboard");
+        setData(d as Data);
+      })
+      .catch(e => setError(e.message ?? "Could not load leaderboard"));
+  }, []);
+
+  const board = data?.leaderboard ?? [];
+  const podium = board.slice(0, 3);
+  const rest = board.slice(3, 20);
+  const weekLabel = data
+    ? `${new Date(data.weekStart).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" })} – ${new Date(new Date(data.weekEnd).getTime() - 86400000).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" })} (UTC)`
+    : "";
+
+  return (
+    <main className="shell">
+      <style>{`
+        .shell{width:min(480px,94vw);margin:0 auto;padding:28px 0 96px}
+        .podium{display:grid;grid-template-columns:1fr 1.15fr 1fr;gap:10px;align-items:end}
+        .prize-grid{display:grid;grid-template-columns:1fr 1fr;gap:0}
+        .games-grid{display:grid;grid-template-columns:1fr;gap:12px}
+        @media (min-width:900px){
+          .shell{width:min(1140px,94vw);padding-top:36px}
+          .prize-grid{grid-template-columns:1fr 1fr;column-gap:28px}
+          .games-grid{grid-template-columns:repeat(3,1fr);gap:16px}
+          .bottom-nav{left:50% !important;right:auto !important;transform:translateX(-50%);width:660px;border:1px solid #292524;border-bottom:none;border-radius:20px 20px 0 0}
+        }
+      `}</style>
+
+      {/* Top bar */}
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
+        <a href="/account" style={{ fontSize: 22, fontWeight: 800, color: "#fafaf9", textDecoration: "none" }}>🔥 BLAZE</a>
+        <a href="/wallet" style={{ background: "#1c1917", border: "1px solid #44403c", borderRadius: 999, padding: "7px 13px", color: "#fb923c", textDecoration: "none", fontWeight: 800, fontSize: 13 }}>Wallet →</a>
+      </div>
+
+      {/* Hero */}
+      <div style={{ position: "relative", overflow: "hidden", borderRadius: 20, padding: "20px 18px", background: "linear-gradient(120deg,#7c2d12 0%,#b91c1c 45%,#6d28d9 100%)" }}>
+        <div style={{ position: "absolute", right: 20, top: 8, fontSize: 72, transform: "rotate(8deg)", opacity: .9 }}>🏆</div>
+        <span style={{ background: "#dc2626", color: "#fff", fontSize: 11, fontWeight: 900, padding: "3px 9px", borderRadius: 6, letterSpacing: 1 }}>● LIVE WEEKLY</span>
+        <h1 style={{ fontSize: 30, lineHeight: 1.12, margin: "12px 0 6px", maxWidth: 420 }}>Weekly Tournament</h1>
+        <p style={{ color: "#ffe4e6", margin: 0, fontSize: 14, maxWidth: 430 }}>
+          Open to all players. Every validated score from Stroop Rush, Pattern Recall and Perfect Timing counts. Top 20 share the weekly pool in USDT.
+        </p>
+        {weekLabel && <p style={{ color: "#fecdd3", fontSize: 12.5, fontWeight: 700, margin: "10px 0 0" }}>This week: {weekLabel}</p>}
+        <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
+          {[[cd.days, "DAYS"], [cd.hours, "HRS"], [cd.mins, "MIN"], [cd.secs, "SEC"]].map(([v, l]) => (
+            <div key={l as string} style={{ background: "rgba(0,0,0,.38)", border: "1px solid rgba(255,255,255,.22)", borderRadius: 12, padding: "8px 0", minWidth: 62, textAlign: "center" }}>
+              <div style={{ fontSize: 22, fontWeight: 900, fontVariantNumeric: "tabular-nums" }}>{pad(v as number)}</div>
+              <div style={{ fontSize: 10, fontWeight: 900, letterSpacing: 1, color: "#fecdd3" }}>{l}</div>
+            </div>
+          ))}
+          <div style={{ alignSelf: "center", color: "#ffe4e6", fontSize: 12, fontWeight: 700 }}>until week<br />ends (Mon 00:00 UTC)</div>
+        </div>
+      </div>
+
+      {/* Your rank */}
+      <div style={{ marginTop: 16, background: "#1c1917", border: "1px solid #f97316", borderRadius: 16, padding: "14px 16px" }}>
+        {!hasToken && !data?.signedIn ? (
+          <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+            <div style={{ flex: 1, minWidth: 200 }}>
+              <div style={{ fontWeight: 900, fontSize: 16 }}>Your rank</div>
+              <div style={{ color: "#d6d3d1", fontSize: 13 }}>Sign in and play — your validated scores will place you here.</div>
+            </div>
+            <a href="/account" style={{ background: "linear-gradient(90deg,#f97316,#f59e0b)", color: "#1c0a00", fontWeight: 900, padding: "10px 16px", borderRadius: 10, textDecoration: "none", fontSize: 14 }}>Sign in →</a>
+          </div>
+        ) : data?.you ? (
+          <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
+            <div style={{ fontSize: 34, fontWeight: 900, color: "#fb923c" }}>#{data.you.rank}</div>
+            <div style={{ flex: 1, minWidth: 180 }}>
+              <div style={{ fontWeight: 900, fontSize: 16 }}>You — {data.you.displayName}</div>
+              <div style={{ color: "#d6d3d1", fontSize: 13 }}>
+                {data.you.totalScore.toLocaleString()} total score · {data.you.gamesPlayed} game{data.you.gamesPlayed === 1 ? "" : "s"} played
+                {data.you.rank <= 20 ? ` · currently in the prizes (${SPLIT[data.you.rank - 1]}% of the pool)` : " · keep playing to reach the top 20"}
+              </div>
+            </div>
+            <a href="/hub" style={{ background: "#292524", border: "1px solid #44403c", color: "#fafaf9", borderRadius: 10, padding: "9px 12px", fontWeight: 800, textDecoration: "none", fontSize: 13 }}>Play more →</a>
+          </div>
+        ) : (
+          <div>
+            <div style={{ fontWeight: 900, fontSize: 16 }}>Your rank — not placed yet</div>
+            <div style={{ color: "#d6d3d1", fontSize: 13 }}>You have no validated scores this week yet. Play any game below and you will appear on this board.</div>
+          </div>
+        )}
+      </div>
+
+      {error && <div style={{ background: "#292524", border: "1px solid #44403c", borderRadius: 10, padding: "10px 14px", margin: "14px 0" }}>{error}</div>}
+      {!data && !error && <p style={{ color: "#a8a29e", marginTop: 18 }}>Loading leaderboard…</p>}
+
+      {/* Leaderboard */}
+      {data && board.length === 0 && (
+        <div style={{ marginTop: 22, background: "#1c1917", border: "1px dashed #44403c", borderRadius: 18, padding: "22px 18px", textAlign: "center" }}>
+          <div style={{ fontSize: 40 }}>🔥</div>
+          <h2 style={{ margin: "8px 0 6px", fontSize: 20 }}>No scores yet — be the first</h2>
+          <p style={{ color: "#d6d3d1", margin: "0 auto 16px", maxWidth: 420, fontSize: 14 }}>Nobody has a validated score this week. The first game you finish puts you at #1.</p>
+          <div className="games-grid" style={{ textAlign: "left" }}>
+            {GAMES.map(g => (
+              <a key={g.href} href={g.href} style={{ textDecoration: "none", color: "#fafaf9", borderRadius: 16, overflow: "hidden", background: "#0c0a09", border: "1px solid #292524", display: "block" }}>
+                <div style={{ background: g.grad, height: 84, display: "flex", alignItems: "center", justifyContent: "center", position: "relative" }}>
+                  <span style={{ fontSize: 40 }}>{g.art}</span>
+                  <span style={{ position: "absolute", bottom: 8, right: 8, background: "#fafaf9", color: "#111", fontSize: 11, fontWeight: 900, padding: "4px 10px", borderRadius: 999 }}>▶ PLAY</span>
+                </div>
+                <div style={{ padding: "10px 12px 12px" }}>
+                  <div style={{ fontWeight: 800 }}>{g.name}</div>
+                  <div style={{ color: "#a8a29e", fontSize: 11.5, fontWeight: 700, letterSpacing: .4 }}>{g.tag}</div>
+                </div>
+              </a>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {data && board.length > 0 && (
+        <>
+          <h2 style={{ fontSize: 18, margin: "22px 0 10px" }}>Top players this week</h2>
+          <div className="podium">
+            {[podium[1], podium[0], podium[2]].filter(Boolean).map(r => (
+              <div key={r.rank} style={{
+                background: r.rank === 1 ? "linear-gradient(160deg,#713f12,#1c1917)" : "#1c1917",
+                border: `1px solid ${r.isYou ? "#f97316" : r.rank === 1 ? "#eab308" : "#292524"}`,
+                borderRadius: 16, padding: r.rank === 1 ? "18px 12px" : "12px",
+                textAlign: "center",
+              }}>
+                <div style={{ fontSize: r.rank === 1 ? 38 : 28 }}>{r.rank === 1 ? "🥇" : r.rank === 2 ? "🥈" : "🥉"}</div>
+                <div style={{ fontWeight: 900, fontSize: 14.5, marginTop: 4, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.isYou ? "You" : r.displayName}</div>
+                <div style={{ color: "#a8a29e", fontSize: 11.5 }}>{r.country ?? ""}</div>
+                <div style={{ color: "#fb923c", fontWeight: 900, fontSize: r.rank === 1 ? 20 : 16, marginTop: 4 }}>{r.totalScore.toLocaleString()}</div>
+                <div style={{ color: "#d6d3d1", fontSize: 11 }}>{r.gamesPlayed} games · {SPLIT[r.rank - 1]}% of pool</div>
+              </div>
+            ))}
+          </div>
+
+          <div style={{ marginTop: 12, background: "#1c1917", border: "1px solid #292524", borderRadius: 16, overflow: "hidden" }}>
+            {rest.map(r => (
+              <div key={r.rank} style={{
+                display: "flex", alignItems: "center", gap: 12, padding: "11px 14px",
+                borderTop: "1px solid #292524",
+                background: r.isYou ? "rgba(249,115,22,.14)" : "transparent",
+              }}>
+                <div style={{ width: 30, fontWeight: 900, color: r.isYou ? "#fb923c" : "#d6d3d1" }}>{r.rank}</div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontWeight: 800, fontSize: 14.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.isYou ? `You (${r.displayName})` : r.displayName}</div>
+                  <div style={{ color: "#a8a29e", fontSize: 11.5 }}>{r.country ?? ""} · {r.gamesPlayed} games</div>
+                </div>
+                <div style={{ textAlign: "right" }}>
+                  <div style={{ fontWeight: 900, color: "#fb923c" }}>{r.totalScore.toLocaleString()}</div>
+                  <div style={{ color: "#d6d3d1", fontSize: 11 }}>{SPLIT[r.rank - 1]}% of pool</div>
+                </div>
+              </div>
+            ))}
+            {rest.length === 0 && podium.length > 0 && (
+              <div style={{ padding: "12px 14px", color: "#a8a29e", fontSize: 13 }}>Only {podium.length} player{podium.length === 1 ? "" : "s"} on the board so far — plenty of prize places still open.</div>
+            )}
+          </div>
+          {/* If "you" are outside the visible top 20, show your row pinned below */}
+          {data.you && data.you.rank > 20 && (
+            <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "11px 14px", marginTop: 10, background: "rgba(249,115,22,.14)", border: "1px solid #f97316", borderRadius: 16 }}>
+              <div style={{ width: 30, fontWeight: 900, color: "#fb923c" }}>{data.you.rank}</div>
+              <div style={{ flex: 1 }}>
+                <div style={{ fontWeight: 800, fontSize: 14.5 }}>You ({data.you.displayName})</div>
+                <div style={{ color: "#a8a29e", fontSize: 11.5 }}>{data.you.gamesPlayed} games</div>
+              </div>
+              <div style={{ fontWeight: 900, color: "#fb923c" }}>{data.you.totalScore.toLocaleString()}</div>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* How scoring works */}
+      <div style={{ marginTop: 22, background: "#1c1917", border: "1px solid #292524", borderRadius: 16, padding: "16px" }}>
+        <h2 style={{ fontSize: 17, margin: "0 0 8px" }}>How tournament scoring works</h2>
+        <ul style={{ color: "#d6d3d1", fontSize: 14, margin: 0, paddingLeft: 18, lineHeight: 1.55 }}>
+          <li>Play any of the 3 games — every finished round is checked and validated on the server.</li>
+          <li>Your validated scores from all games are added together into one weekly total.</li>
+          <li>The week runs Monday 00:00 UTC to Monday 00:00 UTC. The board resets each week.</li>
+          <li>Only the top 20 at week end win, paid in USDT. Winners can convert USDT to naira and withdraw from the payouts page.</li>
+        </ul>
+      </div>
+
+      {/* Prize split */}
+      <div style={{ marginTop: 16, background: "#1c1917", border: "1px solid #292524", borderRadius: 16, padding: "16px" }}>
+        <h2 style={{ fontSize: 17, margin: "0 0 4px" }}>Prize split — top 20</h2>
+        <p style={{ color: "#a8a29e", fontSize: 13, margin: "0 0 10px" }}>Each rank takes this share of the weekly prize pool. The pool amount is set weekly — percentages are fixed.</p>
+        <div className="prize-grid">
+          {SPLIT.map((pct, i) => (
+            <div key={i} style={{ display: "flex", justifyContent: "space-between", padding: "7px 4px", borderTop: "1px solid #292524", fontSize: 14 }}>
+              <span style={{ fontWeight: 800 }}>#{i + 1}{i === 0 ? " 🥇" : i === 1 ? " 🥈" : i === 2 ? " 🥉" : ""}</span>
+              <span style={{ color: "#fb923c", fontWeight: 900 }}>{pct}%</span>
+            </div>
+          ))}
+        </div>
+        <div style={{ color: "#a8a29e", fontSize: 12, marginTop: 10 }}>Shares sum to 100% of the pool. Ranks 21 and below do not win a prize.</div>
+      </div>
+
+      <div style={{ color: "#57534e", fontSize: 11.5, textAlign: "center", marginTop: 16 }}>Scores are validated server-side · Fair play enforced · 1 account per device</div>
+
+      {/* Bottom nav */}
+      <nav className="bottom-nav" style={{ position: "fixed", left: 0, right: 0, bottom: 0, background: "rgba(12,10,9,.96)", borderTop: "1px solid #292524", display: "flex", justifyContent: "space-around", padding: "8px 4px 12px", zIndex: 50 }}>
+        {[
+          ["/", "🏠", "Home", false],
+          ["/hub", "🎮", "Games", false],
+          ["/wallet", "👛", "Wallet", false],
+          ["/tournament", "🏆", "Ranks", true],
+          ["/account", "👤", "Account", false],
+        ].map(([href, icon, label, active]) => (
+          <a key={label as string} href={href as string} style={{ textDecoration: "none", textAlign: "center", color: active ? "#f97316" : "#a8a29e", fontSize: 11, fontWeight: 800, minWidth: 56 }}>
+            <div style={{ fontSize: 21 }}>{icon}</div>{label}
+          </a>
+        ))}
+      </nav>
+    </main>
+  );
+}
