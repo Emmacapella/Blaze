@@ -1,30 +1,27 @@
 import { NextResponse } from "next/server";
 import { createServiceSupabase } from "@/lib/supabase";
+import { pointsSummary, userFromToken } from "@/lib/accounts";
 
 export const dynamic = "force-dynamic";
 
+// Identity comes ONLY from the verified access token in the Authorization
+// header. No client-supplied user id is accepted or trusted.
 export async function GET(req: Request) {
-  const userId = new URL(req.url).searchParams.get("userId") ?? "";
-  if (!userId) return NextResponse.json({ error: "userId required" }, { status: 400 });
+  const auth = req.headers.get("authorization") ?? "";
+  const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
   const svc = createServiceSupabase();
   if (!svc) return NextResponse.json({ error: "Not configured" }, { status: 503 });
+  const user = await userFromToken(svc, token);
+  if (!user) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
+
   const { data: profile } = await svc
     .from("profiles")
     .select("id, email, display_name, country, flagged")
-    .eq("id", userId)
+    .eq("id", user.id)
     .maybeSingle();
   if (!profile) return NextResponse.json({ error: "Profile not found" }, { status: 404 });
-  const { data: ledger } = await svc
-    .from("points_ledger")
-    .select("amount, status")
-    .eq("user_id", userId);
-  let pending = 0, available = 0;
-  for (const row of ledger ?? []) {
-    if (row.status === "pending") pending += row.amount;
-    if (row.status === "available") available += row.amount;
-  }
   return NextResponse.json({
     user: { id: profile.id, email: profile.email, displayName: profile.display_name, country: profile.country, flagged: profile.flagged },
-    points: { pending, available },
+    points: await pointsSummary(svc, user.id),
   });
 }

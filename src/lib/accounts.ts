@@ -24,3 +24,11 @@ export async function recordDevice(svc: SupabaseClient, userId: string, fingerpr
     { onConflict: "fingerprint_hash" },
   );
 }
+
+/** Resolve the user from a Supabase access token — the ONLY trusted identity source. */
+export async function userFromToken(svc: SupabaseClient, token: string) {
+  if (!token) return null;
+  const { data, error } = await svc.auth.getUser(token);
+  if (error || !data.user) return null;
+  return data.user;
+}

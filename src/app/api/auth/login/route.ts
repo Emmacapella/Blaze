@@ -48,5 +48,6 @@ export async function POST(req: Request) {
       country: profile?.country ?? null,
     },
     points: await pointsSummary(svc, user.id),
+    accessToken: data.session?.access_token ?? null,
   });
 }

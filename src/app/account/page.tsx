@@ -58,12 +58,14 @@ export default function AccountPage() {
   useEffect(() => {
     setFp(fingerprint());
     const raw = localStorage.getItem("blaze_user");
-    if (raw) {
+    const token = localStorage.getItem("blaze_token") ?? "";
+    if (raw && token) {
       try {
         const u = JSON.parse(raw) as BlazeUser;
         setUser(u);
-        fetch(`/api/auth/me?userId=${u.id}`).then(r => r.json()).then(d => {
+        fetch(`/api/auth/me`, { headers: { Authorization: `Bearer ${token}` } }).then(r => r.json()).then(d => {
           if (d.user) { setUser(d.user); setPoints(d.points); localStorage.setItem("blaze_user", JSON.stringify(d.user)); }
+          else { localStorage.removeItem("blaze_user"); localStorage.removeItem("blaze_token"); setUser(null); }
         }).catch(() => {});
       } catch { /* ignore */ }
     }
@@ -83,10 +85,12 @@ export default function AccountPage() {
     if (!r.ok) { setMsg(d.error ?? "Something went wrong."); return; }
     setUser(d.user); setPoints(d.points);
     localStorage.setItem("blaze_user", JSON.stringify(d.user));
+    if (d.accessToken) localStorage.setItem("blaze_token", d.accessToken);
   }
 
   function logout() {
     localStorage.removeItem("blaze_user");
+    localStorage.removeItem("blaze_token");
     setUser(null); setPassword(""); setMsg("");
   }
 
@@ -95,7 +99,7 @@ export default function AccountPage() {
       <div style={{ fontSize: 26, fontWeight: 800 }}>🔥 BLAZE</div>
       <h1 style={{ fontSize: 30, margin: "14px 0 6px" }}>{user ? "Your account" : mode === "signup" ? "Create your account" : "Welcome back"}</h1>
       <p style={{ color: "#d6d3d1", marginTop: 0 }}>
-        {user ? "You're signed in. Your points and progress live here." : "Sign up or log in with your email and a password — no codes, no waiting."}
+        {user ? "Your games, points and tournament progress — all in one place." : "Sign up or log in with your email and a password — no codes, no waiting."}
       </p>
 
       {msg && <div style={{ background: "#292524", border: "1px solid #44403c", borderRadius: 10, padding: "10px 14px", margin: "14px 0" }}>{msg}</div>}
@@ -128,26 +132,73 @@ export default function AccountPage() {
       {user && (
         <div>
           <div style={{ background: "#1c1917", border: "1px solid #292524", borderRadius: 16, padding: 20 }}>
-            <div style={{ fontWeight: 800, fontSize: 18 }}>{user.displayName || "Blaze player"}</div>
-            <div style={{ color: "#d6d3d1" }}>{user.email}</div>
-            <div style={{ color: "#d6d3d1" }}>{user.country ?? ""} · <span style={{ color: "#4ade80" }}>✓ Signed in</span></div>
+            <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+              <div style={{ width: 52, height: 52, borderRadius: "50%", background: "linear-gradient(135deg,#f97316,#f59e0b)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 24, fontWeight: 800, color: "#1c0a00" }}>
+                {(user.displayName || user.email || "B").slice(0, 1).toUpperCase()}
+              </div>
+              <div>
+                <div style={{ fontWeight: 800, fontSize: 19 }}>{user.displayName || "Blaze player"}</div>
+                <div style={{ color: "#d6d3d1", fontSize: 14 }}>{user.email}</div>
+                <div style={{ color: "#d6d3d1", fontSize: 14 }}>{user.country ?? ""} · <span style={{ color: "#4ade80" }}>✓ Signed in</span></div>
+              </div>
+            </div>
             {user.flagged && <div style={{ color: "#f87171", marginTop: 8 }}>This account is flagged for review.</div>}
-            <div style={{ display: "flex", gap: 12, marginTop: 16 }}>
+            <div style={{ display: "flex", gap: 12, marginTop: 18 }}>
               <div style={{ flex: 1, background: "#0c0a09", borderRadius: 12, padding: 14, textAlign: "center" }}>
-                <div style={{ fontSize: 24, fontWeight: 800 }}>{points.available}</div>
+                <div style={{ fontSize: 26, fontWeight: 800, color: "#fb923c" }}>{points.available}</div>
                 <div style={{ color: "#a8a29e", fontSize: 13 }}>Available points</div>
+                <div style={{ color: "#d6d3d1", fontSize: 12, marginTop: 4 }}>
+                  ≈ {(points.available * 0.0005).toFixed(3)} USDT · {Math.round(points.available * 3.072).toLocaleString()} MB
+                </div>
               </div>
               <div style={{ flex: 1, background: "#0c0a09", borderRadius: 12, padding: 14, textAlign: "center" }}>
-                <div style={{ fontSize: 24, fontWeight: 800 }}>{points.pending}</div>
+                <div style={{ fontSize: 26, fontWeight: 800 }}>{points.pending}</div>
                 <div style={{ color: "#a8a29e", fontSize: 13 }}>Pending points</div>
+                <div style={{ color: "#d6d3d1", fontSize: 12, marginTop: 4 }}>Clear after the safety hold</div>
               </div>
             </div>
             <div style={{ color: "#a8a29e", fontSize: 12, marginTop: 12 }}>Device: {fp.slice(0, 14)}… · 1 account per device</div>
           </div>
-          <div style={{ display: "flex", gap: 12, marginTop: 16 }}>
-            <a href="/hub" style={{ flex: 1, textAlign: "center", padding: "12px", borderRadius: 10, background: "#292524", color: "#fafaf9", textDecoration: "none", fontWeight: 700 }}>Play games</a>
-            <button onClick={logout} style={{ flex: 1, padding: "12px", borderRadius: 10, background: "none", border: "1px solid #44403c", color: "#fafaf9", cursor: "pointer", fontWeight: 700 }}>Log out</button>
+
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginTop: 16 }}>
+            {[
+              ["/hub", "🎮", "Play games"],
+              ["/wallet", "👛", "My wallet"],
+              ["/tournament", "🏆", "Tournament"],
+              ["/payouts", "💸", "Payouts"],
+            ].map(([href, icon, label]) => (
+              <a key={href} href={href} style={{ background: "#1c1917", border: "1px solid #292524", borderRadius: 14, padding: "16px", textDecoration: "none", color: "#fafaf9" }}>
+                <div style={{ fontSize: 22 }}>{icon}</div>
+                <div style={{ fontWeight: 800, marginTop: 6 }}>{label}</div>
+              </a>
+            ))}
           </div>
+
+          <h2 style={{ fontSize: 19, margin: "26px 0 10px" }}>Games</h2>
+          <div style={{ display: "grid", gap: 10 }}>
+            {[
+              ["/games/stroop-rush", "⚡", "Stroop Rush", "Pick the colour, not the word — 60s reaction battle"],
+              ["/games/pattern-recall", "🧠", "Pattern Recall", "Repeat the growing sequence from memory"],
+              ["/games/perfect-timing", "🎯", "Perfect Timing", "One tap — stop it in the perfect zone"],
+            ].map(([href, icon, name, desc]) => (
+              <div key={href} style={{ display: "flex", alignItems: "center", gap: 12, background: "#1c1917", border: "1px solid #292524", borderRadius: 14, padding: "13px 14px" }}>
+                <div style={{ fontSize: 24 }}>{icon}</div>
+                <div style={{ flex: 1 }}>
+                  <div style={{ fontWeight: 800 }}>{name}</div>
+                  <div style={{ color: "#a8a29e", fontSize: 13 }}>{desc}</div>
+                </div>
+                <a href={href} style={{ background: "#f97316", color: "#1c0a00", fontWeight: 800, padding: "9px 16px", borderRadius: 10, textDecoration: "none" }}>Play</a>
+              </div>
+            ))}
+          </div>
+
+          <div style={{ marginTop: 18, borderRadius: 16, padding: 18, background: "linear-gradient(135deg,#431407,#1c0a00)", border: "1px solid #7c2d12" }}>
+            <div style={{ fontWeight: 800, fontSize: 17 }}>🏆 Weekly Tournament</div>
+            <p style={{ color: "#fed7aa", margin: "6px 0 12px" }}>Top 20 players split USDT prizes every week. Every game score counts.</p>
+            <a href="/tournament" style={{ color: "#fb923c", fontWeight: 800, textDecoration: "none" }}>View leaderboard →</a>
+          </div>
+
+          <button onClick={logout} style={{ width: "100%", marginTop: 18, padding: "12px", borderRadius: 10, background: "none", border: "1px solid #44403c", color: "#fafaf9", cursor: "pointer", fontWeight: 700 }}>Log out</button>
         </div>
       )}
     </main>

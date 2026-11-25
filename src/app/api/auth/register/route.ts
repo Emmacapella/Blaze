@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createServiceSupabase } from "@/lib/supabase";
+import { createAnonSupabase, createServiceSupabase } from "@/lib/supabase";
 import { deviceConflict, pointsSummary, recordDevice } from "@/lib/accounts";
 
 export const dynamic = "force-dynamic";
@@ -53,8 +53,17 @@ export async function POST(req: Request) {
   if (upErr) return NextResponse.json({ error: upErr.message }, { status: 500 });
   await recordDevice(svc, user.id, fingerprint, userAgent);
 
+  // Mint a real session token server-side so the client never has to
+  // assert its own identity.
+  let accessToken: string | null = null;
+  const anon = createAnonSupabase();
+  if (anon) {
+    const { data: session } = await anon.auth.signInWithPassword({ email, password });
+    accessToken = session.session?.access_token ?? null;
+  }
   return NextResponse.json({
     user: { id: user.id, email, displayName, country },
     points: await pointsSummary(svc, user.id),
+    accessToken,
   });
 }
