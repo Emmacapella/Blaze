@@ -37,3 +37,40 @@ export async function userFromToken(svc: SupabaseClient, token: string) {
   if (error || !data.user) return null;
   return data.user;
 }
+
+/** Token balances: raw earnings not yet converted into points. */
+export async function tokensSummary(svc: SupabaseClient, userId: string) {
+  const { data } = await svc.from("tokens_ledger").select("amount, status").eq("user_id", userId);
+  let pending = 0, converted = 0;
+  for (const row of data ?? []) {
+    if (row.status === "pending") pending += row.amount;
+    if (row.status === "converted") converted += row.amount;
+  }
+  return { pending, converted };
+}
+
+/**
+ * Convert a user's due tokens into points, 1 token = 1 point.
+ * A token is due when its hold (available_at) has passed. Approval is the
+ * gate: once revenue tracking (Part 8) lands, the amount converted here is
+ * additionally capped by the user's settled 45% revenue share.
+ * Idempotent: the points row carries source_ref "token:<id>" protected by a
+ * unique index, and the token row is flipped to 'converted'.
+ */
+export async function settleTokens(svc: SupabaseClient, userId: string) {
+  const { data: due } = await svc
+    .from("tokens_ledger")
+    .select("id, kind, amount")
+    .eq("user_id", userId)
+    .eq("status", "pending")
+    .lte("available_at", new Date().toISOString());
+  for (const row of due ?? []) {
+    const { error: insErr } = await svc.from("points_ledger").insert({
+      user_id: userId, kind: row.kind, amount: row.amount,
+      status: "available", available_at: new Date().toISOString(),
+      source_ref: `token:${row.id}`,
+    });
+    if (insErr && !String(insErr.message).includes("duplicate")) continue;
+    await svc.from("tokens_ledger").update({ status: "converted" }).eq("id", row.id).eq("status", "pending");
+  }
+}

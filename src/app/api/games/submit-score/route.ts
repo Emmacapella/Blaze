@@ -50,28 +50,44 @@ export async function POST(req: Request) {
     }
   }
 
-  const points = pointsForScore(score);
+  // Games earn TOKENS. Tokens convert into points automatically on
+  // approval (see settleTokens in src/lib/accounts.ts).
+  const tokens = pointsForScore(score);
   const { data: scoreRow, error: scoreErr } = await svc
     .from("game_scores")
-    .insert({ user_id: user.id, game, score, points_awarded: points, validated: true })
+    .insert({ user_id: user.id, game, score, points_awarded: tokens, validated: true })
     .select("id").single();
   if (scoreErr || !scoreRow) return NextResponse.json({ error: "Could not save score" }, { status: 500 });
 
   let availableAt: string | null = null;
-  if (points > 0) {
+  if (tokens > 0) {
     const { data: holdSetting } = await svc
       .from("admin_settings").select("value").eq("key", "points_hold_days").maybeSingle();
     const holdDays = typeof holdSetting?.value === "number" ? holdSetting.value : 7;
     availableAt = new Date(Date.now() + holdDays * 86400_000).toISOString();
-    const { error: ledgerErr } = await svc.from("points_ledger").insert({
-      user_id: user.id, kind: "earn_game", amount: points,
+    const { error: ledgerErr } = await svc.from("tokens_ledger").insert({
+      user_id: user.id, kind: "earn_game", amount: tokens,
       status: "pending", available_at: availableAt, source_ref: scoreRow.id,
     });
-    if (ledgerErr) return NextResponse.json({ error: "Could not credit points" }, { status: 500 });
+    if (ledgerErr) {
+      // Fallback while migration-004 (tokens_ledger) has not been run yet:
+      // credit as pending points exactly like before, so games never break.
+      const { error: fallbackErr } = await svc.from("points_ledger").insert({
+        user_id: user.id, kind: "earn_game", amount: tokens,
+        status: "pending", available_at: availableAt, source_ref: scoreRow.id,
+      });
+      if (fallbackErr) return NextResponse.json({ error: "Could not credit tokens" }, { status: 500 });
+    }
   }
 
+  const { settleTokens, tokensSummary } = await import("@/lib/accounts");
+  await settleTokens(svc, user.id);
   return NextResponse.json({
-    ok: true, game, score, pointsAwarded: points, availableAt,
+    ok: true, game, score,
+    tokensAwarded: tokens,
+    pointsAwarded: tokens, // legacy field name kept for older game pages
+    availableAt,
     totals: await pointsSummary(svc, user.id),
+    tokens: await tokensSummary(svc, user.id),
   });
 }

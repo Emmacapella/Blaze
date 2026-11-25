@@ -5,7 +5,7 @@
 --    (default 7 days, admin-adjustable). No weekly earning cap.
 --  * Users convert only against SETTLED ad revenue (internal tracking).
 --  * 1 account per phone number, 1 account per device fingerprint.
---  * Conversion anchor (admin-adjustable): 1,000 pts = 0.005 USDT = 30.72 MB.
+--  * Conversion anchor (admin-adjustable): 1,000 pts = 0.5 USDT = 3,072 MB.
 
 create extension if not exists "pgcrypto";
 
@@ -50,6 +50,26 @@ create table if not exists public.points_ledger (
 );
 create index if not exists points_ledger_user_idx
   on public.points_ledger (user_id, status, created_at);
+
+-- ---------- Tokens (raw earnings; convert to points on approval) ----------
+-- Games and rewarded ads credit TOKENS. Tokens convert automatically into
+-- points (1 token = 1 point) once approved: after the hold period, and (once
+-- revenue tracking lands) capped at the user's settled 45% revenue share.
+create type public.token_status as enum ('pending', 'converted', 'rejected');
+create table if not exists public.tokens_ledger (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  kind public.ledger_kind not null,
+  amount integer not null,
+  status public.token_status not null default 'pending',
+  available_at timestamptz, -- when a pending token becomes convertible
+  source_ref text,
+  created_at timestamptz not null default now()
+);
+create index if not exists tokens_ledger_user_idx
+  on public.tokens_ledger (user_id, status, created_at);
+create unique index if not exists points_ledger_source_ref_key
+  on public.points_ledger (source_ref);
 
 -- ---------- Game scores ----------
 create table if not exists public.game_scores (
@@ -119,7 +139,7 @@ create table if not exists public.admin_settings (
 );
 
 insert into public.admin_settings (key, value) values
-  ('conversion', '{"points": 1000, "usdt": 0.005, "mb": 30.72}'::jsonb),
+  ('conversion', '{"points": 1000, "usdt": 0.5, "mb": 3072}'::jsonb),
   ('points_hold_days', '7'::jsonb),
   ('revenue_share_percent', '45'::jsonb), -- internal only
   ('min_convert_points', '500'::jsonb),
@@ -135,6 +155,7 @@ on conflict (key) do nothing;
 alter table public.profiles enable row level security;
 alter table public.devices enable row level security;
 alter table public.points_ledger enable row level security;
+alter table public.tokens_ledger enable row level security;
 alter table public.game_scores enable row level security;
 alter table public.tournament_results enable row level security;
 alter table public.payout_requests enable row level security;

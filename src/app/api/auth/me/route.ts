@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createServiceSupabase } from "@/lib/supabase";
-import { pointsSummary, userFromToken } from "@/lib/accounts";
+import { pointsSummary, settleTokens, tokensSummary, userFromToken } from "@/lib/accounts";
 
 export const dynamic = "force-dynamic";
 
@@ -20,8 +20,10 @@ export async function GET(req: Request) {
     .eq("id", user.id)
     .maybeSingle();
   if (!profile) return NextResponse.json({ error: "Profile not found" }, { status: 404 });
+  await settleTokens(svc, user.id);
   return NextResponse.json({
     user: { id: profile.id, email: profile.email, displayName: profile.display_name, country: profile.country, flagged: profile.flagged },
     points: await pointsSummary(svc, user.id),
+    tokens: await tokensSummary(svc, user.id),
   });
 }
