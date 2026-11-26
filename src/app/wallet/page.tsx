@@ -43,7 +43,8 @@ export default function WalletPage() {
   const [tokens, setTokens] = useState<Tokens>({ pending: 0, converted: 0 });
   const [tokenHistory, setTokenHistory] = useState<TokenRow[]>([]);
   const [activity, setActivity] = useState<ActivityItem[]>([]);
-  const [filter, setFilter] = useState<"all" | "tokens" | "points" | "conversion">("all");
+  const [typeFilter, setTypeFilter] = useState<"all" | "tokens" | "points" | "conversion" | "tournament">("all");
+  const [period, setPeriod] = useState<"all" | "24h" | "7d" | "30d">("all");
   const [state, setState] = useState<"loading" | "guest" | "ready" | "error">("loading");
   const [msg, setMsg] = useState("");
 
@@ -79,7 +80,12 @@ export default function WalletPage() {
   const rateLine = `${conversion.points.toLocaleString()} pts = ${fmtRateNum(conversion.usdt)} USDT = ${conversion.mb.toLocaleString()} MB`;
   const recentTokens = tokenHistory.slice(0, 8);
   const availPct = balances && balances.total > 0 ? Math.round((balances.available / balances.total) * 100) : 0;
-  const shownActivity = filter === "all" ? activity : activity.filter((a) => a.category === filter);
+  const periodMs = period === "24h" ? 86_400_000 : period === "7d" ? 7 * 86_400_000 : period === "30d" ? 30 * 86_400_000 : null;
+  const shownActivity = activity.filter((a) => {
+    if (typeFilter === "tournament" ? a.label !== "Tournament prize" : typeFilter !== "all" && a.category !== typeFilter) return false;
+    if (periodMs !== null && Date.now() - new Date(a.createdAt).getTime() > periodMs) return false;
+    return true;
+  });
 
   return (
     <main className="shell">
@@ -247,26 +253,26 @@ export default function WalletPage() {
             {/* History — unified activity feed */}
             <div id="history" className="a-history" style={{ ...card, background: "linear-gradient(165deg,#3730A3,#312E81)", border: "1px solid rgba(255,255,255,.4)" }}>
               <h2 style={{ fontSize: 17, margin: "0 0 10px" }}>📜 History</h2>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 6 }}>
-                {([
-                  ["all", "All"],
-                  ["tokens", "Tokens"],
-                  ["points", "Points"],
-                  ["conversion", "Conversions"],
-                ] as const).map(([key, label]) => (
-                  <button
-                    key={key}
-                    onClick={() => setFilter(key)}
-                    style={{
-                      padding: "6px 13px", borderRadius: 999, cursor: "pointer",
-                      border: "1px solid rgba(255,255,255,.35)", fontWeight: 800, fontSize: 12.5,
-                      background: filter === key ? "linear-gradient(90deg,#f97316,#f59e0b)" : "rgba(255,255,255,.12)",
-                      color: filter === key ? "#1c0a00" : "#E0E7FF",
-                    }}
-                  >
-                    {label}
-                  </button>
-                ))}
+              <div style={{ display: "flex", gap: 10, marginBottom: 6 }}>
+                <label style={{ flex: 1 }}>
+                  <span style={{ display: "block", fontSize: 10.5, fontWeight: 800, letterSpacing: .6, color: "#C7D2FE", marginBottom: 5, textTransform: "uppercase" }}>Type</span>
+                  <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as typeof typeFilter)} style={{ width: "100%", padding: "9px 10px", borderRadius: 10, border: "1px solid rgba(255,255,255,.35)", background: "rgba(255,255,255,.12)", color: "#fff", fontWeight: 700, fontSize: 13 }}>
+                    <option value="all" style={{ color: "#1F2937" }}>All types</option>
+                    <option value="tokens" style={{ color: "#1F2937" }}>Tokens</option>
+                    <option value="points" style={{ color: "#1F2937" }}>Points</option>
+                    <option value="conversion" style={{ color: "#1F2937" }}>Conversions</option>
+                    <option value="tournament" style={{ color: "#1F2937" }}>Tournament</option>
+                  </select>
+                </label>
+                <label style={{ flex: 1 }}>
+                  <span style={{ display: "block", fontSize: 10.5, fontWeight: 800, letterSpacing: .6, color: "#C7D2FE", marginBottom: 5, textTransform: "uppercase" }}>Period</span>
+                  <select value={period} onChange={(e) => setPeriod(e.target.value as typeof period)} style={{ width: "100%", padding: "9px 10px", borderRadius: 10, border: "1px solid rgba(255,255,255,.35)", background: "rgba(255,255,255,.12)", color: "#fff", fontWeight: 700, fontSize: 13 }}>
+                    <option value="all" style={{ color: "#1F2937" }}>All time</option>
+                    <option value="24h" style={{ color: "#1F2937" }}>Past 24 hours</option>
+                    <option value="7d" style={{ color: "#1F2937" }}>Past 7 days</option>
+                    <option value="30d" style={{ color: "#1F2937" }}>Past 30 days</option>
+                  </select>
+                </label>
               </div>
               {activity.length === 0 && (
                 <div style={{ color: "#C7D2FE", fontSize: 14, padding: "14px 0 8px" }}>
@@ -274,7 +280,7 @@ export default function WalletPage() {
                 </div>
               )}
               {activity.length > 0 && shownActivity.length === 0 && (
-                <div style={{ color: "#C7D2FE", fontSize: 14, padding: "14px 0 8px" }}>Nothing here yet.</div>
+                <div style={{ color: "#C7D2FE", fontSize: 14, padding: "14px 0 8px" }}>Nothing here yet — try a wider period.</div>
               )}
               {shownActivity.map((item, i) => {
                 const cat = item.category === "tokens"
@@ -294,7 +300,12 @@ export default function WalletPage() {
                     <span style={{ width: 40, height: 40, borderRadius: 12, background: cat.bg, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 19, flexShrink: 0 }}>{cat.icon}</span>
                     <span style={{ flex: 1, minWidth: 0 }}>
                       <span style={{ display: "block", fontWeight: 700, fontSize: 14.5 }}>{item.label}</span>
-                      <span style={{ color: "#C7D2FE", fontSize: 12.5 }}>{fmtDateTime(item.createdAt)}</span>
+                      <span style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 3 }}>
+                        <span style={{ color: "#C7D2FE", fontSize: 12.5 }}>{fmtDateTime(item.createdAt)}</span>
+                        <span style={{ display: "inline-block", padding: "2px 8px", borderRadius: 999, background: "rgba(255,255,255,.14)", fontSize: 10.5, fontWeight: 800, color: pillColor, textTransform: "uppercase", letterSpacing: .4 }}>
+                          {item.status}
+                        </span>
+                      </span>
                     </span>
                     <span style={{ textAlign: "right" }}>
                       <span style={{ display: "block", fontWeight: 900, color: item.amount >= 0 ? "#4ade80" : "#fca5a5" }}>
@@ -303,9 +314,6 @@ export default function WalletPage() {
                       {item.valueText && (
                         <span style={{ display: "block", fontWeight: 800, color: "#FDE68A", fontSize: 12.5 }}>→ {item.valueText}</span>
                       )}
-                      <span style={{ display: "inline-block", marginTop: 3, padding: "2px 8px", borderRadius: 999, background: "rgba(255,255,255,.14)", fontSize: 10.5, fontWeight: 800, color: pillColor, textTransform: "uppercase", letterSpacing: .4 }}>
-                        {item.status}
-                      </span>
                     </span>
                   </div>
                 );
