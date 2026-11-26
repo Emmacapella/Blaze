@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import AdSlot from "@/components/AdSlot";
 
 const COUNTRIES = [
   "Nigeria","Ghana","Kenya","South Africa","United States","United Kingdom",
@@ -283,6 +284,9 @@ export default function AccountPage() {
           </a>
 
           <div style={{ color: "#C4B5FD", fontSize: 11.5, textAlign: "center", marginTop: 16 }}>Device {fp.slice(0, 14)}… · 1 account per device · Fair play enforced</div>
+
+          {/* Ad slot — bottom of the lobby only (Emmanuel, 26 Nov 2026) */}
+          <AdSlot placement="lobby" />
 
           {/* Bottom nav */}
           <nav className="bottom-nav" style={{ position: "fixed", left: 0, right: 0, bottom: 0, background: "rgba(46,16,101,.97)", borderTop: "1px solid rgba(255,255,255,.3)", display: "flex", justifyContent: "space-around", padding: "8px 4px 12px", zIndex: 50 }}>
