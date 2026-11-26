@@ -123,6 +123,9 @@
   .gv-stroop{background:radial-gradient(300px 140px at 50% 0%, #3B1A2E, #1A1216)}
   .gv-pattern{background:radial-gradient(300px 140px at 50% 0%, #0F2E2A, #101816)}
   .gv-timing{background:radial-gradient(300px 140px at 50% 0%, #2A2110, #17130B)}
+  .gv-bubble{background:radial-gradient(300px 140px at 50% 0%, #14273F, #0D1420)}
+  .bubble-cluster{display:grid;grid-template-columns:repeat(4,30px);gap:6px}
+  .bubble-cluster i{width:30px;height:30px;border-radius:50%;display:block;border:1px solid rgba(255,255,255,.35);box-shadow:inset -6px -8px 12px rgba(0,0,0,.25), inset 4px 6px 8px rgba(255,255,255,.35)}
   .stroop-word{font-family:"Bricolage Grotesque",sans-serif;font-size:44px;font-weight:800;letter-spacing:.02em}
   .pattern-grid{display:grid;grid-template-columns:repeat(3,34px);gap:7px}
   .pattern-grid i{width:34px;height:34px;border-radius:9px;background:#22312C;border:1px solid #2F4A42;display:block}
@@ -241,7 +244,7 @@
 </div>
 
 <div class="stats"><div class="wrap stats-in">
-  <div class="stat"><b>3</b><span>launch games planned</span></div>
+  <div class="stat"><b>4</b><span>games on Blaze</span></div>
   <div class="stat"><b><em id="statMB">3,072 MB</em></b><span id="statMBLabel">per 1,000 points at launch rate</span></div>
   <div class="stat"><b>Top <em>20</em></b><span>paid every tournament</span></div>
   <div class="stat"><b><em id="statMinPts">500 pts</em></b><span>minimum to cash out</span></div>
@@ -266,7 +269,7 @@
   <div class="wrap">
     <div class="kicker">The games</div>
     <h2>Small games. Serious scores.</h2>
-    <p class="sub">No Bubble Blast clones. Three original, innovative games built for Blaze — each one is being built as its own part, and all three are playable right now — tap Play and jump in.</p>
+    <p class="sub">Four games built for Blaze — each one is being built as its own part, and all four are playable right now — tap Play and jump in.</p>
     <div class="games">
       <article class="game">
         <div class="game-visual gv-stroop"><span class="badge-soon">Coming • Part 4</span><div style="text-align:center"><div class="stroop-word"><span style="color:#60A5FA">RED</span></div><div style="color:var(--muted);font-size:12px;font-weight:800;letter-spacing:.08em;margin-top:4px">THE WORD LIES. TAP THE COLOUR.</div></div></div>
@@ -279,6 +282,10 @@
       <article class="game">
         <div class="game-visual gv-timing"><span class="badge-soon">Play now</span><div class="timing-ring">0.00</div></div>
         <div class="game-body"><h3>Perfect Timing</h3><p>Stop the timer at exactly 5.00 seconds — no looking, just feel. The closer you land, the bigger the tokens. Simple to learn, brutal to master.</p><div class="tags"><span class="tag">🎯 Precision</span><span class="tag">One-tap play</span><span class="tag">Near-miss bonus</span></div><a href="/games/perfect-timing" style="display:block;width:100%;text-align:center;padding:12px;border-radius:12px;background:#f97316;color:#1c0a00;font-weight:800;text-decoration:none;margin-top:6px;box-sizing:border-box">▶ Play Perfect Timing</a></div>
+      </article>
+      <article class="game">
+        <div class="game-visual gv-bubble"><span class="badge-soon">NEW</span><div class="bubble-cluster"><i style="background:#F87171"></i><i style="background:#60A5FA"></i><i style="background:#FACC15"></i><i style="background:#34D399"></i><i style="background:#60A5FA"></i><i style="background:#F87171"></i><i style="background:#34D399"></i><i style="background:#FACC15"></i></div></div>
+        <div class="game-body"><h3>Bubble Shooter</h3><p>Aim, shoot, and match 3 or more bubbles of a colour to pop them. Floating bubbles drop for bonus tokens — but a new row pushes down every 15 seconds, so don't let the wall cross the danger line.</p><div class="tags"><span class="tag">🎯 Aim &amp; shoot</span><span class="tag">90 sec rounds</span><span class="tag">Match-3 pops</span></div><a href="/games/bubble-shooter" style="display:block;width:100%;text-align:center;padding:12px;border-radius:12px;background:#f97316;color:#1c0a00;font-weight:800;text-decoration:none;margin-top:6px;box-sizing:border-box">▶ Play Bubble Shooter</a></div>
       </article>
     </div>
   </div>
