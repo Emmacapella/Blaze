@@ -184,15 +184,16 @@ export default function WalletPage() {
             </div>
             <p style={{ color: "#ffedd5", fontSize: 12.5, margin: "12px 0 0" }}>Points come from your tokens once they're approved — see Tokens below.</p>
             <div style={{ display: "flex", gap: 10, marginTop: 14 }}>
-              <a href="/payouts" style={{ flex: 1, textAlign: "center", background: "#FAFAF9", color: "#9D174D", fontWeight: 900, padding: "12px", borderRadius: 12, textDecoration: "none", fontSize: 14.5 }}>💸 Withdraw</a>
-              <a href="/hub" style={{ flex: 1, textAlign: "center", background: "rgba(255,255,255,.16)", color: "#fff", fontWeight: 900, padding: "12px", borderRadius: 12, textDecoration: "none", fontSize: 14.5, border: "1px solid rgba(255,255,255,.55)" }}>🎮 Play games</a>
+              <a href="/payouts" style={{ flex: 1, textAlign: "center", background: "#FAFAF9", color: "#9D174D", fontWeight: 900, padding: "12px 6px", borderRadius: 12, textDecoration: "none", fontSize: 13.5 }}>💸 Withdraw</a>
+              <a href="/payouts" style={{ flex: 1, textAlign: "center", background: "rgba(255,255,255,.32)", color: "#fff", fontWeight: 900, padding: "12px 6px", borderRadius: 12, textDecoration: "none", fontSize: 13.5, border: "1px solid rgba(255,255,255,.55)" }}>🔄 Convert</a>
+              <a href="/hub" style={{ flex: 1, textAlign: "center", background: "rgba(255,255,255,.16)", color: "#fff", fontWeight: 900, padding: "12px 6px", borderRadius: 12, textDecoration: "none", fontSize: 13.5, border: "1px solid rgba(255,255,255,.55)" }}>🎮 Play games</a>
             </div>
           </div>
 
           {/* Quick actions */}
           <div className="tiles">
             {[
-              ["/payouts", "🏧", "Withdraw"],
+              ["/payouts", "💸", "Convert"],
               ["#tokens", "🪙", "Tokens"],
               ["/tournament", "🏆", "Ranks"],
               ["/account", "🎮", "Lobby"],
