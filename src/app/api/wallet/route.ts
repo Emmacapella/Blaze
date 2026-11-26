@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createServiceSupabase } from "@/lib/supabase";
 import { approvalCapacity, settleTokens, tokensSummary, userFromToken } from "@/lib/accounts";
+import { GAMES } from "@/lib/games";
 
 export const dynamic = "force-dynamic";
 
@@ -33,6 +34,7 @@ export const dynamic = "force-dynamic";
 const FALLBACK_CONVERSION = { points: 1000, usdt: 0.5, mb: 3072 };
 
 type LedgerRow = {
+  id: string;
   kind: string;
   amount: number;
   status: string;
@@ -42,10 +44,12 @@ type LedgerRow = {
 };
 
 type TokenRow = {
+  id: string;
   kind: string;
   amount: number;
   status: string;
   available_at: string | null;
+  source_ref: string | null;
   created_at: string;
 };
 
@@ -81,7 +85,7 @@ export async function GET(req: Request) {
 
   const { data, error } = await svc
     .from("points_ledger")
-    .select("kind, amount, status, available_at, source_ref, created_at")
+    .select("id, kind, amount, status, available_at, source_ref, created_at")
     .eq("user_id", user.id)
     .order("created_at", { ascending: false });
   if (error) return NextResponse.json({ error: "Could not load wallet" }, { status: 500 });
@@ -119,7 +123,7 @@ export async function GET(req: Request) {
   };
   const { data: tokenData } = await svc
     .from("tokens_ledger")
-    .select("kind, amount, status, available_at, created_at")
+    .select("id, kind, amount, status, available_at, source_ref, created_at")
     .eq("user_id", user.id)
     .order("created_at", { ascending: false })
     .limit(50);
@@ -131,7 +135,116 @@ export async function GET(req: Request) {
     createdAt: row.created_at,
   }));
 
+  // ---------- Unified activity feed ----------
+  // Emmanuel's requirement: ONE history recording everything — tokens,
+  // points, conversions (USDT / naira / data), tournament prizes and
+  // adjustments — not just the points ledger. Merged at read time from
+  // tokens_ledger, points_ledger and payout_requests, newest first.
+  // A token->points conversion appears once as a points credit whose
+  // source_ref is "token:<id>"; the token rows themselves show as token
+  // earnings (their status shows pending/converted). A payout is
+  // represented by its payout_requests row (it carries the target value
+  // and processing status); the matching points debit is skipped.
+  type ActivityItem = {
+    id: string;
+    category: "tokens" | "points" | "conversion";
+    label: string;
+    amount: number;
+    unit: "tokens" | "points";
+    valueText?: string;
+    status: string;
+    createdAt: string;
+  };
+  const activity: ActivityItem[] = [];
+
+  // Game labels for token/point earnings: source_ref is the game_scores id.
+  const { data: scoreData } = await svc
+    .from("game_scores")
+    .select("id, game")
+    .eq("user_id", user.id)
+    .order("created_at", { ascending: false })
+    .limit(100);
+  const gameByScoreId = new Map<string, string>();
+  for (const sc of (scoreData ?? []) as { id: string; game: string }[]) {
+    const label = (GAMES as Record<string, { label: string }>)[sc.game]?.label;
+    if (label) gameByScoreId.set(sc.id, label);
+  }
+
+  const { data: payoutData } = await svc
+    .from("payout_requests")
+    .select("id, method, amount_points, amount_value, status, created_at")
+    .eq("user_id", user.id)
+    .order("created_at", { ascending: false })
+    .limit(50);
+  type PayoutRow = { id: string; method: string; amount_points: number; amount_value: number | string; status: string; created_at: string };
+  const payouts = (payoutData ?? []) as PayoutRow[];
+  const payoutIds = new Set(payouts.map((p) => p.id));
+
+  for (const t of (tokenData ?? []) as TokenRow[]) {
+    const game = t.source_ref ? gameByScoreId.get(t.source_ref) : undefined;
+    activity.push({
+      id: `tok:${t.id}`,
+      category: "tokens",
+      label: t.kind === "earn_ad" ? "Ad reward" : game ? `Tokens earned — ${game}` : "Tokens earned",
+      amount: t.amount,
+      unit: "tokens",
+      status: t.status,
+      createdAt: t.created_at,
+    });
+  }
+
+  const KIND_LABEL: Record<string, string> = {
+    earn_game: "Points earned",
+    earn_ad: "Ad reward",
+    tournament_prize: "Tournament prize",
+    adjustment: "Adjustment",
+  };
+  const CONVERT_LABEL: Record<string, string> = {
+    convert_usdt: "Converted to USDT",
+    convert_data: "Converted to data",
+    payout_naira: "Naira payout",
+  };
+  for (const row of rows) {
+    const eff = effectiveStatus(row, now);
+    if (row.source_ref && row.source_ref.startsWith("token:")) {
+      activity.push({
+        id: `pts:${row.id}`, category: "conversion",
+        label: "Tokens converted to points",
+        amount: row.amount, unit: "points", status: eff, createdAt: row.created_at,
+      });
+    } else if (CONVERT_LABEL[row.kind]) {
+      if (row.source_ref && payoutIds.has(row.source_ref)) continue; // shown via payout_requests
+      activity.push({
+        id: `pts:${row.id}`, category: "conversion",
+        label: CONVERT_LABEL[row.kind],
+        amount: row.amount, unit: "points", status: eff, createdAt: row.created_at,
+      });
+    } else {
+      activity.push({
+        id: `pts:${row.id}`, category: "points",
+        label: KIND_LABEL[row.kind] ?? "Points",
+        amount: row.amount, unit: "points", status: eff, createdAt: row.created_at,
+      });
+    }
+  }
+
+  for (const p of payouts) {
+    const val = Number(p.amount_value);
+    const valueText = p.method === "usdt" ? `$${val.toFixed(2)}`
+      : p.method === "naira" ? `\u20A6${val.toLocaleString("en-NG", { maximumFractionDigits: 2 })}`
+      : `${val.toLocaleString("en-NG")} MB`;
+    activity.push({
+      id: `pay:${p.id}`, category: "conversion",
+      label: p.method === "usdt" ? "Conversion to USDT" : p.method === "naira" ? "Conversion to naira" : "Conversion to data",
+      amount: -Math.abs(p.amount_points), unit: "points", valueText,
+      status: p.status, createdAt: p.created_at,
+    });
+  }
+
+  activity.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
   return NextResponse.json({
+    activity: activity.slice(0, 60),
     balances: {
       available,
       pending,
