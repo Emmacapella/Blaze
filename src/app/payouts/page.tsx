@@ -226,9 +226,14 @@ export default function PayoutsPage() {
               {pendingPts > 0 && <> · {pendingPts.toLocaleString()} pts still pending</>}
             </div>
             {tokensPending > 0 && (
-              <p style={{ color: "#FEF3C7", fontSize: 13, margin: "10px 0 0", fontWeight: 700 }}>
-                🪙 {tokensPending.toLocaleString()} tokens awaiting conversion. Tokens convert to points automatically once approved — only points can be converted here.
-              </p>
+              <>
+                <p style={{ color: "#FEF3C7", fontSize: 13, margin: "10px 0 0", fontWeight: 700 }}>
+                  🪙 {tokensPending.toLocaleString()} tokens awaiting conversion. Tokens convert to points automatically once approved — only points can be converted here.
+                </p>
+                <p style={{ color: "#FED7AA", fontSize: 11.5, margin: "4px 0 0", opacity: .85 }}>
+                  Note: how many points your tokens convert into depends on the quality of your gameplay.
+                </p>
+              </>
             )}
             <div style={{ color: "#FDE68A", fontSize: 13, fontWeight: 800, marginTop: 10 }}>{rateLine}</div>
           </div>
