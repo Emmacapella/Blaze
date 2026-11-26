@@ -225,6 +225,9 @@ export default function WalletPage() {
               <p style={{ color: "#FFFBEB", fontSize: 13.5, margin: "12px 0 0" }}>
                 Tokens convert to points automatically once approved — usually within a few hours.
               </p>
+              <p style={{ color: "#FDE68A", fontSize: 12, opacity: 0.85, margin: "6px 0 0" }}>
+                Note: how many points your tokens convert into depends on the quality of your gameplay.
+              </p>
               {recentTokens.length > 0 && (
                 <div style={{ marginTop: 10 }}>
                   {recentTokens.map((t, i) => (
