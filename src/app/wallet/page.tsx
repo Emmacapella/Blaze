@@ -119,7 +119,7 @@ export default function WalletPage() {
       </div>
 
       <h1 style={{ fontSize: 30, margin: "10px 0 4px" }}>👛 Wallet</h1>
-      <p style={{ color: "#DBEAFE", marginTop: 0 }}>Your tokens and points — earned in games, ready to convert.</p>
+      <p style={{ color: "#DBEAFE", marginTop: 0 }}>Your tokens and points — earned in games, ready to withdraw.</p>
 
       <AdSlot placement="top" />
 
@@ -132,7 +132,7 @@ export default function WalletPage() {
           <div style={{ fontSize: 40 }}>🔒</div>
           <h2 style={{ margin: "10px 0 6px", fontSize: 20 }}>Sign in to see your wallet</h2>
           <p style={{ color: "#E0F2FE", margin: "0 auto 16px", maxWidth: 340 }}>
-            Your tokens and points live on your account. Sign in to watch tokens convert to points, check your balance, and convert.
+            Your tokens and points live on your account. Sign in to watch tokens convert to points, check your balance, and withdraw.
           </p>
           <a href="/account" style={{ display: "inline-block", background: "linear-gradient(90deg,#f97316,#f59e0b)", color: "#1c0a00", fontWeight: 900, padding: "12px 26px", borderRadius: 10, textDecoration: "none" }}>
             Sign in / Create account
@@ -184,7 +184,7 @@ export default function WalletPage() {
             </div>
             <p style={{ color: "#ffedd5", fontSize: 12.5, margin: "12px 0 0" }}>Points come from your tokens once they're approved — see Tokens below.</p>
             <div style={{ display: "flex", gap: 10, marginTop: 14 }}>
-              <a href="/payouts" style={{ flex: 1, textAlign: "center", background: "#FAFAF9", color: "#9D174D", fontWeight: 900, padding: "12px", borderRadius: 12, textDecoration: "none", fontSize: 14.5 }}>💸 Convert points</a>
+              <a href="/payouts" style={{ flex: 1, textAlign: "center", background: "#FAFAF9", color: "#9D174D", fontWeight: 900, padding: "12px", borderRadius: 12, textDecoration: "none", fontSize: 14.5 }}>💸 Withdraw</a>
               <a href="/hub" style={{ flex: 1, textAlign: "center", background: "rgba(255,255,255,.16)", color: "#fff", fontWeight: 900, padding: "12px", borderRadius: 12, textDecoration: "none", fontSize: 14.5, border: "1px solid rgba(255,255,255,.55)" }}>🎮 Play games</a>
             </div>
           </div>
@@ -192,7 +192,7 @@ export default function WalletPage() {
           {/* Quick actions */}
           <div className="tiles">
             {[
-              ["/payouts", "💸", "Convert"],
+              ["/payouts", "🏧", "Withdraw"],
               ["#tokens", "🪙", "Tokens"],
               ["/tournament", "🏆", "Ranks"],
               ["/account", "🎮", "Lobby"],
@@ -329,7 +329,7 @@ export default function WalletPage() {
               {[
                 ["1️⃣", "Earn tokens", "Play games and finish rewarded ads — tokens land in your wallet straight away."],
                 ["2️⃣", "Tokens convert", "Tokens convert to points automatically once approved — usually within a few hours."],
-                ["3️⃣", "Convert points", "Turn Available points into mobile data or USDT whenever you're ready."],
+                ["3️⃣", "Withdraw", "Withdraw Available points as mobile data, naira or USDT whenever you're ready."],
               ].map(([icon, title, text]) => (
                 <div key={title} style={{ display: "flex", gap: 12, marginBottom: 12 }}>
                   <span style={{ fontSize: 22 }}>{icon}</span>
@@ -346,7 +346,7 @@ export default function WalletPage() {
               <h2 style={{ fontSize: 17, margin: "0 0 8px" }}>Conversion rate</h2>
               <div style={{ fontSize: 20, fontWeight: 900, color: "#FDE68A" }}>{rateLine}</div>
               <p style={{ color: "#E0F2FE", fontSize: 13, margin: "8px 0 0" }}>
-                Values on this page use the current rate. Only Available points can be converted.
+                Values on this page use the current rate. Only Available points can be withdrawn.
               </p>
             </div>
           </div>
@@ -358,7 +358,7 @@ export default function WalletPage() {
           <h2 style={{ fontSize: 17, margin: "0 0 8px" }}>Conversion rate</h2>
           <div style={{ fontSize: 20, fontWeight: 900, color: "#FDE68A" }}>1,000 pts = 0.5 USDT = 3,072 MB</div>
           <p style={{ color: "#E0F2FE", fontSize: 13, margin: "8px 0 0" }}>
-            Earn tokens in games — they convert to points automatically once approved, usually within a few hours, then convert points to mobile data or USDT.
+            Earn tokens in games — they convert to points automatically once approved, usually within a few hours, then withdraw your points as mobile data or USDT.
           </p>
         </div>
       )}
