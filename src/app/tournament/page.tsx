@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
+import AdSlot from "@/components/AdSlot";
 
 type Row = { rank: number; displayName: string; country: string | null; totalScore: number; gamesPlayed: number; isYou?: boolean };
 type You = { rank: number; totalScore: number; gamesPlayed: number; displayName: string; country: string | null } | null;
@@ -89,6 +90,8 @@ export default function TournamentPage() {
         <a href="/account" style={{ fontSize: 22, fontWeight: 800, color: "#fafaf9", textDecoration: "none" }}>🔥 BLAZE</a>
         <a href="/wallet" style={{ background: "#1c1917", border: "1px solid #44403c", borderRadius: 999, padding: "7px 13px", color: "#fb923c", textDecoration: "none", fontWeight: 800, fontSize: 13 }}>Wallet →</a>
       </div>
+
+      <AdSlot placement="top" />
 
       {/* Hero */}
       <div style={{ position: "relative", overflow: "hidden", borderRadius: 20, padding: "20px 18px", background: "linear-gradient(120deg,#7c2d12 0%,#b91c1c 45%,#6d28d9 100%)" }}>
@@ -249,6 +252,8 @@ export default function TournamentPage() {
       </div>
 
       <div style={{ color: "#57534e", fontSize: 11.5, textAlign: "center", marginTop: 16 }}>Scores are validated server-side · Fair play enforced · 1 account per device</div>
+
+      <AdSlot placement="bottom" />
 
       {/* Bottom nav */}
       <nav className="bottom-nav" style={{ position: "fixed", left: 0, right: 0, bottom: 0, background: "rgba(12,10,9,.96)", borderTop: "1px solid #292524", display: "flex", justifyContent: "space-around", padding: "8px 4px 12px", zIndex: 50 }}>
