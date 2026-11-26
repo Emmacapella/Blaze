@@ -1,54 +1,76 @@
 "use client";
 
-// Standard Blaze ad slot — placement rules set by Emmanuel (26 Nov 2026):
+// Standard Blaze ad slots — placement rules set by Emmanuel (26 Nov 2026,
+// counts updated same day: he wants ~6-8+ units per page so revenue and
+// user balances grow faster, provided data stays light and play is never
+// disturbed):
 //   - Homepage: NO ads, ever.
-//   - Lobby (/account): bottom area only.
-//   - Game pages, wallet, tournament, payouts: one slim slot at the top
-//     and one at the bottom, neatly arranged — never overlaying or
-//     interrupting gameplay or content.
+//   - Lobby (/account): a stack of 8 units at the BOTTOM only.
+//   - Game pages, wallet, tournament, payouts: a small stack at the top
+//     (2 units) and the main stack at the bottom (6 units) — neatly
+//     arranged in a grid, never overlaying or interrupting gameplay.
 //   - LIGHT above all: ads must never consume more data than users earn.
-//     This placeholder is pure CSS/text (zero image/network weight) and the
-//     slot reserves a fixed height so pages never shift. When Part 8 plugs
-//     real ad networks into this component, creatives must stay small
-//     banner formats, lazy-loaded, no autoplay video, no fast refresh.
-export default function AdSlot({ placement }: { placement: "top" | "bottom" | "lobby" }) {
-  const isLobby = placement === "lobby";
+//     These placeholders are pure CSS/text (zero image/network weight).
+//     When Part 8 plugs real networks into this component: small capped
+//     creatives only, units lazy-load as they approach the viewport (a
+//     stack of 8 rarely loads all 8), no autoplay video, no fast refresh —
+//     the whole stack must still weigh far less than what users earn.
+const PROMOS: { text: string; bg: string }[] = [
+  { text: "🏆 Weekly Tournament — top 20 win USDT!", bg: "linear-gradient(90deg,#f59e0b,#ef4444)" },
+  { text: "🫧 Bubble Shooter is NEW — play it now!", bg: "linear-gradient(90deg,#0ea5e9,#6366f1)" },
+  { text: "📶 Convert points to free data — up to 3,072 MB per 1,000 pts", bg: "linear-gradient(90deg,#10b981,#0ea5e9)" },
+  { text: "🧩 Maze Chase — outsmart the shades, clear the maze!", bg: "linear-gradient(90deg,#6366f1,#a855f7)" },
+  { text: "🍉 Fruit Slash — slice combos, dodge the bombs!", bg: "linear-gradient(90deg,#ec4899,#f59e0b)" },
+  { text: "💣 Minesweeper — clear the board for a +500 bonus", bg: "linear-gradient(90deg,#334155,#0ea5e9)" },
+  { text: "🎨 Stroop Rush — how fast is your brain?", bg: "linear-gradient(90deg,#a855f7,#ec4899)" },
+  { text: "🔥 Blaze — play, earn tokens, convert to USDT, naira or data", bg: "linear-gradient(90deg,#ef4444,#f59e0b)" },
+];
+
+export default function AdSlot({
+  placement,
+  count,
+}: {
+  placement: "top" | "bottom" | "lobby";
+  count?: number;
+}) {
+  const n = count ?? (placement === "lobby" ? 8 : placement === "bottom" ? 6 : 2);
   return (
     <div
       data-ad-slot={placement}
-      aria-label="Advertisement"
-      style={{
-        minHeight: isLobby ? 92 : 56,
-        borderRadius: 14,
-        margin: placement === "top" ? "10px 0 14px" : "14px 0 10px",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 10,
-        padding: "10px 14px",
-        textAlign: "center",
-        color: "#fff",
-        background: isLobby
-          ? "linear-gradient(90deg,#0ea5e9,#6366f1,#a855f7)"
-          : "linear-gradient(90deg,#f59e0b,#ef4444,#ec4899)",
-        boxShadow: "0 6px 18px rgba(0,0,0,.25)",
-        position: "relative",
-        overflow: "hidden",
-      }}
+      aria-label="Advertisements"
+      style={{ margin: placement === "top" ? "10px 0 14px" : "14px 0 10px" }}
     >
-      <span
+      <div
         style={{
-          position: "absolute", top: 4, left: 8, fontSize: 9,
-          letterSpacing: 1.5, opacity: 0.75, fontWeight: 700,
+          fontSize: 9, letterSpacing: 1.5, fontWeight: 700,
+          opacity: 0.55, marginBottom: 6, textTransform: "uppercase",
         }}
       >
-        AD
-      </span>
-      <span style={{ fontSize: isLobby ? 16 : 14, fontWeight: 800, lineHeight: 1.25 }}>
-        {isLobby
-          ? "🏆 Weekly Tournament — top 20 win USDT. Play any game to climb the board!"
-          : "🔥 Blaze — play, earn tokens, convert to USDT, naira or data."}
-      </span>
+        Advertisements
+      </div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+        {Array.from({ length: n }, (_, i) => {
+          const promo = PROMOS[i % PROMOS.length];
+          return (
+            <div
+              key={i}
+              style={{
+                flex: "1 1 150px", minHeight: 54, borderRadius: 12,
+                display: "flex", alignItems: "center", justifyContent: "center",
+                padding: "8px 10px", textAlign: "center", color: "#fff",
+                background: promo.bg, boxShadow: "0 4px 12px rgba(0,0,0,.22)",
+                position: "relative", overflow: "hidden",
+                fontSize: 12.5, fontWeight: 700, lineHeight: 1.3,
+              }}
+            >
+              <span style={{ position: "absolute", top: 3, left: 6, fontSize: 8, letterSpacing: 1, opacity: 0.75, fontWeight: 700 }}>
+                AD
+              </span>
+              {promo.text}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
