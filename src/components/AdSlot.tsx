@@ -5,10 +5,10 @@
 // user balances grow faster, provided data stays light and play is never
 // disturbed):
 //   - Homepage: NO ads, ever.
-//   - Lobby (/account): a stack of 8 units at the BOTTOM only.
+//   - Lobby (/account): a stack of 12 units at the BOTTOM only.
 //   - Game pages, wallet, tournament, payouts: a small stack at the top
-//     (2 units) and the main stack at the bottom (6 units) — neatly
-//     arranged in a grid, never overlaying or interrupting gameplay.
+//     (2 units) and the main stack at the bottom (10 units) — 12 per page,
+//     neatly arranged in a grid, never overlaying or interrupting gameplay.
 //   - LIGHT above all: ads must never consume more data than users earn.
 //     These placeholders are pure CSS/text (zero image/network weight).
 //     When Part 8 plugs real networks into this component: small capped
@@ -24,6 +24,10 @@ const PROMOS: { text: string; bg: string }[] = [
   { text: "💣 Minesweeper — clear the board for a +500 bonus", bg: "linear-gradient(90deg,#334155,#0ea5e9)" },
   { text: "🎨 Stroop Rush — how fast is your brain?", bg: "linear-gradient(90deg,#a855f7,#ec4899)" },
   { text: "🔥 Blaze — play, earn tokens, convert to USDT, naira or data", bg: "linear-gradient(90deg,#ef4444,#f59e0b)" },
+  { text: "🧠 Pattern Recall — train your memory, earn tokens", bg: "linear-gradient(90deg,#06b6d4,#6366f1)" },
+  { text: "⏱️ Perfect Timing — stop the bar dead centre!", bg: "linear-gradient(90deg,#f43f5e,#f59e0b)" },
+  { text: "🏅 Climb the weekly ranks — top 20 get paid in USDT", bg: "linear-gradient(90deg,#8b5cf6,#ec4899)" },
+  { text: "💱 Points → USDT, naira or data. Your choice.", bg: "linear-gradient(90deg,#0d9488,#84cc16)" },
 ];
 
 export default function AdSlot({
@@ -33,7 +37,7 @@ export default function AdSlot({
   placement: "top" | "bottom" | "lobby";
   count?: number;
 }) {
-  const n = count ?? (placement === "lobby" ? 8 : placement === "bottom" ? 6 : 2);
+  const n = count ?? (placement === "lobby" ? 12 : placement === "bottom" ? 10 : 2);
   return (
     <div
       data-ad-slot={placement}
