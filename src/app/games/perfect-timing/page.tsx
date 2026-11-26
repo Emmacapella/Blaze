@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useReducer, useRef, useState } from "react";
+import AdSlot from "@/components/AdSlot";
 
 const ROUNDS = 10;
 const PERFECT_HALF = 2.5; // half-width of the gold core, in track units (0-100)
@@ -235,6 +236,8 @@ export default function PerfectTimingPage() {
         </div>
       </div>
 
+      <AdSlot placement="top" />
+
       <div style={{ textAlign: "center", marginTop: 18 }}>
         <div style={{ fontSize: 40 }}>🎯</div>
         <h1 style={{ margin: "4px 0", fontSize: 30 }}>Perfect Timing</h1>
@@ -327,6 +330,8 @@ export default function PerfectTimingPage() {
           </div>
         </div>
       )}
+
+      <AdSlot placement="bottom" />
     </main>
   );
 }
