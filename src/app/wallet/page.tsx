@@ -8,8 +8,8 @@ type Balances = {
 };
 type Conversion = { points: number; usdt: number; mb: number };
 type Tokens = { pending: number; converted: number };
-type HistoryRow = { kind: string; amount: number; status: string; availableAt: string | null; sourceRef: string | null; createdAt: string };
 type TokenRow = { kind: string; amount: number; status: string; availableAt: string | null; createdAt: string };
+type ActivityItem = { id: string; category: "tokens" | "points" | "conversion"; label: string; amount: number; unit: "tokens" | "points"; valueText?: string; status: string; createdAt: string };
 
 const KIND_LABEL: Record<string, { icon: string; label: string }> = {
   earn_game: { icon: "🎮", label: "Game earnings" },
@@ -42,7 +42,8 @@ export default function WalletPage() {
   const [conversion, setConversion] = useState<Conversion>({ points: 1000, usdt: 0.5, mb: 3072 });
   const [tokens, setTokens] = useState<Tokens>({ pending: 0, converted: 0 });
   const [tokenHistory, setTokenHistory] = useState<TokenRow[]>([]);
-  const [history, setHistory] = useState<HistoryRow[]>([]);
+  const [activity, setActivity] = useState<ActivityItem[]>([]);
+  const [filter, setFilter] = useState<"all" | "tokens" | "points" | "conversion">("all");
   const [state, setState] = useState<"loading" | "guest" | "ready" | "error">("loading");
   const [msg, setMsg] = useState("");
 
@@ -67,7 +68,7 @@ export default function WalletPage() {
         if (d.conversion) setConversion(d.conversion as Conversion);
         setTokens((d.tokens ?? { pending: 0, converted: 0 }) as Tokens);
         setTokenHistory((d.tokenHistory ?? []) as TokenRow[]);
-        setHistory((d.history ?? []) as HistoryRow[]);
+        setActivity((d.activity ?? []) as ActivityItem[]);
         setState("ready");
       })
       .catch(() => { setMsg("Could not load your wallet. Check your connection and refresh."); setState("error"); });
@@ -78,6 +79,7 @@ export default function WalletPage() {
   const rateLine = `${conversion.points.toLocaleString()} pts = ${fmtRateNum(conversion.usdt)} USDT = ${conversion.mb.toLocaleString()} MB`;
   const recentTokens = tokenHistory.slice(0, 8);
   const availPct = balances && balances.total > 0 ? Math.round((balances.available / balances.total) * 100) : 0;
+  const shownActivity = filter === "all" ? activity : activity.filter((a) => a.category === filter);
 
   return (
     <main className="shell">
@@ -242,36 +244,67 @@ export default function WalletPage() {
               )}
             </div>
 
-            {/* History */}
+            {/* History — unified activity feed */}
             <div id="history" className="a-history" style={{ ...card, background: "linear-gradient(165deg,#3730A3,#312E81)", border: "1px solid rgba(255,255,255,.4)" }}>
-              <h2 style={{ fontSize: 17, margin: "0 0 6px" }}>Points history</h2>
-              {history.length === 0 && (
+              <h2 style={{ fontSize: 17, margin: "0 0 10px" }}>📜 History</h2>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 6 }}>
+                {([
+                  ["all", "All"],
+                  ["tokens", "Tokens"],
+                  ["points", "Points"],
+                  ["conversion", "Conversions"],
+                ] as const).map(([key, label]) => (
+                  <button
+                    key={key}
+                    onClick={() => setFilter(key)}
+                    style={{
+                      padding: "6px 13px", borderRadius: 999, cursor: "pointer",
+                      border: "1px solid rgba(255,255,255,.35)", fontWeight: 800, fontSize: 12.5,
+                      background: filter === key ? "linear-gradient(90deg,#f97316,#f59e0b)" : "rgba(255,255,255,.12)",
+                      color: filter === key ? "#1c0a00" : "#E0E7FF",
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {activity.length === 0 && (
                 <div style={{ color: "#C7D2FE", fontSize: 14, padding: "14px 0 8px" }}>
-                  No points yet — they arrive here when your tokens convert. <a href="/games/stroop-rush" style={{ fontWeight: 800 }}>Play a game</a> to start earning tokens.
+                  No activity yet — play a game to earn your first tokens. <a href="/games/stroop-rush" style={{ fontWeight: 800 }}>Play a game</a>
                 </div>
               )}
-              {history.map((row, i) => {
-                const fromTokens = !!row.sourceRef && row.sourceRef.startsWith("token:");
-                const meta = fromTokens
-                  ? { icon: "🪙", label: "Tokens converted to points" }
-                  : (KIND_LABEL[row.kind] ?? { icon: "•", label: row.kind });
-                const isPending = row.status === "pending";
+              {activity.length > 0 && shownActivity.length === 0 && (
+                <div style={{ color: "#C7D2FE", fontSize: 14, padding: "14px 0 8px" }}>Nothing here yet.</div>
+              )}
+              {shownActivity.map((item, i) => {
+                const cat = item.category === "tokens"
+                  ? { icon: "🪙", bg: "linear-gradient(160deg,#D97706,#B45309)" }
+                  : item.category === "points"
+                    ? { icon: "🔥", bg: "linear-gradient(120deg,#EA580C,#DB2777)" }
+                    : { icon: "💱", bg: "linear-gradient(165deg,#7C3AED,#4C1D95)" };
+                const pillColor = ["available", "converted", "completed"].includes(item.status)
+                  ? "#4ade80"
+                  : ["pending", "processing"].includes(item.status)
+                    ? "#fbbf24"
+                    : ["rejected", "held"].includes(item.status)
+                      ? "#fca5a5"
+                      : "#C7D2FE";
                 return (
-                  <div key={i} style={{ display: "flex", alignItems: "center", gap: 12, padding: "11px 0", borderBottom: i < history.length - 1 ? "1px solid rgba(255,255,255,.25)" : "none" }}>
-                    <span style={{ width: 40, height: 40, borderRadius: 12, background: "rgba(255,255,255,.18)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 19, flexShrink: 0 }}>{meta.icon}</span>
+                  <div key={item.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "11px 0", borderBottom: i < shownActivity.length - 1 ? "1px solid rgba(255,255,255,.25)" : "none" }}>
+                    <span style={{ width: 40, height: 40, borderRadius: 12, background: cat.bg, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 19, flexShrink: 0 }}>{cat.icon}</span>
                     <span style={{ flex: 1, minWidth: 0 }}>
-                      <span style={{ display: "block", fontWeight: 700, fontSize: 14.5 }}>{meta.label}</span>
-                      <span style={{ color: "#C7D2FE", fontSize: 12.5 }}>
-                        {fmtDate(row.createdAt)}
-                        {isPending && row.availableAt ? ` · clears ${fmtDate(row.availableAt)}` : ""}
-                      </span>
+                      <span style={{ display: "block", fontWeight: 700, fontSize: 14.5 }}>{item.label}</span>
+                      <span style={{ color: "#C7D2FE", fontSize: 12.5 }}>{fmtDateTime(item.createdAt)}</span>
                     </span>
                     <span style={{ textAlign: "right" }}>
-                      <span style={{ display: "block", fontWeight: 900, color: row.amount >= 0 ? "#4ade80" : "#fca5a5" }}>
-                        {row.amount >= 0 ? "+" : ""}{row.amount.toLocaleString()} pts
+                      <span style={{ display: "block", fontWeight: 900, color: item.amount >= 0 ? "#4ade80" : "#fca5a5" }}>
+                        {item.amount >= 0 ? "+" : "−"}{Math.abs(item.amount).toLocaleString()} {item.unit}
                       </span>
-                      <span style={{ fontSize: 11, fontWeight: 800, color: isPending ? "#fbbf24" : row.status === "available" ? "#4ade80" : "#C7D2FE", textTransform: "uppercase", letterSpacing: .4 }}>
-                        {row.status}
+                      {item.valueText && (
+                        <span style={{ display: "block", fontWeight: 800, color: "#FDE68A", fontSize: 12.5 }}>→ {item.valueText}</span>
+                      )}
+                      <span style={{ display: "inline-block", marginTop: 3, padding: "2px 8px", borderRadius: 999, background: "rgba(255,255,255,.14)", fontSize: 10.5, fontWeight: 800, color: pillColor, textTransform: "uppercase", letterSpacing: .4 }}>
+                        {item.status}
                       </span>
                     </span>
                   </div>
