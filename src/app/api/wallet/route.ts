@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createServiceSupabase, supabaseConfig } from "@/lib/supabase";
+import { createServiceSupabase } from "@/lib/supabase";
 import { approvalCapacity, settleTokens, tokensSummary, userFromToken } from "@/lib/accounts";
 
 export const dynamic = "force-dynamic";
@@ -131,10 +131,7 @@ export async function GET(req: Request) {
     createdAt: row.created_at,
   }));
 
-  const dbHost = (() => { try { return new URL(supabaseConfig().url).host; } catch { return "bad"; } })();
   return NextResponse.json({
-    buildTag: "unify-1",
-    dbHost,
     balances: {
       available,
       pending,
