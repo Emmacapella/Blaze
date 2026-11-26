@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import AdSlot from "@/components/AdSlot";
 
 type BlazeUser = { id: string; email: string; displayName: string | null; country: string | null; flagged?: boolean };
 type Balances = {
@@ -119,6 +120,8 @@ export default function WalletPage() {
 
       <h1 style={{ fontSize: 30, margin: "10px 0 4px" }}>👛 Wallet</h1>
       <p style={{ color: "#DBEAFE", marginTop: 0 }}>Your tokens and points — earned in games, ready to convert.</p>
+
+      <AdSlot placement="top" />
 
       {state === "loading" && <div style={{ ...card, color: "#CFFAFE" }}>Loading your wallet…</div>}
 
@@ -359,6 +362,8 @@ export default function WalletPage() {
           </p>
         </div>
       )}
+
+      <AdSlot placement="bottom" />
 
       {/* Bottom nav */}
       <nav className="bottom-nav" style={{ position: "fixed", left: 0, right: 0, bottom: 0, background: "rgba(23,37,84,.97)", borderTop: "1px solid rgba(255,255,255,.3)", display: "flex", justifyContent: "space-around", padding: "8px 4px 12px", zIndex: 50 }}>
