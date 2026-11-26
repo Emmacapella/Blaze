@@ -30,8 +30,8 @@ function fingerprint(): string {
 }
 
 const input: React.CSSProperties = {
-  width: "100%", padding: "12px 14px", borderRadius: 10, border: "1px solid #44403c",
-  background: "#1c1917", color: "#fafaf9", fontSize: 16, marginBottom: 12,
+  width: "100%", padding: "12px 14px", borderRadius: 10, border: "1px solid rgba(255,255,255,.45)",
+  background: "rgba(255,255,255,.15)", color: "#ffffff", fontSize: 16, marginBottom: 12,
 };
 const btn: React.CSSProperties = {
   width: "100%", padding: "13px 14px", borderRadius: 10, border: "none", cursor: "pointer",
@@ -39,9 +39,9 @@ const btn: React.CSSProperties = {
 };
 const tabBtn = (active: boolean): React.CSSProperties => ({
   flex: 1, padding: "11px", borderRadius: 10, cursor: "pointer", fontWeight: 800, fontSize: 15,
-  border: "1px solid #44403c",
-  background: active ? "#f97316" : "#1c1917",
-  color: active ? "#1c0a00" : "#fafaf9",
+  border: "1px solid rgba(255,255,255,.4)",
+  background: active ? "linear-gradient(90deg,#f97316,#f59e0b)" : "rgba(255,255,255,.14)",
+  color: active ? "#1c0a00" : "#ffffff",
 });
 
 export default function AccountPage() {
@@ -115,26 +115,29 @@ export default function AccountPage() {
         .hero-title{font-size:24px;font-weight:900;line-height:1.15;margin-top:10px;max-width:240px}
         .hero-sub{max-width:250px}
         .auth-wrap{max-width:440px;margin:0 auto}
+        body{background-color:#2D1B69;background-image:linear-gradient(180deg,#2D1B69 0%,#5B21B6 48%,#86198F 100%);background-attachment:fixed}
+        input::placeholder{color:#DDD6FE}
+        select option{color:#1E1B4B}
         @media (min-width:900px){
           .shell{width:min(1140px,94vw);padding-top:36px}
           .games-grid{grid-template-columns:repeat(4,1fr);gap:16px}
           .game-art{height:150px}
           .hero-title{font-size:42px;max-width:520px}
           .hero-sub{max-width:430px;font-size:16px}
-          .bottom-nav{left:50% !important;right:auto !important;transform:translateX(-50%);width:660px;border:1px solid #292524;border-bottom:none;border-radius:20px 20px 0 0}
+          .bottom-nav{left:50% !important;right:auto !important;transform:translateX(-50%);width:660px;border:1px solid rgba(255,255,255,.35);border-bottom:none;border-radius:20px 20px 0 0}
         }
       `}</style>
       {!user && (
         <>
           <div style={{ fontSize: 26, fontWeight: 800 }}>🔥 BLAZE</div>
           <h1 style={{ fontSize: 30, margin: "14px 0 6px" }}>{mode === "signup" ? "Create your account" : "Welcome back"}</h1>
-          <p style={{ color: "#d6d3d1", marginTop: 0 }}>
+          <p style={{ color: "#EDE9FE", marginTop: 0 }}>
             Sign up or log in with your email and a password — no codes, no waiting.
           </p>
         </>
       )}
 
-      {msg && <div style={{ background: "#292524", border: "1px solid #44403c", borderRadius: 10, padding: "10px 14px", margin: "14px 0" }}>{msg}</div>}
+      {msg && <div style={{ background: "rgba(219,39,119,.35)", border: "1px solid rgba(255,255,255,.45)", borderRadius: 10, padding: "10px 14px", margin: "14px 0" }}>{msg}</div>}
 
       {!user && (
         <div className="auth-wrap">
@@ -155,7 +158,7 @@ export default function AccountPage() {
           <button style={btn} disabled={busy || !email || password.length < 6} onClick={submit}>
             {busy ? "Please wait…" : mode === "signup" ? "Create my account" : "Log in"}
           </button>
-          <p style={{ color: "#a8a29e", fontSize: 13 }}>
+          <p style={{ color: "#DDD6FE", fontSize: 13 }}>
             One account per person and per device. Fair-play checks keep Blaze honest for everyone.
           </p>
         </div>
@@ -167,8 +170,8 @@ export default function AccountPage() {
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
             <div style={{ fontSize: 22, fontWeight: 800 }}>🔥 BLAZE</div>
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              <a href="/wallet" style={{ display: "flex", alignItems: "center", gap: 7, background: "#1c1917", border: "1px solid #44403c", borderRadius: 999, padding: "7px 8px 7px 13px", color: "#fafaf9", textDecoration: "none" }}>
-                <span style={{ fontWeight: 800, color: "#fb923c" }}>{points.available} pts</span>
+              <a href="/wallet" style={{ display: "flex", alignItems: "center", gap: 7, background: "linear-gradient(90deg,#7C3AED,#DB2777)", border: "1px solid rgba(255,255,255,.55)", borderRadius: 999, padding: "7px 8px 7px 13px", color: "#fafaf9", textDecoration: "none" }}>
+                <span style={{ fontWeight: 800, color: "#FDE68A" }}>{points.available} pts</span>
                 <span style={{ background: "#22c55e", color: "#052e12", fontWeight: 900, borderRadius: "50%", width: 22, height: 22, display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 15 }}>+</span>
               </a>
               <div style={{ width: 38, height: 38, borderRadius: "50%", background: "linear-gradient(135deg,#f97316,#db2777)", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, color: "#fff", border: "2px solid #f59e0b" }}>
@@ -179,55 +182,55 @@ export default function AccountPage() {
 
           {/* Profile line */}
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
-            <div style={{ color: "#d6d3d1", fontSize: 14 }}>
-              Hey, <b style={{ color: "#fafaf9" }}>{user.displayName || "Player"}</b> · {user.country ?? ""} · <span style={{ color: "#4ade80" }}>✓ Signed in</span>
+            <div style={{ color: "#EDE9FE", fontSize: 14 }}>
+              Hey, <b style={{ color: "#ffffff" }}>{user.displayName || "Player"}</b> · {user.country ?? ""} · <span style={{ color: "#4ade80" }}>✓ Signed in</span>
               {user.flagged && <span style={{ color: "#f87171" }}> · Flagged for review</span>}
             </div>
-            <button onClick={logout} style={{ background: "none", border: "none", color: "#a8a29e", cursor: "pointer", fontWeight: 700, fontSize: 13 }}>Log out</button>
+            <button onClick={logout} style={{ background: "none", border: "none", color: "#DDD6FE", cursor: "pointer", fontWeight: 700, fontSize: 13 }}>Log out</button>
           </div>
 
           {/* Hero banner */}
-          <div style={{ position: "relative", overflow: "hidden", borderRadius: 20, padding: "20px 18px 56px", background: "linear-gradient(120deg,#7c2d12 0%,#b91c1c 45%,#6d28d9 100%)" }}>
+          <div style={{ position: "relative", overflow: "hidden", borderRadius: 20, padding: "20px 18px 56px", background: "linear-gradient(120deg,#DB2777 0%,#DC2626 45%,#7C3AED 100%)" }}>
             <div style={{ position: "absolute", right: -30, top: -30, width: 150, height: 150, borderRadius: "50%", background: "rgba(255,255,255,.12)" }} />
             <div style={{ position: "absolute", right: 26, bottom: 34, fontSize: 74, transform: "rotate(8deg)" }}>🏆</div>
-            <span style={{ background: "#dc2626", color: "#fff", fontSize: 11, fontWeight: 900, padding: "3px 9px", borderRadius: 6, letterSpacing: 1 }}>● LIVE WEEKLY</span>
+            <span style={{ background: "#FACC15", color: "#713F12", fontSize: 11, fontWeight: 900, padding: "3px 9px", borderRadius: 6, letterSpacing: 1 }}>● LIVE WEEKLY</span>
             <div className="hero-title">TOP 20 WIN USDT. EVERY WEEK.</div>
             <p className="hero-sub" style={{ color: "#ffe4e6", margin: "8px 0 14px", fontSize: 14 }}>Every game score climbs one leaderboard. Finish in the top 20 and get paid.</p>
             <a href="/tournament" style={{ background: "#fafaf9", color: "#7f1d1d", fontWeight: 900, padding: "10px 18px", borderRadius: 10, textDecoration: "none", fontSize: 14 }}>View leaderboard</a>
           </div>
 
           {/* Wallet card overlapping the hero */}
-          <div style={{ margin: "-38px 10px 0", position: "relative", background: "#1c1917", border: "1px solid #44403c", borderRadius: 16, padding: "14px 16px", boxShadow: "0 14px 30px rgba(0,0,0,.5)" }}>
+          <div style={{ margin: "-38px 10px 0", position: "relative", background: "linear-gradient(140deg,#0D9488,#065F46)", border: "1px solid rgba(255,255,255,.5)", borderRadius: 16, padding: "14px 16px", boxShadow: "0 14px 30px rgba(4,60,50,.55)" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
             <div style={{ flex: 1 }}>
-              <div style={{ color: "#a8a29e", fontSize: 12, fontWeight: 700 }}>AVAILABLE</div>
-              <div style={{ fontSize: 21, fontWeight: 900, color: "#fb923c" }}>{points.available} pts</div>
-              <div style={{ color: "#d6d3d1", fontSize: 12 }}>≈ {(points.available * 0.0005).toFixed(3)} USDT · {Math.round(points.available * 3.072).toLocaleString()} MB</div>
+              <div style={{ color: "#A7F3D0", fontSize: 12, fontWeight: 700 }}>AVAILABLE</div>
+              <div style={{ fontSize: 21, fontWeight: 900, color: "#FDE68A" }}>{points.available} pts</div>
+              <div style={{ color: "#ECFDF5", fontSize: 12 }}>≈ {(points.available * 0.0005).toFixed(3)} USDT · {Math.round(points.available * 3.072).toLocaleString()} MB</div>
             </div>
-            <div style={{ width: 1, alignSelf: "stretch", background: "#292524" }} />
+            <div style={{ width: 1, alignSelf: "stretch", background: "rgba(255,255,255,.35)" }} />
             <div style={{ flex: 1 }}>
-              <div style={{ color: "#a8a29e", fontSize: 12, fontWeight: 700 }}>PENDING</div>
+              <div style={{ color: "#A7F3D0", fontSize: 12, fontWeight: 700 }}>PENDING</div>
               <div style={{ fontSize: 21, fontWeight: 900 }}>{points.pending} pts</div>
-              <div style={{ color: "#d6d3d1", fontSize: 12 }}>Clear after the safety hold</div>
+              <div style={{ color: "#ECFDF5", fontSize: 12 }}>Clear after the safety hold</div>
             </div>
-            <a href="/wallet" style={{ background: "#292524", border: "1px solid #44403c", color: "#fafaf9", borderRadius: 10, padding: "9px 12px", fontWeight: 800, textDecoration: "none", fontSize: 13 }}>Wallet →</a>
+            <a href="/wallet" style={{ background: "#ffffff", border: "1px solid #ffffff", color: "#065F46", borderRadius: 10, padding: "9px 12px", fontWeight: 800, textDecoration: "none", fontSize: 13 }}>Wallet →</a>
           </div>
           {tokens.pending > 0 && (
-            <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid #292524", color: "#fcd34d", fontSize: 12.5, fontWeight: 700 }}>🪙 {tokens.pending} tokens awaiting conversion</div>
+            <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid rgba(255,255,255,.35)", color: "#FDE68A", fontSize: 12.5, fontWeight: 700 }}>🪙 {tokens.pending} tokens awaiting conversion</div>
           )}
           </div>
 
           {/* Category chips */}
           <div style={{ display: "flex", gap: 8, marginTop: 20, overflowX: "auto", paddingBottom: 4 }}>
             {["🔥 All games", "⚡ Reaction", "🧠 Memory", "🎯 Precision", "🏆 Tournament"].map((c, i) => (
-              <span key={c} style={{ whiteSpace: "nowrap", padding: "8px 14px", borderRadius: 999, fontSize: 13.5, fontWeight: 800, background: i === 0 ? "#f97316" : "#1c1917", color: i === 0 ? "#1c0a00" : "#d6d3d1", border: "1px solid #292524" }}>{c}</span>
+              <span key={c} style={{ whiteSpace: "nowrap", padding: "8px 14px", borderRadius: 999, fontSize: 13.5, fontWeight: 800, background: i === 0 ? "#f97316" : "rgba(255,255,255,.16)", color: i === 0 ? "#1c0a00" : "#ffffff", border: "1px solid rgba(255,255,255,.35)" }}>{c}</span>
             ))}
           </div>
 
           {/* Games grid */}
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "16px 0 10px" }}>
             <h2 style={{ fontSize: 18, margin: 0 }}>Hot games</h2>
-            <a href="/hub" style={{ color: "#fb923c", fontSize: 13.5, fontWeight: 800, textDecoration: "none" }}>All →</a>
+            <a href="/hub" style={{ color: "#FCD34D", fontSize: 13.5, fontWeight: 800, textDecoration: "none" }}>All →</a>
           </div>
           <div className="games-grid">
             {[
@@ -240,7 +243,7 @@ export default function AccountPage() {
               { href: "/games/maze-chase", art: "👾", name: "Maze Chase", tag: "ARCADE · MAZE RUN", badge: "NEW", grad: "linear-gradient(140deg,#312e81,#7c3aed,#eab308)" },
               { href: "/tournament", art: "🏆", name: "Tournament", tag: "WEEKLY · TOP 20", badge: "USDT PRIZES", grad: "linear-gradient(140deg,#b45309,#eab308)" },
             ].map(g => (
-              <a key={g.href} href={g.href} style={{ textDecoration: "none", color: "#fafaf9", borderRadius: 18, overflow: "hidden", background: "#1c1917", border: "1px solid #292524", display: "block" }}>
+              <a key={g.href} href={g.href} style={{ textDecoration: "none", color: "#fafaf9", borderRadius: 18, overflow: "hidden", background: "linear-gradient(170deg,#4338CA,#6D28D9)", border: "1px solid rgba(255,255,255,.35)", display: "block" }}>
                 <div className="game-art" style={{ background: g.grad, position: "relative", display: "flex", alignItems: "center", justifyContent: "center" }}>
                   <span style={{ fontSize: 52, filter: "drop-shadow(0 6px 10px rgba(0,0,0,.45))" }}>{g.art}</span>
                   <span style={{ position: "absolute", top: 8, left: 8, background: "rgba(0,0,0,.45)", color: "#fff", fontSize: 10, fontWeight: 900, padding: "3px 8px", borderRadius: 999 }}>{g.badge}</span>
@@ -248,27 +251,27 @@ export default function AccountPage() {
                 </div>
                 <div style={{ padding: "10px 12px 12px" }}>
                   <div style={{ fontWeight: 800, fontSize: 15.5 }}>{g.name}</div>
-                  <div style={{ color: "#a8a29e", fontSize: 11.5, fontWeight: 700, letterSpacing: .4 }}>{g.tag}</div>
-                  <div style={{ color: "#d6d3d1", fontSize: 12, marginTop: 3 }}>10 score = 1 point</div>
+                  <div style={{ color: "#C7D2FE", fontSize: 11.5, fontWeight: 700, letterSpacing: .4 }}>{g.tag}</div>
+                  <div style={{ color: "#E0E7FF", fontSize: 12, marginTop: 3 }}>10 score = 1 point</div>
                 </div>
               </a>
             ))}
           </div>
 
           {/* Convert banner */}
-          <a href="/payouts" style={{ display: "flex", alignItems: "center", gap: 14, marginTop: 16, borderRadius: 18, padding: "16px", background: "linear-gradient(120deg,#052e12,#14532d)", border: "1px solid #166534", textDecoration: "none", color: "#fafaf9" }}>
+          <a href="/payouts" style={{ display: "flex", alignItems: "center", gap: 14, marginTop: 16, borderRadius: 18, padding: "16px", background: "linear-gradient(120deg,#059669,#16A34A)", border: "1px solid #6EE7B7", textDecoration: "none", color: "#fafaf9" }}>
             <span style={{ fontSize: 34 }}>💸</span>
             <span style={{ flex: 1 }}>
               <span style={{ display: "block", fontWeight: 900, fontSize: 16 }}>Convert points → data or USDT</span>
-              <span style={{ color: "#bbf7d0", fontSize: 13 }}>1,000 pts = 0.5 USDT = 3,072 MB</span>
+              <span style={{ color: "#ECFDF5", fontSize: 13 }}>1,000 pts = 0.5 USDT = 3,072 MB</span>
             </span>
             <span style={{ fontWeight: 900, fontSize: 18 }}>→</span>
           </a>
 
-          <div style={{ color: "#57534e", fontSize: 11.5, textAlign: "center", marginTop: 16 }}>Device {fp.slice(0, 14)}… · 1 account per device · Fair play enforced</div>
+          <div style={{ color: "#C4B5FD", fontSize: 11.5, textAlign: "center", marginTop: 16 }}>Device {fp.slice(0, 14)}… · 1 account per device · Fair play enforced</div>
 
           {/* Bottom nav */}
-          <nav className="bottom-nav" style={{ position: "fixed", left: 0, right: 0, bottom: 0, background: "rgba(12,10,9,.96)", borderTop: "1px solid #292524", display: "flex", justifyContent: "space-around", padding: "8px 4px 12px", zIndex: 50 }}>
+          <nav className="bottom-nav" style={{ position: "fixed", left: 0, right: 0, bottom: 0, background: "rgba(46,16,101,.97)", borderTop: "1px solid rgba(255,255,255,.3)", display: "flex", justifyContent: "space-around", padding: "8px 4px 12px", zIndex: 50 }}>
             {[
               ["/", "🏠", "Home", false],
               ["/hub", "🎮", "Games", false],
@@ -276,7 +279,7 @@ export default function AccountPage() {
               ["/tournament", "🏆", "Ranks", false],
               ["/account", "👤", "Account", true],
             ].map(([href, icon, label, active]) => (
-              <a key={label as string} href={href as string} style={{ textDecoration: "none", textAlign: "center", color: active ? "#f97316" : "#a8a29e", fontSize: 11, fontWeight: 800, minWidth: 56 }}>
+              <a key={label as string} href={href as string} style={{ textDecoration: "none", textAlign: "center", color: active ? "#FBBF24" : "#C4B5FD", fontSize: 11, fontWeight: 800, minWidth: 56 }}>
                 <div style={{ fontSize: 21 }}>{icon}</div>{label}
               </a>
             ))}

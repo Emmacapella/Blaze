@@ -33,7 +33,7 @@ function fmtMb(n: number): string { return parseFloat(n.toFixed(2)).toLocaleStri
 function fmtRateNum(n: number): string { return parseFloat(n.toFixed(4)).toLocaleString(); }
 
 const card: React.CSSProperties = {
-  background: "#1c1917", border: "1px solid #292524", borderRadius: 18, padding: "18px 16px",
+  background: "linear-gradient(165deg,#155E75,#0F766E)", border: "1px solid rgba(255,255,255,.35)", borderRadius: 18, padding: "18px 16px",
 };
 
 export default function WalletPage() {
@@ -83,10 +83,11 @@ export default function WalletPage() {
       <style>{`
         .shell{width:min(480px,94vw);margin:0 auto;padding:28px 0 110px}
         .wallet-grid{display:grid;grid-template-columns:1fr;gap:16px;margin-top:16px}
+        body{background-color:#134E4A;background-image:linear-gradient(180deg,#0F766E 0%,#155E75 48%,#1E3A8A 100%);background-attachment:fixed}
         @media (min-width:900px){
           .shell{width:min(1140px,94vw);padding-top:36px}
           .wallet-grid{grid-template-columns:1fr 1fr;gap:20px;align-items:start}
-          .bottom-nav{left:50% !important;right:auto !important;transform:translateX(-50%);width:660px;border:1px solid #292524;border-bottom:none;border-radius:20px 20px 0 0}
+          .bottom-nav{left:50% !important;right:auto !important;transform:translateX(-50%);width:660px;border:1px solid rgba(255,255,255,.35);border-bottom:none;border-radius:20px 20px 0 0}
         }
       `}</style>
 
@@ -95,8 +96,8 @@ export default function WalletPage() {
         <div style={{ fontSize: 22, fontWeight: 800 }}>🔥 BLAZE</div>
         {state === "ready" && (
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <span style={{ display: "flex", alignItems: "center", gap: 7, background: "#1c1917", border: "1px solid #44403c", borderRadius: 999, padding: "7px 13px" }}>
-              <span style={{ fontWeight: 800, color: "#fb923c" }}>{available.toLocaleString()} pts</span>
+            <span style={{ display: "flex", alignItems: "center", gap: 7, background: "linear-gradient(90deg,#0D9488,#2563EB)", border: "1px solid rgba(255,255,255,.55)", borderRadius: 999, padding: "7px 13px" }}>
+              <span style={{ fontWeight: 800, color: "#FDE68A" }}>{available.toLocaleString()} pts</span>
             </span>
             <div style={{ width: 38, height: 38, borderRadius: "50%", background: "linear-gradient(135deg,#f97316,#db2777)", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, color: "#fff", border: "2px solid #f59e0b" }}>
               {(user?.displayName || user?.email || "B").slice(0, 1).toUpperCase()}
@@ -106,9 +107,9 @@ export default function WalletPage() {
       </div>
 
       <h1 style={{ fontSize: 30, margin: "10px 0 4px" }}>👛 Wallet</h1>
-      <p style={{ color: "#d6d3d1", marginTop: 0 }}>Your tokens and points — earned in games, ready to convert.</p>
+      <p style={{ color: "#DBEAFE", marginTop: 0 }}>Your tokens and points — earned in games, ready to convert.</p>
 
-      {state === "loading" && <div style={{ ...card, color: "#a8a29e" }}>Loading your wallet…</div>}
+      {state === "loading" && <div style={{ ...card, color: "#CFFAFE" }}>Loading your wallet…</div>}
 
       {state === "error" && <div style={{ ...card, color: "#fca5a5" }}>{msg}</div>}
 
@@ -116,7 +117,7 @@ export default function WalletPage() {
         <div style={{ ...card, textAlign: "center", padding: "28px 20px" }}>
           <div style={{ fontSize: 40 }}>🔒</div>
           <h2 style={{ margin: "10px 0 6px", fontSize: 20 }}>Sign in to see your wallet</h2>
-          <p style={{ color: "#d6d3d1", margin: "0 auto 16px", maxWidth: 340 }}>
+          <p style={{ color: "#E0F2FE", margin: "0 auto 16px", maxWidth: 340 }}>
             Your tokens and points live on your account. Sign in to watch tokens convert to points, check your balance, and convert.
           </p>
           <a href="/account" style={{ display: "inline-block", background: "linear-gradient(90deg,#f97316,#f59e0b)", color: "#1c0a00", fontWeight: 900, padding: "12px 26px", borderRadius: 10, textDecoration: "none" }}>
@@ -129,29 +130,29 @@ export default function WalletPage() {
         <div className="wallet-grid">
           <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
             {/* Tokens */}
-            <div style={{ ...card, border: "1px solid #854d0e", background: "linear-gradient(160deg,#1c1917 60%,#292018)" }}>
+            <div style={{ ...card, border: "1px solid #FCD34D", background: "linear-gradient(160deg,#D97706,#B45309)" }}>
               <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between" }}>
                 <h2 style={{ fontSize: 17, margin: 0 }}>🪙 Tokens</h2>
-                <span style={{ color: "#a8a29e", fontSize: 12, fontWeight: 700 }}>EARNED IN GAMES & ADS</span>
+                <span style={{ color: "#FEF3C7", fontSize: 12, fontWeight: 700 }}>EARNED IN GAMES & ADS</span>
               </div>
               <div style={{ display: "flex", gap: 12, marginTop: 12 }}>
-                <div style={{ flex: 1, background: "#292524", borderRadius: 14, padding: "12px 14px" }}>
+                <div style={{ flex: 1, background: "rgba(255,255,255,.18)", borderRadius: 14, padding: "12px 14px" }}>
                   <div style={{ color: "#fde68a", fontSize: 11.5, fontWeight: 800 }}>⏳ PENDING</div>
                   <div style={{ fontSize: 22, fontWeight: 900 }}>{tokens.pending.toLocaleString()} <span style={{ fontSize: 13 }}>tokens</span></div>
                 </div>
-                <div style={{ flex: 1, background: "#292524", borderRadius: 14, padding: "12px 14px" }}>
+                <div style={{ flex: 1, background: "rgba(255,255,255,.18)", borderRadius: 14, padding: "12px 14px" }}>
                   <div style={{ color: "#4ade80", fontSize: 11.5, fontWeight: 800 }}>✓ CONVERTED</div>
                   <div style={{ fontSize: 22, fontWeight: 900 }}>{tokens.converted.toLocaleString()} <span style={{ fontSize: 13 }}>tokens</span></div>
                 </div>
               </div>
-              <p style={{ color: "#d6d3d1", fontSize: 13.5, margin: "12px 0 0" }}>
+              <p style={{ color: "#FFFBEB", fontSize: 13.5, margin: "12px 0 0" }}>
                 Tokens convert to points automatically once approved — usually within a few hours.
               </p>
               {recentTokens.length > 0 && (
                 <div style={{ marginTop: 10 }}>
                   {recentTokens.map((t, i) => (
-                    <div key={i} style={{ display: "flex", justifyContent: "space-between", padding: "7px 0", borderTop: "1px solid #292524", fontSize: 13.5 }}>
-                      <span style={{ color: "#d6d3d1" }}>{(KIND_LABEL[t.kind]?.label ?? t.kind)} · {fmtDate(t.createdAt)}</span>
+                    <div key={i} style={{ display: "flex", justifyContent: "space-between", padding: "7px 0", borderTop: "1px solid rgba(255,255,255,.3)", fontSize: 13.5 }}>
+                      <span style={{ color: "#FEF3C7" }}>{(KIND_LABEL[t.kind]?.label ?? t.kind)} · {fmtDate(t.createdAt)}</span>
                       {t.status === "pending" ? (
                         <span style={{ fontWeight: 800, color: "#fbbf24" }}>
                           +{t.amount.toLocaleString()} tokens{t.availableAt ? ` · converts ${fmtDateTime(t.availableAt)}` : ""}
@@ -161,7 +162,7 @@ export default function WalletPage() {
                           {t.amount.toLocaleString()} tokens · ✓ converted
                         </span>
                       ) : (
-                        <span style={{ fontWeight: 800, color: "#a8a29e" }}>
+                        <span style={{ fontWeight: 800, color: "#E7E5E4" }}>
                           {t.amount.toLocaleString()} tokens · {t.status}
                         </span>
                       )}
@@ -170,23 +171,23 @@ export default function WalletPage() {
                 </div>
               )}
               {tokens.pending === 0 && tokens.converted === 0 && (
-                <p style={{ color: "#a8a29e", fontSize: 13, margin: "10px 0 0" }}>
+                <p style={{ color: "#FEF3C7", fontSize: 13, margin: "10px 0 0" }}>
                   No tokens yet. <a href="/games/stroop-rush" style={{ fontWeight: 800 }}>Play a game</a> to earn your first tokens.
                 </p>
               )}
             </div>
 
             {/* Balances */}
-            <div style={{ borderRadius: 20, padding: "20px 18px", background: "linear-gradient(120deg,#7c2d12 0%,#9a3412 55%,#b45309 100%)", boxShadow: "0 14px 30px rgba(0,0,0,.45)" }}>
+            <div style={{ borderRadius: 20, padding: "20px 18px", background: "linear-gradient(120deg,#EA580C 0%,#DB2777 100%)", boxShadow: "0 14px 30px rgba(120,20,60,.45)" }}>
               <div style={{ color: "#ffedd5", fontSize: 12, fontWeight: 800, letterSpacing: 1 }}>TOTAL POINTS</div>
               <div style={{ fontSize: 38, fontWeight: 900, lineHeight: 1.1 }}>{balances.total.toLocaleString()} <span style={{ fontSize: 18 }}>pts</span></div>
               <div style={{ display: "flex", gap: 12, marginTop: 14 }}>
-                <div style={{ flex: 1, background: "rgba(0,0,0,.32)", borderRadius: 14, padding: "12px 14px" }}>
+                <div style={{ flex: 1, background: "rgba(255,255,255,.22)", borderRadius: 14, padding: "12px 14px" }}>
                   <div style={{ color: "#bbf7d0", fontSize: 11.5, fontWeight: 800 }}>✓ AVAILABLE</div>
                   <div style={{ fontSize: 22, fontWeight: 900 }}>{available.toLocaleString()} pts</div>
                   <div style={{ color: "#e7e5e4", fontSize: 12.5 }}>≈ {fmtUsdt(balances.availableUsdt)} USDT · {fmtMb(balances.availableMb)} MB</div>
                 </div>
-                <div style={{ flex: 1, background: "rgba(0,0,0,.32)", borderRadius: 14, padding: "12px 14px" }}>
+                <div style={{ flex: 1, background: "rgba(255,255,255,.22)", borderRadius: 14, padding: "12px 14px" }}>
                   <div style={{ color: "#fde68a", fontSize: 11.5, fontWeight: 800 }}>⏳ PENDING</div>
                   <div style={{ fontSize: 22, fontWeight: 900 }}>{pending.toLocaleString()} pts</div>
                   <div style={{ color: "#e7e5e4", fontSize: 12.5 }}>≈ {fmtUsdt(balances.pendingUsdt)} USDT · {fmtMb(balances.pendingMb)} MB</div>
@@ -196,11 +197,11 @@ export default function WalletPage() {
             </div>
 
             {/* Convert */}
-            <a href="/payouts" style={{ display: "flex", alignItems: "center", gap: 14, borderRadius: 18, padding: "16px", background: "linear-gradient(120deg,#052e12,#14532d)", border: "1px solid #166534", textDecoration: "none", color: "#fafaf9" }}>
+            <a href="/payouts" style={{ display: "flex", alignItems: "center", gap: 14, borderRadius: 18, padding: "16px", background: "linear-gradient(120deg,#059669,#16A34A)", border: "1px solid #6EE7B7", textDecoration: "none", color: "#fafaf9" }}>
               <span style={{ fontSize: 34 }}>💸</span>
               <span style={{ flex: 1 }}>
                 <span style={{ display: "block", fontWeight: 900, fontSize: 16 }}>Convert points → data or USDT</span>
-                <span style={{ color: "#bbf7d0", fontSize: 13 }}>
+                <span style={{ color: "#ECFDF5", fontSize: 13 }}>
                   {available > 0 ? `${available.toLocaleString()} pts available to convert` : "No available points yet — your tokens convert once approved, usually within a few hours"}
                 </span>
               </span>
@@ -208,7 +209,7 @@ export default function WalletPage() {
             </a>
 
             {/* How points work */}
-            <div style={card}>
+            <div style={{ ...card, background: "linear-gradient(165deg,#6D28D9,#4C1D95)", border: "1px solid rgba(255,255,255,.4)" }}>
               <h2 style={{ fontSize: 17, margin: "0 0 12px" }}>How it works</h2>
               {[
                 ["1️⃣", "Earn tokens", "Play games and finish rewarded ads — tokens land in your wallet straight away."],
@@ -219,27 +220,27 @@ export default function WalletPage() {
                   <span style={{ fontSize: 22 }}>{icon}</span>
                   <span>
                     <span style={{ display: "block", fontWeight: 800 }}>{title}</span>
-                    <span style={{ color: "#d6d3d1", fontSize: 13.5 }}>{text}</span>
+                    <span style={{ color: "#EDE9FE", fontSize: 13.5 }}>{text}</span>
                   </span>
                 </div>
               ))}
             </div>
 
             {/* Conversion rate */}
-            <div style={card}>
+            <div style={{ ...card, background: "linear-gradient(165deg,#BE185D,#9D174D)", border: "1px solid rgba(255,255,255,.4)" }}>
               <h2 style={{ fontSize: 17, margin: "0 0 8px" }}>Conversion rate</h2>
-              <div style={{ fontSize: 20, fontWeight: 900, color: "#fb923c" }}>{rateLine}</div>
-              <p style={{ color: "#a8a29e", fontSize: 13, margin: "8px 0 0" }}>
+              <div style={{ fontSize: 20, fontWeight: 900, color: "#FDE68A" }}>{rateLine}</div>
+              <p style={{ color: "#E0F2FE", fontSize: 13, margin: "8px 0 0" }}>
                 Values on this page use the current rate. Only Available points can be converted.
               </p>
             </div>
           </div>
 
           {/* History */}
-          <div style={card}>
+          <div style={{ ...card, background: "linear-gradient(165deg,#3730A3,#312E81)", border: "1px solid rgba(255,255,255,.4)" }}>
             <h2 style={{ fontSize: 17, margin: "0 0 6px" }}>Points history</h2>
             {history.length === 0 && (
-              <div style={{ color: "#a8a29e", fontSize: 14, padding: "14px 0 8px" }}>
+              <div style={{ color: "#C7D2FE", fontSize: 14, padding: "14px 0 8px" }}>
                 No points yet — they arrive here when your tokens convert. <a href="/games/stroop-rush" style={{ fontWeight: 800 }}>Play a game</a> to start earning tokens.
               </div>
             )}
@@ -250,11 +251,11 @@ export default function WalletPage() {
                 : (KIND_LABEL[row.kind] ?? { icon: "•", label: row.kind });
               const isPending = row.status === "pending";
               return (
-                <div key={i} style={{ display: "flex", alignItems: "center", gap: 12, padding: "11px 0", borderBottom: i < history.length - 1 ? "1px solid #292524" : "none" }}>
-                  <span style={{ width: 40, height: 40, borderRadius: 12, background: "#292524", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 19, flexShrink: 0 }}>{meta.icon}</span>
+                <div key={i} style={{ display: "flex", alignItems: "center", gap: 12, padding: "11px 0", borderBottom: i < history.length - 1 ? "1px solid rgba(255,255,255,.25)" : "none" }}>
+                  <span style={{ width: 40, height: 40, borderRadius: 12, background: "rgba(255,255,255,.18)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 19, flexShrink: 0 }}>{meta.icon}</span>
                   <span style={{ flex: 1, minWidth: 0 }}>
                     <span style={{ display: "block", fontWeight: 700, fontSize: 14.5 }}>{meta.label}</span>
-                    <span style={{ color: "#a8a29e", fontSize: 12.5 }}>
+                    <span style={{ color: "#C7D2FE", fontSize: 12.5 }}>
                       {fmtDate(row.createdAt)}
                       {isPending && row.availableAt ? ` · clears ${fmtDate(row.availableAt)}` : ""}
                     </span>
@@ -263,7 +264,7 @@ export default function WalletPage() {
                     <span style={{ display: "block", fontWeight: 900, color: row.amount >= 0 ? "#4ade80" : "#fca5a5" }}>
                       {row.amount >= 0 ? "+" : ""}{row.amount.toLocaleString()} pts
                     </span>
-                    <span style={{ fontSize: 11, fontWeight: 800, color: isPending ? "#fbbf24" : row.status === "available" ? "#4ade80" : "#a8a29e", textTransform: "uppercase", letterSpacing: .4 }}>
+                    <span style={{ fontSize: 11, fontWeight: 800, color: isPending ? "#fbbf24" : row.status === "available" ? "#4ade80" : "#C7D2FE", textTransform: "uppercase", letterSpacing: .4 }}>
                       {row.status}
                     </span>
                   </span>
@@ -277,15 +278,15 @@ export default function WalletPage() {
       {(state === "guest" || state === "error") && (
         <div style={{ ...card, marginTop: 16 }}>
           <h2 style={{ fontSize: 17, margin: "0 0 8px" }}>Conversion rate</h2>
-          <div style={{ fontSize: 20, fontWeight: 900, color: "#fb923c" }}>1,000 pts = 0.5 USDT = 3,072 MB</div>
-          <p style={{ color: "#a8a29e", fontSize: 13, margin: "8px 0 0" }}>
+          <div style={{ fontSize: 20, fontWeight: 900, color: "#FDE68A" }}>1,000 pts = 0.5 USDT = 3,072 MB</div>
+          <p style={{ color: "#E0F2FE", fontSize: 13, margin: "8px 0 0" }}>
             Earn tokens in games — they convert to points automatically once approved, usually within a few hours, then convert points to mobile data or USDT.
           </p>
         </div>
       )}
 
       {/* Bottom nav */}
-      <nav className="bottom-nav" style={{ position: "fixed", left: 0, right: 0, bottom: 0, background: "rgba(12,10,9,.96)", borderTop: "1px solid #292524", display: "flex", justifyContent: "space-around", padding: "8px 4px 12px", zIndex: 50 }}>
+      <nav className="bottom-nav" style={{ position: "fixed", left: 0, right: 0, bottom: 0, background: "rgba(23,37,84,.97)", borderTop: "1px solid rgba(255,255,255,.3)", display: "flex", justifyContent: "space-around", padding: "8px 4px 12px", zIndex: 50 }}>
         {[
           ["/", "🏠", "Home", false],
           ["/hub", "🎮", "Games", false],
@@ -293,7 +294,7 @@ export default function WalletPage() {
           ["/tournament", "🏆", "Ranks", false],
           ["/account", "👤", "Account", false],
         ].map(([href, icon, label, active]) => (
-          <a key={label as string} href={href as string} style={{ textDecoration: "none", textAlign: "center", color: active ? "#f97316" : "#a8a29e", fontSize: 11, fontWeight: 800, minWidth: 56 }}>
+          <a key={label as string} href={href as string} style={{ textDecoration: "none", textAlign: "center", color: active ? "#FBBF24" : "#BFDBFE", fontSize: 11, fontWeight: 800, minWidth: 56 }}>
             <div style={{ fontSize: 21 }}>{icon}</div>{label}
           </a>
         ))}
