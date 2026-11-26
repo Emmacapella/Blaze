@@ -1,0 +1,381 @@
+"use client";
+import { useCallback, useEffect, useState } from "react";
+import AdSlot from "@/components/AdSlot";
+
+type BlazeUser = { id: string; email: string; displayName: string | null; country: string | null; flagged?: boolean };
+type Conversion = { points: number; usdt: number; mb: number };
+type Minimums = { payoutUsdtPoints: number; payoutNairaPoints: number; payoutDataPoints: number };
+type Method = "usdt" | "naira" | "data";
+type Payout = {
+  id: string; method: Method; amountPoints: number; amountValue: number;
+  destination: Record<string, string> | null; status: string;
+  reference: string | null; createdAt: string; processedAt: string | null;
+};
+
+const FALLBACK_CONVERSION: Conversion = { points: 1000, usdt: 0.5, mb: 3072 };
+const FALLBACK_MINIMUMS: Minimums = { payoutUsdtPoints: 1000, payoutNairaPoints: 2000, payoutDataPoints: 500 };
+const BANKS = ["Access Bank", "First Bank", "GTBank", "Kuda", "Moniepoint", "OPay", "Palmpay", "Stanbic IBTC", "UBA", "Union Bank", "Wema Bank", "Zenith Bank", "Other"];
+
+const card: React.CSSProperties = {
+  background: "linear-gradient(165deg,#155E75,#0F766E)", border: "1px solid rgba(255,255,255,.35)", borderRadius: 18, padding: "18px 16px",
+};
+const inputStyle: React.CSSProperties = {
+  width: "100%", padding: "11px 12px", borderRadius: 10, border: "1px solid rgba(255,255,255,.4)",
+  background: "rgba(255,255,255,.14)", color: "#fff", fontWeight: 700, fontSize: 14.5, boxSizing: "border-box",
+};
+const labelStyle: React.CSSProperties = {
+  display: "block", fontSize: 10.5, fontWeight: 800, letterSpacing: .6, color: "#CFFAFE",
+  marginBottom: 5, textTransform: "uppercase",
+};
+
+function fmtDateTime(iso: string): string {
+  const d = new Date(iso);
+  return `${d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })} · ${d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
+}
+function fmtRateNum(n: number): string { return parseFloat(n.toFixed(4)).toLocaleString(); }
+function valueText(p: Payout): string {
+  if (p.method === "usdt") return `$${p.amountValue.toFixed(2)} USDT`;
+  if (p.method === "naira") return `₦${p.amountValue.toLocaleString("en-NG", { maximumFractionDigits: 2 })}`;
+  return `${p.amountValue.toLocaleString("en-NG")} MB`;
+}
+function destText(p: Payout): string {
+  const d = p.destination ?? {};
+  if (p.method === "usdt") return `${d.network ?? ""} · ${d.address ? `${d.address.slice(0, 8)}…${d.address.slice(-6)}` : ""}`;
+  if (p.method === "naira") return `${d.bankName ?? ""} · ${d.accountNumber ?? ""}`;
+  return `${d.network ?? ""} · ${d.phone ?? ""}`;
+}
+
+export default function PayoutsPage() {
+  const [user, setUser] = useState<BlazeUser | null>(null);
+  const [state, setState] = useState<"loading" | "guest" | "ready" | "error">("loading");
+  const [available, setAvailable] = useState(0);
+  const [pendingPts, setPendingPts] = useState(0);
+  const [tokensPending, setTokensPending] = useState(0);
+  const [conversion, setConversion] = useState<Conversion>(FALLBACK_CONVERSION);
+  const [minimums, setMinimums] = useState<Minimums>(FALLBACK_MINIMUMS);
+  const [history, setHistory] = useState<Payout[]>([]);
+  const [method, setMethod] = useState<Method>("usdt");
+  const [pointsInput, setPointsInput] = useState("");
+  // USDT destination
+  const [usdtNetwork, setUsdtNetwork] = useState("TRC20");
+  const [usdtAddress, setUsdtAddress] = useState("");
+  // Naira destination
+  const [bankName, setBankName] = useState(BANKS[0]);
+  const [accountNumber, setAccountNumber] = useState("");
+  const [accountName, setAccountName] = useState("");
+  // Data destination
+  const [dataNetwork, setDataNetwork] = useState("MTN");
+  const [phone, setPhone] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  const [msgOk, setMsgOk] = useState(false);
+
+  const loadAll = useCallback(async (token: string) => {
+    const [walletRes, histRes] = await Promise.all([
+      fetch("/api/wallet", { headers: { Authorization: `Bearer ${token}` } }),
+      fetch("/api/payouts/history", { headers: { Authorization: `Bearer ${token}` } }),
+    ]);
+    if (walletRes.status === 401 || histRes.status === 401) {
+      localStorage.removeItem("blaze_user");
+      localStorage.removeItem("blaze_token");
+      setUser(null); setState("guest");
+      return;
+    }
+    const w = await walletRes.json();
+    if (!walletRes.ok) throw new Error(w.error ?? "Could not load your balance");
+    setAvailable(w.balances?.available ?? 0);
+    setPendingPts(w.balances?.pending ?? 0);
+    setTokensPending(w.tokens?.pending ?? 0);
+    if (w.conversion) setConversion(w.conversion as Conversion);
+    const h = await histRes.json();
+    if (histRes.ok) setHistory((h.payouts ?? []) as Payout[]);
+    setState("ready");
+  }, []);
+
+  useEffect(() => {
+    // Display rates/minimums come from the public config (admin_settings).
+    fetch("/api/public-config")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.conversion) setConversion(d.conversion as Conversion);
+        if (d.minimums) {
+          setMinimums({
+            payoutUsdtPoints: d.minimums.payoutUsdtPoints ?? FALLBACK_MINIMUMS.payoutUsdtPoints,
+            payoutNairaPoints: d.minimums.payoutNairaPoints ?? FALLBACK_MINIMUMS.payoutNairaPoints,
+            payoutDataPoints: d.minimums.payoutDataPoints ?? FALLBACK_MINIMUMS.payoutDataPoints,
+          });
+        }
+      })
+      .catch(() => { /* fallback anchor stays */ });
+
+    const raw = localStorage.getItem("blaze_user");
+    const token = localStorage.getItem("blaze_token") ?? "";
+    if (!raw || !token) { setState("guest"); return; }
+    try { setUser(JSON.parse(raw) as BlazeUser); } catch { /* ignore */ }
+    loadAll(token).catch(() => { setMsg("Could not load payouts. Check your connection and refresh."); setState("error"); });
+  }, [loadAll]);
+
+  const usdtPerPoint = conversion.usdt / conversion.points;
+  const mbPerPoint = conversion.mb / conversion.points;
+  const rateLine = `${conversion.points.toLocaleString()} pts = ${fmtRateNum(conversion.usdt)} USDT = ${conversion.mb.toLocaleString()} MB`;
+  const minFor: Record<Method, number> = {
+    usdt: minimums.payoutUsdtPoints, naira: minimums.payoutNairaPoints, data: minimums.payoutDataPoints,
+  };
+  const points = Math.floor(Number(pointsInput)) || 0;
+  const preview = method === "usdt"
+    ? `${(points * usdtPerPoint).toFixed(4)} USDT`
+    : method === "data"
+      ? `${(points * mbPerPoint).toLocaleString("en-NG", { maximumFractionDigits: 2 })} MB`
+      : null; // naira: no exchange rate is published in the public config yet
+
+  const METHODS: { id: Method; icon: string; title: string; rate: string; bg: string }[] = [
+    { id: "usdt", icon: "💵", title: "USDT", rate: `${fmtRateNum(conversion.usdt)} USDT per ${conversion.points.toLocaleString()} pts`, bg: "linear-gradient(150deg,#059669,#065F46)" },
+    { id: "naira", icon: "🏦", title: "Naira bank", rate: "Paid to a Nigerian bank account", bg: "linear-gradient(150deg,#2563EB,#1E3A8A)" },
+    { id: "data", icon: "📶", title: "Mobile data", rate: `${conversion.mb.toLocaleString()} MB per ${conversion.points.toLocaleString()} pts`, bg: "linear-gradient(150deg,#7C3AED,#4C1D95)" },
+  ];
+
+  async function submit() {
+    const token = localStorage.getItem("blaze_token") ?? "";
+    if (!token) { setState("guest"); return; }
+    const destination = method === "usdt"
+      ? { network: usdtNetwork, address: usdtAddress.trim() }
+      : method === "naira"
+        ? { bankName, accountNumber: accountNumber.trim(), accountName: accountName.trim() }
+        : { network: dataNetwork, phone: phone.trim() };
+    setBusy(true); setMsg("");
+    try {
+      const r = await fetch("/api/payouts/request", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ method, points, destination }),
+      });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error ?? "Could not request this payout");
+      setMsgOk(true);
+      setMsg(`Request received — ${points.toLocaleString()} pts → ${method === "usdt" ? `${d.payout.amountValue} USDT` : method === "data" ? `${Number(d.payout.amountValue).toLocaleString()} MB` : `₦${Number(d.payout.amountValue).toLocaleString()}`}. It's now pending in your history below.`);
+      setPointsInput("");
+      await loadAll(token);
+    } catch (e) {
+      setMsgOk(false);
+      setMsg(e instanceof Error ? e.message : "Could not request this payout");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="shell">
+      <style>{`
+        .shell{width:min(480px,94vw);margin:0 auto;padding:28px 0 110px}
+        .pay-grid{display:grid;grid-template-columns:1fr;gap:16px;margin-top:16px}
+        body{background-color:#134E4A;background-image:linear-gradient(180deg,#0F766E 0%,#155E75 48%,#1E3A8A 100%);background-attachment:fixed}
+        @media (min-width:900px){
+          .shell{width:min(1140px,94vw);padding-top:36px}
+          .pay-grid{grid-template-columns:1fr 1fr;align-items:start}
+          .bottom-nav{left:50% !important;right:auto !important;transform:translateX(-50%);width:660px;border:1px solid rgba(255,255,255,.35);border-bottom:none;border-radius:20px 20px 0 0}
+        }
+      `}</style>
+
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+        <div style={{ fontSize: 22, fontWeight: 800 }}>🔥 BLAZE</div>
+        {state === "ready" && (
+          <span style={{ background: "linear-gradient(90deg,#0D9488,#2563EB)", border: "1px solid rgba(255,255,255,.55)", borderRadius: 999, padding: "7px 13px", fontWeight: 800, color: "#FDE68A" }}>
+            {available.toLocaleString()} pts available
+          </span>
+        )}
+      </div>
+
+      <h1 style={{ fontSize: 30, margin: "10px 0 4px" }}>💸 Payouts</h1>
+      <p style={{ color: "#DBEAFE", marginTop: 0 }}>Convert your Available points to USDT, naira or mobile data.</p>
+
+      <AdSlot placement="top" />
+
+      {state === "loading" && <div style={{ ...card, color: "#CFFAFE" }}>Loading payouts…</div>}
+      {state === "error" && <div style={{ ...card, color: "#fca5a5" }}>{msg}</div>}
+
+      {state === "guest" && (
+        <div style={{ ...card, textAlign: "center", padding: "28px 20px" }}>
+          <div style={{ fontSize: 40 }}>🔒</div>
+          <h2 style={{ margin: "10px 0 6px", fontSize: 20 }}>Sign in to request a payout</h2>
+          <p style={{ color: "#E0F2FE", margin: "0 auto 16px", maxWidth: 340 }}>
+            Only signed-in players can convert points. Sign in to see your Available balance and payout history.
+          </p>
+          <a href="/account" style={{ display: "inline-block", background: "linear-gradient(90deg,#f97316,#f59e0b)", color: "#1c0a00", fontWeight: 900, padding: "12px 26px", borderRadius: 10, textDecoration: "none" }}>
+            Sign in / Create account
+          </a>
+          <div style={{ marginTop: 18, fontSize: 15, fontWeight: 800, color: "#FDE68A" }}>1,000 pts = 0.5 USDT = 3,072 MB</div>
+        </div>
+      )}
+
+      {state === "ready" && (
+        <>
+          {/* Balance hero */}
+          <div style={{ borderRadius: 20, padding: "20px 18px", background: "linear-gradient(120deg,#EA580C 0%,#DB2777 100%)", boxShadow: "0 14px 30px rgba(120,20,60,.45)" }}>
+            <div style={{ color: "#ffedd5", fontSize: 12, fontWeight: 800, letterSpacing: 1 }}>AVAILABLE POINTS — READY TO CONVERT</div>
+            <div style={{ fontSize: 38, fontWeight: 900, lineHeight: 1.1 }}>{available.toLocaleString()} <span style={{ fontSize: 18 }}>pts</span></div>
+            <div style={{ color: "#ffedd5", fontSize: 13.5 }}>
+              ≈ {(available * usdtPerPoint).toFixed(4)} USDT · {(available * mbPerPoint).toLocaleString("en-NG", { maximumFractionDigits: 2 })} MB
+              {pendingPts > 0 && <> · {pendingPts.toLocaleString()} pts still pending</>}
+            </div>
+            {tokensPending > 0 && (
+              <p style={{ color: "#FEF3C7", fontSize: 13, margin: "10px 0 0", fontWeight: 700 }}>
+                🪙 {tokensPending.toLocaleString()} tokens awaiting conversion. Tokens convert to points automatically once approved — only points can be converted here.
+              </p>
+            )}
+            <div style={{ color: "#FDE68A", fontSize: 13, fontWeight: 800, marginTop: 10 }}>{rateLine}</div>
+          </div>
+
+          <div className="pay-grid">
+            {/* Convert card */}
+            <div style={{ ...card, background: "linear-gradient(165deg,#1E40AF,#1D4ED8)" }}>
+              <h2 style={{ fontSize: 17, margin: "0 0 12px" }}>Convert points</h2>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 10, marginBottom: 14 }}>
+                {METHODS.map((m) => (
+                  <button key={m.id} onClick={() => { setMethod(m.id); setMsg(""); }} style={{
+                    background: method === m.id ? m.bg : "rgba(255,255,255,.12)",
+                    border: method === m.id ? "2px solid #FDE68A" : "1px solid rgba(255,255,255,.35)",
+                    borderRadius: 14, padding: "12px 6px", color: "#fff", cursor: "pointer", textAlign: "center",
+                  }}>
+                    <div style={{ fontSize: 24 }}>{m.icon}</div>
+                    <div style={{ fontWeight: 900, fontSize: 13.5, marginTop: 4 }}>{m.title}</div>
+                    <div style={{ fontSize: 11, color: "#DBEAFE", marginTop: 3 }}>Min {minFor[m.id].toLocaleString()} pts</div>
+                  </button>
+                ))}
+              </div>
+              <p style={{ color: "#DBEAFE", fontSize: 13, margin: "0 0 12px" }}>
+                {METHODS.find((m) => m.id === method)?.rate} · Minimum {minFor[method].toLocaleString()} points
+              </p>
+
+              <label style={{ marginBottom: 12, display: "block" }}>
+                <span style={labelStyle}>Points to convert (Available: {available.toLocaleString()})</span>
+                <input type="number" min={0} step={1} value={pointsInput} onChange={(e) => setPointsInput(e.target.value)} placeholder={`At least ${minFor[method].toLocaleString()}`} style={inputStyle} />
+              </label>
+              {points > 0 && preview && (
+                <div style={{ background: "rgba(255,255,255,.16)", borderRadius: 12, padding: "10px 14px", fontWeight: 900, color: "#FDE68A", marginBottom: 12 }}>
+                  You get: {preview}
+                </div>
+              )}
+              {points > 0 && method === "naira" && (
+                <div style={{ background: "rgba(255,255,255,.16)", borderRadius: 12, padding: "10px 14px", fontWeight: 700, color: "#FEF3C7", marginBottom: 12, fontSize: 13.5 }}>
+                  Naira payouts open once an exchange rate is set — your request will tell you if they're not open yet.
+                </div>
+              )}
+
+              {method === "usdt" && (
+                <div style={{ display: "grid", gap: 12 }}>
+                  <label>
+                    <span style={labelStyle}>Network</span>
+                    <select value={usdtNetwork} onChange={(e) => setUsdtNetwork(e.target.value)} style={inputStyle}>
+                      <option value="TRC20" style={{ color: "#111" }}>TRC20 (Tron)</option>
+                      <option value="BEP20" style={{ color: "#111" }}>BEP20 (BNB Smart Chain)</option>
+                    </select>
+                  </label>
+                  <label>
+                    <span style={labelStyle}>Wallet address</span>
+                    <input value={usdtAddress} onChange={(e) => setUsdtAddress(e.target.value)} placeholder={usdtNetwork === "TRC20" ? "T…" : "0x…"} style={inputStyle} />
+                  </label>
+                </div>
+              )}
+              {method === "naira" && (
+                <div style={{ display: "grid", gap: 12 }}>
+                  <label>
+                    <span style={labelStyle}>Bank</span>
+                    <select value={bankName} onChange={(e) => setBankName(e.target.value)} style={inputStyle}>
+                      {BANKS.map((b) => <option key={b} value={b} style={{ color: "#111" }}>{b}</option>)}
+                    </select>
+                  </label>
+                  <label>
+                    <span style={labelStyle}>Account number (10 digits)</span>
+                    <input inputMode="numeric" maxLength={10} value={accountNumber} onChange={(e) => setAccountNumber(e.target.value.replace(/\D/g, ""))} placeholder="0123456789" style={inputStyle} />
+                  </label>
+                  <label>
+                    <span style={labelStyle}>Account name</span>
+                    <input value={accountName} onChange={(e) => setAccountName(e.target.value)} placeholder="Name on the account" style={inputStyle} />
+                  </label>
+                </div>
+              )}
+              {method === "data" && (
+                <div style={{ display: "grid", gap: 12 }}>
+                  <label>
+                    <span style={labelStyle}>Network</span>
+                    <select value={dataNetwork} onChange={(e) => setDataNetwork(e.target.value)} style={inputStyle}>
+                      {["MTN", "Airtel", "Glo", "9mobile"].map((n) => <option key={n} value={n} style={{ color: "#111" }}>{n}</option>)}
+                    </select>
+                  </label>
+                  <label>
+                    <span style={labelStyle}>Phone number</span>
+                    <input inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0803 000 0000" style={inputStyle} />
+                  </label>
+                </div>
+              )}
+
+              {msg && state === "ready" && (
+                <div style={{ marginTop: 14, borderRadius: 12, padding: "10px 14px", fontSize: 13.5, fontWeight: 700, background: msgOk ? "rgba(34,197,94,.25)" : "rgba(239,68,68,.25)", color: msgOk ? "#bbf7d0" : "#fecaca" }}>
+                  {msg}
+                </div>
+              )}
+              <button onClick={submit} disabled={busy || points <= 0} style={{
+                width: "100%", marginTop: 14, background: "linear-gradient(90deg,#f97316,#f59e0b)", color: "#1c0a00",
+                fontWeight: 900, padding: "13px", borderRadius: 12, border: "none", fontSize: 15,
+                cursor: busy || points <= 0 ? "not-allowed" : "pointer", opacity: busy || points <= 0 ? .6 : 1,
+              }}>
+                {busy ? "Requesting…" : "Request payout"}
+              </button>
+              <p style={{ color: "#BFDBFE", fontSize: 12.5, margin: "10px 0 0" }}>
+                Requests are reviewed and processed in order. Only Available points can be converted — pending points and tokens can't.
+              </p>
+            </div>
+
+            {/* History card */}
+            <div style={{ ...card, background: "linear-gradient(165deg,#3730A3,#312E81)" }}>
+              <h2 style={{ fontSize: 17, margin: "0 0 6px" }}>📜 Payout history</h2>
+              {history.length === 0 && (
+                <p style={{ color: "#C7D2FE", fontSize: 14 }}>No payouts yet — your requests will appear here.</p>
+              )}
+              {history.map((p, i) => {
+                const pill = ["completed"].includes(p.status) ? "#4ade80"
+                  : ["pending", "processing"].includes(p.status) ? "#fbbf24"
+                  : p.status === "rejected" ? "#fca5a5" : "#C7D2FE";
+                const icon = p.method === "usdt" ? "💵" : p.method === "naira" ? "🏦" : "📶";
+                const title = p.method === "usdt" ? "Conversion to USDT" : p.method === "naira" ? "Conversion to naira" : "Conversion to data";
+                return (
+                  <div key={p.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "11px 0", borderBottom: i < history.length - 1 ? "1px solid rgba(255,255,255,.25)" : "none" }}>
+                    <span style={{ width: 40, height: 40, borderRadius: 12, background: "rgba(255,255,255,.15)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 19, flexShrink: 0 }}>{icon}</span>
+                    <span style={{ flex: 1, minWidth: 0 }}>
+                      <span style={{ display: "block", fontWeight: 700, fontSize: 14.5 }}>{title}</span>
+                      <span style={{ display: "block", color: "#C7D2FE", fontSize: 12.5, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{destText(p)}</span>
+                      <span style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 3 }}>
+                        <span style={{ color: "#C7D2FE", fontSize: 12.5 }}>{fmtDateTime(p.createdAt)}</span>
+                        <span style={{ padding: "2px 8px", borderRadius: 999, background: "rgba(255,255,255,.14)", fontSize: 10.5, fontWeight: 800, color: pill, textTransform: "uppercase", letterSpacing: .4 }}>{p.status}</span>
+                      </span>
+                    </span>
+                    <span style={{ textAlign: "right" }}>
+                      <span style={{ display: "block", fontWeight: 900, color: "#fca5a5" }}>−{p.amountPoints.toLocaleString()} pts</span>
+                      <span style={{ display: "block", fontWeight: 800, color: "#FDE68A", fontSize: 12.5 }}>→ {valueText(p)}</span>
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </>
+      )}
+
+      <AdSlot placement="bottom" />
+
+      <nav className="bottom-nav" style={{ position: "fixed", left: 0, right: 0, bottom: 0, background: "rgba(23,37,84,.97)", borderTop: "1px solid rgba(255,255,255,.3)", display: "flex", justifyContent: "space-around", padding: "8px 4px 12px", zIndex: 50 }}>
+        {[
+          ["/", "🏠", "Home", false],
+          ["/hub", "🎮", "Games", false],
+          ["/wallet", "👛", "Wallet", false],
+          ["/tournament", "🏆", "Ranks", false],
+          ["/account", "👤", "Account", false],
+        ].map(([href, icon, label, active]) => (
+          <a key={label as string} href={href as string} style={{ textDecoration: "none", textAlign: "center", color: active ? "#FBBF24" : "#BFDBFE", fontSize: 11, fontWeight: 800, minWidth: 56 }}>
+            <div style={{ fontSize: 21 }}>{icon}</div>{label}
+          </a>
+        ))}
+      </nav>
+    </main>
+  );
+}
