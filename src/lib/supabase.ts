@@ -10,9 +10,13 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 //  SUPABASE_SERVICE_ROLE_KEY             — service role secret (server only)
 
 export function supabaseConfig() {
+  // Runtime var FIRST: NEXT_PUBLIC_* values are inlined at build time and a
+  // stale build chunk can keep serving an old project's URL long after the
+  // Vercel setting changed (the 25 Nov 2026 split-brain). NEXT_SUPABASE_URL
+  // is read live at runtime, so every route always reaches the same project.
   const url =
-    process.env.NEXT_PUBLIC_SUPABASE_URL ??
     process.env.NEXT_SUPABASE_URL ??
+    process.env.NEXT_PUBLIC_SUPABASE_URL ??
     "";
   const publicKey =
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??
