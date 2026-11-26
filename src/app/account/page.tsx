@@ -220,7 +220,7 @@ export default function AccountPage() {
             <div style={{ flex: 1 }}>
               <div style={{ color: "#A7F3D0", fontSize: 12, fontWeight: 700 }}>AVAILABLE</div>
               <div style={{ fontSize: 21, fontWeight: 900, color: "#FDE68A" }}>{points.available} pts</div>
-              <div style={{ color: "#ECFDF5", fontSize: 12 }}>≈ {(points.available * 0.0005).toFixed(3)} USDT · {Math.round(points.available * 3.072).toLocaleString()} MB</div>
+              <div style={{ color: "#ECFDF5", fontSize: 12 }}>≈ {(points.available * 0.0005).toFixed(3)} USDT · {Math.round(points.available * 1.854).toLocaleString()} MB</div>
             </div>
             <div style={{ width: 1, alignSelf: "stretch", background: "rgba(255,255,255,.35)" }} />
             <div style={{ flex: 1 }}>
@@ -278,7 +278,7 @@ export default function AccountPage() {
             <span style={{ fontSize: 34 }}>💸</span>
             <span style={{ flex: 1 }}>
               <span style={{ display: "block", fontWeight: 900, fontSize: 16 }}>Convert points → data or USDT</span>
-              <span style={{ color: "#ECFDF5", fontSize: 13 }}>1,000 pts = 0.5 USDT = 3,072 MB</span>
+              <span style={{ color: "#ECFDF5", fontSize: 13 }}>1,000 pts = 0.5 USDT = 1,854 MB</span>
             </span>
             <span style={{ fontWeight: 900, fontSize: 18 }}>→</span>
           </a>
