@@ -40,7 +40,7 @@ const card: React.CSSProperties = {
 export default function WalletPage() {
   const [user, setUser] = useState<BlazeUser | null>(null);
   const [balances, setBalances] = useState<Balances | null>(null);
-  const [conversion, setConversion] = useState<Conversion>({ points: 1000, usdt: 0.5, mb: 3072 });
+  const [conversion, setConversion] = useState<Conversion>({ points: 1000, usdt: 0.5, mb: 1854 });
   const [tokens, setTokens] = useState<Tokens>({ pending: 0, converted: 0 });
   const [tokenHistory, setTokenHistory] = useState<TokenRow[]>([]);
   const [activity, setActivity] = useState<ActivityItem[]>([]);
@@ -360,7 +360,7 @@ export default function WalletPage() {
       {(state === "guest" || state === "error") && (
         <div style={{ ...card, marginTop: 16 }}>
           <h2 style={{ fontSize: 17, margin: "0 0 8px" }}>Conversion rate</h2>
-          <div style={{ fontSize: 20, fontWeight: 900, color: "#FDE68A" }}>1,000 pts = 0.5 USDT = 3,072 MB</div>
+          <div style={{ fontSize: 20, fontWeight: 900, color: "#FDE68A" }}>1,000 pts = 0.5 USDT = 1,854 MB</div>
           <p style={{ color: "#E0F2FE", fontSize: 13, margin: "8px 0 0" }}>
             Earn tokens in games — they convert to points automatically once approved, usually within a few hours, then withdraw your points as mobile data or USDT.
           </p>
