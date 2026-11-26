@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useReducer, useRef, useState } from "react";
+import AdSlot from "@/components/AdSlot";
 
 // Pattern Recall — ported from the Part 5 prototype (public/parts/pattern-recall.html).
 // Exact prototype rules: 4 pads, the sequence grows by one each level and
@@ -282,6 +283,8 @@ export default function PatternRecallPage() {
         </div>
       </div>
 
+      <AdSlot placement="top" />
+
       <div style={{ textAlign: "center", marginTop: 18 }}>
         <div style={{ fontSize: 40 }}>🧠</div>
         <h1 style={{ margin: "4px 0", fontSize: 30 }}>Pattern Recall</h1>
@@ -371,6 +374,8 @@ export default function PatternRecallPage() {
           </div>
         </div>
       )}
+
+      <AdSlot placement="bottom" />
     </main>
   );
 }
