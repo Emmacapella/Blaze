@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useReducer, useRef, useState } from "react";
+import AdSlot from "@/components/AdSlot";
 
 const COLORS = [
   { name: "RED", hex: "#ef4444" },
@@ -166,6 +167,8 @@ export default function StroopRushPage() {
         </div>
       </div>
 
+      <AdSlot placement="top" />
+
       <div style={{ textAlign: "center", marginTop: 18 }}>
         <div style={{ fontSize: 40 }}>⚡</div>
         <h1 style={{ margin: "4px 0", fontSize: 30 }}>Stroop Rush</h1>
@@ -234,6 +237,8 @@ export default function StroopRushPage() {
           </div>
         </div>
       )}
+
+      <AdSlot placement="bottom" />
     </main>
   );
 }
