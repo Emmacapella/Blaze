@@ -9,19 +9,37 @@ export const dynamic = "force-dynamic";
 // internal revenue share or anything user-specific. No auth required.
 const FALLBACK = {
   conversion: { points: 1000, usdt: 0.5, mb: 1854 },
-  minimums: { convertPoints: 500, payoutUsdtPoints: 1000, payoutNairaPoints: 2000, payoutDataPoints: 500 },
+  minimums: { convertPoints: 500, payoutUsdtPoints: 10000, payoutNairaPoints: 7463, payoutDataPoints: 552 },
+  // Tiered data bundles (Emmanuel, 26 Nov 2026): a 1 GB tier on every
+  // network at the base rate, plus bulk tiers priced from the cheapest
+  // real plans (MTN 5 GB = ₦1,500 plan; Airtel 3 GB = ₦800 Awoof plan).
+  // Points are priced from each plan's naira cost at ₦0.67/pt so a
+  // redemption never costs Blaze more than the points are worth.
+  dataBundles: [
+    { network: "MTN", gb: 1, points: 552, validity: "30 days" },
+    { network: "MTN", gb: 5, points: 2239, validity: "30 days" },
+    { network: "Airtel", gb: 1, points: 552, validity: "3 days" },
+    { network: "Airtel", gb: 3, points: 1194, validity: "7 days" },
+    { network: "Glo", gb: 1, points: 552, validity: "30 days" },
+    { network: "9mobile", gb: 1, points: 552, validity: "30 days" },
+  ],
 };
 
 export async function GET() {
   const svc = createServiceSupabase();
   if (!svc) return NextResponse.json(FALLBACK);
   const { data } = await svc.from("admin_settings").select("key, value").in("key", [
-    "conversion", "min_convert_points", "min_payout_usdt_points", "min_payout_naira_points", "min_payout_data_points",
+    "conversion", "min_convert_points", "min_payout_usdt_points", "min_payout_naira_points", "min_payout_data_points", "data_bundles",
   ]);
   const map = new Map((data ?? []).map((r) => [r.key, r.value]));
   const conv = map.get("conversion") as { points?: unknown; usdt?: unknown; mb?: unknown } | undefined;
   const num = (v: unknown, fallback: number) => (typeof v === "number" && v > 0 ? v : fallback);
+  const bundlesRaw = map.get("data_bundles");
+  const dataBundles = Array.isArray(bundlesRaw)
+    ? bundlesRaw.filter((b) => b && typeof b.network === "string" && typeof b.gb === "number" && typeof b.points === "number")
+    : FALLBACK.dataBundles;
   return NextResponse.json({
+    dataBundles: dataBundles.length > 0 ? dataBundles : FALLBACK.dataBundles,
     conversion: conv && typeof conv.points === "number" && typeof conv.usdt === "number" && typeof conv.mb === "number"
       ? { points: conv.points, usdt: conv.usdt, mb: conv.mb }
       : FALLBACK.conversion,
