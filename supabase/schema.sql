@@ -77,7 +77,7 @@ create unique index if not exists points_ledger_source_ref_key
 create table if not exists public.game_scores (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references public.profiles (id) on delete cascade,
-  game text not null check (game in ('stroop_rush', 'pattern_recall', 'perfect_timing')),
+  game text not null check (game in ('stroop_rush', 'pattern_recall', 'perfect_timing', 'bubble_shooter')),
   score integer not null,
   points_awarded integer not null default 0,
   validated boolean not null default false, -- server-side anti-cheat check
