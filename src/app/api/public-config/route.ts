@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 // being hardcoded. ONLY public display values are returned — never the
 // internal revenue share or anything user-specific. No auth required.
 const FALLBACK = {
-  conversion: { points: 1000, usdt: 0.5, mb: 3072 },
+  conversion: { points: 1000, usdt: 0.5, mb: 1854 },
   minimums: { convertPoints: 500, payoutUsdtPoints: 1000, payoutNairaPoints: 2000, payoutDataPoints: 500 },
 };
 

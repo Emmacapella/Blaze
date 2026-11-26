@@ -18,7 +18,7 @@
 const PROMOS: { text: string; bg: string }[] = [
   { text: "🏆 Weekly Tournament — top 20 win USDT!", bg: "linear-gradient(90deg,#f59e0b,#ef4444)" },
   { text: "🫧 Bubble Shooter is NEW — play it now!", bg: "linear-gradient(90deg,#0ea5e9,#6366f1)" },
-  { text: "📶 Convert points to free data — up to 3,072 MB per 1,000 pts", bg: "linear-gradient(90deg,#10b981,#0ea5e9)" },
+  { text: "📶 Convert points to free data — up to 1,854 MB per 1,000 pts", bg: "linear-gradient(90deg,#10b981,#0ea5e9)" },
   { text: "🧩 Maze Chase — outsmart the shades, clear the maze!", bg: "linear-gradient(90deg,#6366f1,#a855f7)" },
   { text: "🍉 Fruit Slash — slice combos, dodge the bombs!", bg: "linear-gradient(90deg,#ec4899,#f59e0b)" },
   { text: "💣 Minesweeper — clear the board for a +500 bonus", bg: "linear-gradient(90deg,#334155,#0ea5e9)" },

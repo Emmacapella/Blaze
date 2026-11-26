@@ -30,8 +30,8 @@ export const dynamic = "force-dynamic";
 //
 // Conversion rates come from admin_settings (key 'conversion'), never
 // hardcoded in page maths. Fallback is the current anchor:
-//   1,000 pts = 0.5 USDT = 3,072 MB  →  1 pt = 0.0005 USDT = 3.072 MB
-const FALLBACK_CONVERSION = { points: 1000, usdt: 0.5, mb: 3072 };
+//   1,000 pts = 0.5 USDT = 1,854 MB  →  1 pt = 0.0005 USDT = 1.854 MB
+const FALLBACK_CONVERSION = { points: 1000, usdt: 0.5, mb: 1854 };
 
 type LedgerRow = {
   id: string;
