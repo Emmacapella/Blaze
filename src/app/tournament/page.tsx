@@ -262,7 +262,7 @@ export default function TournamentPage() {
           ["/hub", "🎮", "Games", false],
           ["/wallet", "👛", "Wallet", false],
           ["/tournament", "🏆", "Ranks", true],
-          ["/account", "👤", "Account", false],
+          ["/profile", "👤", "Account", false],
         ].map(([href, icon, label, active]) => (
           <a key={label as string} href={href as string} style={{ textDecoration: "none", textAlign: "center", color: active ? "#f97316" : "#a8a29e", fontSize: 11, fontWeight: 800, minWidth: 56 }}>
             <div style={{ fontSize: 21 }}>{icon}</div>{label}
