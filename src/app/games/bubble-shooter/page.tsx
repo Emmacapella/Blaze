@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useReducer, useRef, useState } from "react";
+import AdSlot from "@/components/AdSlot";
 
 // Bubble Shooter — classic aim-and-shoot bubble matcher.
 // Grid of coloured bubbles hangs from the top (hex-offset rows, 8 cols).
@@ -590,6 +591,8 @@ export default function BubbleShooterPage() {
         </div>
       </div>
 
+      <AdSlot placement="top" />
+
       <div style={{ textAlign: "center", marginTop: 18 }}>
         <div style={{ fontSize: 40 }}>🫧</div>
         <h1 style={{ margin: "4px 0", fontSize: 30 }}>Bubble Shooter</h1>
@@ -660,6 +663,8 @@ export default function BubbleShooterPage() {
           </div>
         </div>
       )}
+
+      <AdSlot placement="bottom" />
     </main>
   );
 }
