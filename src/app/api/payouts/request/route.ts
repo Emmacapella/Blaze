@@ -34,12 +34,12 @@ const PROVIDERS: Record<string, string> = {
   data: "manual queue (VTpass/Reloadly plug in here)",
 };
 
-const FALLBACK_CONVERSION = { points: 1000, usdt: 0.5, mb: 3072 };
-// Value minimums set by Emmanuel (26 Nov 2026): 5 USDT / ₦5,000 / 2 GB,
+const FALLBACK_CONVERSION = { points: 1000, usdt: 0.5, mb: 1854 };
+// Value minimums set by Emmanuel (26 Nov 2026): 5 USDT / ₦5,000 / 1 GB,
 // expressed in points at the current rates. The server normally reads the
 // points minimums live from admin_settings; these are only the fallback if
 // a setting is somehow absent.
-const FALLBACK_MINIMUMS = { usdt: 10000, naira: 7463, data: 667 } as const;
+const FALLBACK_MINIMUMS = { usdt: 10000, naira: 7463, data: 552 } as const;
 // ₦ per USDT — normally the admin_settings key "naira_per_usdt", read at
 // request time (admin-adjustable). 1340 is only the fallback if absent.
 const FALLBACK_NAIRA_PER_USDT = 1340;

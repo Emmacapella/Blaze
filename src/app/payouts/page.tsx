@@ -12,10 +12,10 @@ type Payout = {
   reference: string | null; createdAt: string; processedAt: string | null;
 };
 
-const FALLBACK_CONVERSION: Conversion = { points: 1000, usdt: 0.5, mb: 3072 };
-const FALLBACK_MINIMUMS: Minimums = { payoutUsdtPoints: 10000, payoutNairaPoints: 7463, payoutDataPoints: 667 };
+const FALLBACK_CONVERSION: Conversion = { points: 1000, usdt: 0.5, mb: 1854 };
+const FALLBACK_MINIMUMS: Minimums = { payoutUsdtPoints: 10000, payoutNairaPoints: 7463, payoutDataPoints: 552 };
 // Value minimums in real terms, as set by Emmanuel (26 Nov 2026).
-const VALUE_MINIMUMS: Record<Method, string> = { usdt: "min 5 USDT", naira: "min ₦5,000", data: "min 2 GB" };
+const VALUE_MINIMUMS: Record<Method, string> = { usdt: "min 5 USDT", naira: "min ₦5,000", data: "min 1 GB" };
 const BANKS = ["Access Bank", "First Bank", "GTBank", "Kuda", "Moniepoint", "OPay", "Palmpay", "Stanbic IBTC", "UBA", "Union Bank", "Wema Bank", "Zenith Bank", "Other"];
 
 const card: React.CSSProperties = {
@@ -211,7 +211,7 @@ export default function PayoutsPage() {
           <a href="/account" style={{ display: "inline-block", background: "linear-gradient(90deg,#f97316,#f59e0b)", color: "#1c0a00", fontWeight: 900, padding: "12px 26px", borderRadius: 10, textDecoration: "none" }}>
             Sign in / Create account
           </a>
-          <div style={{ marginTop: 18, fontSize: 15, fontWeight: 800, color: "#FDE68A" }}>1,000 pts = 0.5 USDT = 3,072 MB</div>
+          <div style={{ marginTop: 18, fontSize: 15, fontWeight: 800, color: "#FDE68A" }}>1,000 pts = 0.5 USDT = 1,854 MB</div>
         </div>
       )}
 
