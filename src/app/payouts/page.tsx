@@ -13,7 +13,9 @@ type Payout = {
 };
 
 const FALLBACK_CONVERSION: Conversion = { points: 1000, usdt: 0.5, mb: 3072 };
-const FALLBACK_MINIMUMS: Minimums = { payoutUsdtPoints: 1000, payoutNairaPoints: 2000, payoutDataPoints: 500 };
+const FALLBACK_MINIMUMS: Minimums = { payoutUsdtPoints: 10000, payoutNairaPoints: 7463, payoutDataPoints: 667 };
+// Value minimums in real terms, as set by Emmanuel (26 Nov 2026).
+const VALUE_MINIMUMS: Record<Method, string> = { usdt: "min 5 USDT", naira: "min ₦5,000", data: "min 2 GB" };
 const BANKS = ["Access Bank", "First Bank", "GTBank", "Kuda", "Moniepoint", "OPay", "Palmpay", "Stanbic IBTC", "UBA", "Union Bank", "Wema Bank", "Zenith Bank", "Other"];
 
 const card: React.CSSProperties = {
@@ -54,6 +56,7 @@ export default function PayoutsPage() {
   const [conversion, setConversion] = useState<Conversion>(FALLBACK_CONVERSION);
   const [minimums, setMinimums] = useState<Minimums>(FALLBACK_MINIMUMS);
   const [history, setHistory] = useState<Payout[]>([]);
+  const [nairaRate, setNairaRate] = useState<number | null>(null);
   const [method, setMethod] = useState<Method>("usdt");
   const [pointsInput, setPointsInput] = useState("");
   // USDT destination
@@ -88,7 +91,10 @@ export default function PayoutsPage() {
     setTokensPending(w.tokens?.pending ?? 0);
     if (w.conversion) setConversion(w.conversion as Conversion);
     const h = await histRes.json();
-    if (histRes.ok) setHistory((h.payouts ?? []) as Payout[]);
+    if (histRes.ok) {
+      setHistory((h.payouts ?? []) as Payout[]);
+      if (typeof h.nairaPerUsdt === "number" && h.nairaPerUsdt > 0) setNairaRate(h.nairaPerUsdt);
+    }
     setState("ready");
   }, []);
 
@@ -126,12 +132,14 @@ export default function PayoutsPage() {
     ? `${(points * usdtPerPoint).toFixed(4)} USDT`
     : method === "data"
       ? `${(points * mbPerPoint).toLocaleString("en-NG", { maximumFractionDigits: 2 })} MB`
-      : null; // naira: no exchange rate is published in the public config yet
+      : nairaRate
+        ? `₦${(points * usdtPerPoint * nairaRate).toLocaleString("en-NG", { maximumFractionDigits: 2 })}`
+        : null;
 
   const METHODS: { id: Method; icon: string; title: string; rate: string; bg: string }[] = [
     { id: "usdt", icon: "💵", title: "USDT", rate: `${fmtRateNum(conversion.usdt)} USDT per ${conversion.points.toLocaleString()} pts`, bg: "linear-gradient(150deg,#059669,#065F46)" },
-    { id: "naira", icon: "🏦", title: "Naira bank", rate: "Paid to a Nigerian bank account", bg: "linear-gradient(150deg,#2563EB,#1E3A8A)" },
-    { id: "data", icon: "📶", title: "Mobile data", rate: `${conversion.mb.toLocaleString()} MB per ${conversion.points.toLocaleString()} pts`, bg: "linear-gradient(150deg,#7C3AED,#4C1D95)" },
+    { id: "naira", icon: "🏦", title: "Naira bank", rate: nairaRate ? `₦${nairaRate.toLocaleString()} per USDT · paid to a Nigerian bank account` : "Paid to a Nigerian bank account", bg: "linear-gradient(150deg,#2563EB,#1E3A8A)" },
+    { id: "data", icon: "📶", title: "Mobile data", rate: `${conversion.mb.toLocaleString()} MB per ${conversion.points.toLocaleString()} pts · Nigerian numbers only`, bg: "linear-gradient(150deg,#7C3AED,#4C1D95)" },
   ];
 
   async function submit() {
@@ -238,12 +246,12 @@ export default function PayoutsPage() {
                   }}>
                     <div style={{ fontSize: 24 }}>{m.icon}</div>
                     <div style={{ fontWeight: 900, fontSize: 13.5, marginTop: 4 }}>{m.title}</div>
-                    <div style={{ fontSize: 11, color: "#DBEAFE", marginTop: 3 }}>Min {minFor[m.id].toLocaleString()} pts</div>
+                    <div style={{ fontSize: 11, color: "#DBEAFE", marginTop: 3 }}>{VALUE_MINIMUMS[m.id]} · {minFor[m.id].toLocaleString()} pts</div>
                   </button>
                 ))}
               </div>
               <p style={{ color: "#DBEAFE", fontSize: 13, margin: "0 0 12px" }}>
-                {METHODS.find((m) => m.id === method)?.rate} · Minimum {minFor[method].toLocaleString()} points
+                {METHODS.find((m) => m.id === method)?.rate} · Minimum {minFor[method].toLocaleString()} points ({VALUE_MINIMUMS[method].replace("min ", "")})
               </p>
 
               <label style={{ marginBottom: 12, display: "block" }}>
@@ -255,12 +263,6 @@ export default function PayoutsPage() {
                   You get: {preview}
                 </div>
               )}
-              {points > 0 && method === "naira" && (
-                <div style={{ background: "rgba(255,255,255,.16)", borderRadius: 12, padding: "10px 14px", fontWeight: 700, color: "#FEF3C7", marginBottom: 12, fontSize: 13.5 }}>
-                  Naira payouts open once an exchange rate is set — your request will tell you if they're not open yet.
-                </div>
-              )}
-
               {method === "usdt" && (
                 <div style={{ display: "grid", gap: 12 }}>
                   <label>
@@ -303,7 +305,7 @@ export default function PayoutsPage() {
                     </select>
                   </label>
                   <label>
-                    <span style={labelStyle}>Phone number</span>
+                    <span style={labelStyle}>Phone number (Nigeria only)</span>
                     <input inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0803 000 0000" style={inputStyle} />
                   </label>
                 </div>

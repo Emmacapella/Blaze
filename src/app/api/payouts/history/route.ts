@@ -23,6 +23,13 @@ export async function GET(req: Request) {
     .limit(50);
   if (error) return NextResponse.json({ error: "Could not load payout history" }, { status: 500 });
 
+  // Naira rate for the page's converter preview — read server-side from
+  // admin_settings ("naira_per_usdt", admin-adjustable) so the page never
+  // hardcodes it. Fallback 1340 only if the key is somehow absent.
+  const { data: rateRow } = await svc
+    .from("admin_settings").select("value").eq("key", "naira_per_usdt").maybeSingle();
+  const nairaPerUsdt = typeof rateRow?.value === "number" && rateRow.value > 0 ? rateRow.value : 1340;
+
   const payouts = (data ?? []).map((r) => ({
     id: r.id,
     method: r.method,
@@ -34,5 +41,5 @@ export async function GET(req: Request) {
     createdAt: r.created_at,
     processedAt: r.processed_at,
   }));
-  return NextResponse.json({ payouts });
+  return NextResponse.json({ payouts, nairaPerUsdt });
 }

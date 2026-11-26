@@ -35,7 +35,14 @@ const PROVIDERS: Record<string, string> = {
 };
 
 const FALLBACK_CONVERSION = { points: 1000, usdt: 0.5, mb: 3072 };
-const FALLBACK_MINIMUMS = { usdt: 1000, naira: 2000, data: 500 } as const;
+// Value minimums set by Emmanuel (26 Nov 2026): 5 USDT / ₦5,000 / 2 GB,
+// expressed in points at the current rates. The server normally reads the
+// points minimums live from admin_settings; these are only the fallback if
+// a setting is somehow absent.
+const FALLBACK_MINIMUMS = { usdt: 10000, naira: 7463, data: 667 } as const;
+// ₦ per USDT — normally the admin_settings key "naira_per_usdt", read at
+// request time (admin-adjustable). 1340 is only the fallback if absent.
+const FALLBACK_NAIRA_PER_USDT = 1340;
 
 type Method = "usdt" | "naira" | "data";
 const LEDGER_KIND: Record<Method, string> = {
@@ -85,16 +92,18 @@ function validateDestination(
     if (accountName.length < 3) return { error: "Enter the account name." };
     return { dest: { bankName, accountNumber, accountName } };
   }
-  // data
+  // data — NIGERIA ONLY. Accept 0XXXXXXXXXX or +234XXXXXXXXXX, normalise
+  // to +234…, then enforce the Nigerian mobile pattern.
   const network = cleanStr(d.network);
   const phoneRaw = cleanStr(d.phone).replace(/[\s-]+/g, "");
   if (!["MTN", "Airtel", "Glo", "9mobile"].includes(network)) {
     return { error: "Choose a network: MTN, Airtel, Glo or 9mobile." };
   }
-  if (!/^(\+234\d{10}|0\d{10})$/.test(phoneRaw)) {
-    return { error: "Enter a valid Nigerian phone number (e.g. 0803 000 0000)." };
+  const phone = phoneRaw.startsWith("0") ? `+234${phoneRaw.slice(1)}` : phoneRaw;
+  if (!/^\+234[789][01]\d{8}$/.test(phone)) {
+    return { error: "Data payouts are Nigeria only — enter a valid Nigerian mobile number (e.g. 0803 000 0000 or +234 803 000 0000)." };
   }
-  return { dest: { network, phone: phoneRaw } };
+  return { dest: { network, phone } };
 }
 
 export async function POST(req: Request) {
@@ -169,23 +178,16 @@ export async function POST(req: Request) {
     amountValue = +(points * mbPerPoint).toFixed(2);
     unit = "MB";
   } else {
-    // Naira: a naira-per-USDT rate must be configured in admin_settings.
-    // If none exists we derive NOTHING — no guessed rate, no rows written.
+    // Naira: rate read from admin_settings at request time — the
+    // "naira_per_usdt" key (admin-adjustable). Fallback 1340 only if the
+    // key is somehow absent. Naira value = points × USDT-per-point × rate.
     const candidates = [
       map.get("naira_per_usdt"), map.get("usdt_naira_rate"),
       map.get("naira_rate"), map.get("exchange_rate_naira"),
       convRaw?.nairaPerUsdt, convRaw?.naira_per_usdt,
     ];
-    const nairaPerUsdt = candidates.find((v) => typeof v === "number" && v > 0) as number | undefined;
-    if (!nairaPerUsdt) {
-      return NextResponse.json(
-        {
-          error: "Naira payouts are not open yet — no naira exchange rate is configured.",
-          code: "NAIRA_RATE_NOT_CONFIGURED",
-        },
-        { status: 503 },
-      );
-    }
+    const found = candidates.find((v) => typeof v === "number" && v > 0) as number | undefined;
+    const nairaPerUsdt = found ?? FALLBACK_NAIRA_PER_USDT;
     amountValue = +(points * usdtPerPoint * nairaPerUsdt).toFixed(2);
     unit = "NGN";
   }
