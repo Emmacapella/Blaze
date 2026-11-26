@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import AdSlot from "@/components/AdSlot";
 
 // Maze Chase — an ORIGINAL maze-chase game inspired by the classic genre.
 // Original maze layout, original characters: the hero is a small Blaze
@@ -721,6 +722,8 @@ export default function MazeChasePage() {
         </div>
       </div>
 
+      <AdSlot placement="top" />
+
       <div style={{ textAlign: "center", marginTop: 18 }}>
         <div style={{ fontSize: 40 }}>🔥</div>
         <h1 style={{ margin: "4px 0", fontSize: 30 }}>Maze Chase</h1>
@@ -785,6 +788,8 @@ export default function MazeChasePage() {
           </div>
         </div>
       )}
+
+      <AdSlot placement="bottom" />
     </main>
   );
 }
