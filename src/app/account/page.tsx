@@ -292,10 +292,10 @@ export default function AccountPage() {
           <nav className="bottom-nav" style={{ position: "fixed", left: 0, right: 0, bottom: 0, background: "rgba(46,16,101,.97)", borderTop: "1px solid rgba(255,255,255,.3)", display: "flex", justifyContent: "space-around", padding: "8px 4px 12px", zIndex: 50 }}>
             {[
               ["/", "🏠", "Home", false],
-              ["/hub", "🎮", "Games", false],
+              ["/hub", "🎮", "Games", true],
               ["/wallet", "👛", "Wallet", false],
               ["/tournament", "🏆", "Ranks", false],
-              ["/account", "👤", "Account", true],
+              ["/profile", "👤", "Account", false],
             ].map(([href, icon, label, active]) => (
               <a key={label as string} href={href as string} style={{ textDecoration: "none", textAlign: "center", color: active ? "#FBBF24" : "#C4B5FD", fontSize: 11, fontWeight: 800, minWidth: 56 }}>
                 <div style={{ fontSize: 21 }}>{icon}</div>{label}

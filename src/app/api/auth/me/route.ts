@@ -16,14 +16,24 @@ export async function GET(req: Request) {
 
   const { data: profile } = await svc
     .from("profiles")
-    .select("id, email, display_name, country, flagged")
+    .select("id, email, display_name, country, flagged, created_at")
     .eq("id", user.id)
     .maybeSingle();
   if (!profile) return NextResponse.json({ error: "Profile not found" }, { status: 404 });
   await settleTokens(svc, user.id);
+  const { data: device } = await svc
+    .from("devices")
+    .select("user_agent, first_seen_at, last_seen_at")
+    .eq("user_id", user.id)
+    .order("last_seen_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
   return NextResponse.json({
-    user: { id: profile.id, email: profile.email, displayName: profile.display_name, country: profile.country, flagged: profile.flagged },
+    user: { id: profile.id, email: profile.email, displayName: profile.display_name, country: profile.country, flagged: profile.flagged, createdAt: profile.created_at },
     points: await pointsSummary(svc, user.id),
     tokens: await tokensSummary(svc, user.id),
+    device: device
+      ? { userAgent: device.user_agent, firstSeenAt: device.first_seen_at, lastSeenAt: device.last_seen_at }
+      : null,
   });
 }
