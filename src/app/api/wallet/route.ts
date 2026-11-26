@@ -26,7 +26,9 @@ export const dynamic = "force-dynamic";
 // stored status has not been flipped.
 //   Available = sum('available' rows) + sum('pending' rows past available_at)
 //   Pending   = sum('pending' rows not yet due)
-// Other stored statuses ('consumed', 'held') count in neither balance.
+// Negative 'consumed' rows are payout/conversion debits: they offset
+// Available. Other stored statuses ('held', positive 'consumed') count
+// in neither balance.
 //
 // Conversion rates come from admin_settings (key 'conversion'), never
 // hardcoded in page maths. Fallback is the current anchor:
@@ -95,11 +97,15 @@ export async function GET(req: Request) {
 
   let available = 0;
   let pending = 0;
+  let spent = 0;
   for (const row of rows) {
     const eff = effectiveStatus(row, now);
-    if (eff === "available") available += row.amount;
+    if (row.status === "consumed" && row.amount < 0) spent += row.amount;
+    else if (eff === "available") available += row.amount;
     else if (eff === "pending") pending += row.amount;
   }
+  // Payout/conversion debits (negative 'consumed' rows) offset Available.
+  available = Math.max(0, available + spent);
 
   const history = rows.slice(0, 50).map((row) => ({
     kind: row.kind,

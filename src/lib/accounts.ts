@@ -3,8 +3,14 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 export async function pointsSummary(svc: SupabaseClient, userId: string) {
   const { data } = await svc.from("points_ledger").select("amount, status, available_at").eq("user_id", userId);
   const now = Date.now();
-  let pending = 0, available = 0;
+  let pending = 0, available = 0, spent = 0;
   for (const row of data ?? []) {
+    // Payout/conversion debits are negative rows with status 'consumed'
+    // (written by /api/payouts/request against Available). They offset
+    // Available — without this, a successful payout would not reduce the
+    // spendable balance and the same points could be requested twice.
+    // (Bug found + fixed 26 Nov 2026; no payout had succeeded before it.)
+    if (row.status === "consumed" && row.amount < 0) { spent += row.amount; continue; }
     // Effective balance: a pending row whose hold has passed counts as
     // Available (date-aware, read-only — the stored status is not flipped).
     const due = row.status === "available" ||
@@ -12,7 +18,7 @@ export async function pointsSummary(svc: SupabaseClient, userId: string) {
     if (due) available += row.amount;
     else if (row.status === "pending") pending += row.amount;
   }
-  return { pending, available };
+  return { pending, available: Math.max(0, available + spent) };
 }
 
 /** Returns the other user's id if this device already belongs to someone else. */
