@@ -5,6 +5,9 @@ export const GAMES = {
   pattern_recall: { label: "Pattern Recall", maxScore: 10000, minSecondsBetweenPlays: 20 },
   perfect_timing: { label: "Perfect Timing", maxScore: 4000, minSecondsBetweenPlays: 25 },
   bubble_shooter: { label: "Bubble Shooter", maxScore: 6000, minSecondsBetweenPlays: 80 },
+  minesweeper: { label: "Minesweeper", maxScore: 1500, minSecondsBetweenPlays: 30 },
+  fruit_slash: { label: "Fruit Slash", maxScore: 4000, minSecondsBetweenPlays: 50 },
+  maze_chase: { label: "Maze Chase", maxScore: 10000, minSecondsBetweenPlays: 60 },
 } as const;
 
 export type GameKey = keyof typeof GAMES;
