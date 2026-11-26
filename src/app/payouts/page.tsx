@@ -435,7 +435,7 @@ export default function PayoutsPage() {
           ["/hub", "🎮", "Games", false],
           ["/wallet", "👛", "Wallet", false],
           ["/tournament", "🏆", "Ranks", false],
-          ["/account", "👤", "Account", false],
+          ["/profile", "👤", "Account", false],
         ].map(([href, icon, label, active]) => (
           <a key={label as string} href={href as string} style={{ textDecoration: "none", textAlign: "center", color: active ? "#FBBF24" : "#BFDBFE", fontSize: 11, fontWeight: 800, minWidth: 56 }}>
             <div style={{ fontSize: 21 }}>{icon}</div>{label}
