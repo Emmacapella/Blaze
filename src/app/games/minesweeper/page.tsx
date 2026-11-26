@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import AdSlot from "@/components/AdSlot";
 
 // Minesweeper — Part 12. Classic 9×9 board, 10 mines.
 // Board is generated AFTER the first tap so the first tap is never a mine.
@@ -323,6 +324,8 @@ export default function MinesweeperPage() {
         </div>
       </div>
 
+      <AdSlot placement="top" />
+
       <div style={{ textAlign: "center", marginTop: 18 }}>
         <div style={{ fontSize: 40 }}>💣</div>
         <h1 style={{ margin: "4px 0", fontSize: 30 }}>Minesweeper</h1>
@@ -429,6 +432,8 @@ export default function MinesweeperPage() {
           </div>
         </div>
       )}
+
+      <AdSlot placement="bottom" />
     </main>
   );
 }
