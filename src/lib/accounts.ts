@@ -50,14 +50,20 @@ export async function tokensSummary(svc: SupabaseClient, userId: string) {
 }
 
 /**
- * How many tokens a user's settled ad revenue can still approve.
- * Emmanuel's model: the user is credited 45% of the ad revenue they
- * generated. A token's face value is one point (conversion anchor:
- * usdt per point from admin_settings). So:
- *   capacityTokens = floor(settledUsd * 0.45 / usdtPerPoint)
- *   remaining      = capacityTokens - tokens already converted
- * Example: $0.05 settled revenue, anchor 0.0005 USDT/pt ->
- * capacity 45 tokens -> 45 points credited.
+ * Token approval under Emmanuel's model (reformulated 26 Nov 2026):
+ * settled ad revenue approves tokens at FACE value (a token's face is one
+ * point = usdtPerPoint from the conversion anchor). Approved tokens then
+ * convert, and the user is CREDITED 45% of the converted amount — Blaze's
+ * share is taken at conversion. So:
+ *   approvableTokens  = floor(settledUsd / usdtPerPoint)
+ *   creditablePoints  = floor(settledUsd * 0.45 / usdtPerPoint)
+ *   creditedPoints    = points already credited from token conversions
+ *                       (points_ledger rows with source_ref "token:<id>")
+ *   remainingCredit   = creditablePoints - creditedPoints
+ * Example (Emmanuel's): $1.00 settled, 3,000 tokens due -> 2,000 tokens
+ * approved at face, credited = 45% x 2,000 = 900 points; the whole 3,000
+ * still convert (see settleTokens), the excess simply adds no credit —
+ * tokens can never be paid faster than the revenue that backs them.
  */
 export async function approvalCapacity(svc: SupabaseClient, userId: string) {
   const { data: rev } = await svc.from("revenue_records").select("settled_usd").eq("user_id", userId);
@@ -66,25 +72,33 @@ export async function approvalCapacity(svc: SupabaseClient, userId: string) {
   const usdt = typeof conv?.value?.usdt === "number" ? conv.value.usdt : 0.5;
   const pts = typeof conv?.value?.points === "number" ? conv.value.points : 1000;
   const usdtPerPoint = usdt / pts;
-  const capacityTokens = usdtPerPoint > 0 ? Math.floor((settledUsd * 0.45) / usdtPerPoint) : 0;
-  const { converted } = await tokensSummary(svc, userId);
+  const approvableTokens = usdtPerPoint > 0 ? Math.floor(settledUsd / usdtPerPoint) : 0;
+  const creditablePoints = usdtPerPoint > 0 ? Math.floor((settledUsd * 0.45) / usdtPerPoint) : 0;
+  const { data: creditedRows } = await svc
+    .from("points_ledger").select("amount")
+    .eq("user_id", userId).like("source_ref", "token:%");
+  const creditedPoints = (creditedRows ?? []).reduce((sum, r) => sum + Number(r.amount || 0), 0);
   return {
     settledUsd,
-    capacityTokens,
-    convertedTokens: converted,
-    remainingTokens: Math.max(0, capacityTokens - converted),
+    usdtPerPoint,
+    approvableTokens,
+    creditablePoints,
+    creditedPoints,
+    remainingCreditPoints: Math.max(0, creditablePoints - creditedPoints),
   };
 }
 
 /**
- * Convert a user's due tokens into points, 1 token = 1 point — but ONLY
- * as many as their settled ad revenue approves (see approvalCapacity).
- * A token is due when its hold (available_at) has passed. Whole token
- * rows convert oldest-first; a row larger than the remaining capacity
- * waits. Token rows keep their gross amounts, so per-user tracking shows
- * tokens earned -> tokens approved/converted -> points credited, and the
- * points credited always equal 45% of the revenue that backed them.
- * Idempotent via the unique points source_ref "token:<id>".
+ * Convert a user's due tokens into points under Emmanuel's model:
+ * revenue approves tokens at face value; the user is credited 45% of the
+ * converted amount. Settlement SWEEPS all due token rows (oldest first):
+ * every due row is marked converted, and points are credited per row at
+ * 45% of its amount until the user's remaining credit (45% of their
+ * settled revenue, minus what they were already credited) runs out —
+ * rows past that point convert with no credit, so a batch like
+ * 3,000 tokens against $1 of revenue converts in full and credits
+ * exactly 900 points. Idempotent via the unique points
+ * source_ref "token:<id>".
  */
 export type TokenSettlement = {
   mode: "timed_auto" | "revenue";
@@ -96,9 +110,11 @@ export type TokenSettlement = {
  * Token settlement config (admin_settings key "token_settlement").
  * TEMPORARY DEFAULT (Emmanuel, 25 Nov 2026, "just for now"): while no real
  * ad revenue flows yet, tokens settle automatically 3 hours after they are
- * earned, crediting 45% of the token amount as points. When Part 8 revenue
- * lands, set the setting to {"mode": "revenue"} and approval becomes fully
- * revenue-gated (approvalCapacity) with 1 token = 1 point.
+ * earned, crediting a percentage of the token amount as points — 45%
+ * originally, trimmed to 20% on 26 Nov 2026 so interim credit stays closer
+ * to what users' ads plausibly generate. When Part 8 revenue lands, set
+ * the setting to {"mode": "revenue"}: approval becomes fully revenue-gated
+ * under Emmanuel's formulation (face-value approval, 45% credited).
  */
 export async function getTokenSettlement(svc: SupabaseClient): Promise<TokenSettlement> {
   const { data } = await svc.from("admin_settings").select("value").eq("key", "token_settlement").maybeSingle();
@@ -106,7 +122,7 @@ export async function getTokenSettlement(svc: SupabaseClient): Promise<TokenSett
   return {
     mode: v.mode === "revenue" ? "revenue" : "timed_auto",
     autoAfterHours: typeof v.auto_after_hours === "number" ? v.auto_after_hours : 3,
-    creditPercent: typeof v.credit_percent === "number" ? v.credit_percent : 45,
+    creditPercent: typeof v.credit_percent === "number" ? v.credit_percent : 20,
   };
 }
 
@@ -135,8 +151,9 @@ export async function settleTokens(svc: SupabaseClient, userId: string) {
     }
     return;
   }
-  const { remainingTokens } = await approvalCapacity(svc, userId);
-  if (remainingTokens <= 0) return;
+  const cap = await approvalCapacity(svc, userId);
+  // No settled revenue at all -> nothing is approved, nothing converts.
+  if (cap.settledUsd <= 0) return;
   const { data: due } = await svc
     .from("tokens_ledger")
     .select("id, kind, amount")
@@ -144,16 +161,18 @@ export async function settleTokens(svc: SupabaseClient, userId: string) {
     .eq("status", "pending")
     .lte("available_at", new Date().toISOString())
     .order("created_at", { ascending: true });
-  let remaining = remainingTokens;
+  let remainingCredit = cap.remainingCreditPoints;
   for (const row of due ?? []) {
-    if (row.amount > remaining) continue;
-    const { error: insErr } = await svc.from("points_ledger").insert({
-      user_id: userId, kind: row.kind, amount: row.amount,
-      status: "available", available_at: new Date().toISOString(),
-      source_ref: `token:${row.id}`,
-    });
-    if (insErr && !String(insErr.message).includes("duplicate")) continue;
-    const { error: updErr } = await svc.from("tokens_ledger").update({ status: "converted" }).eq("id", row.id).eq("status", "pending");
-    if (!updErr) remaining -= row.amount;
+    const credit = Math.max(0, Math.min(Math.floor(row.amount * 0.45), remainingCredit));
+    if (credit > 0) {
+      const { error: insErr } = await svc.from("points_ledger").insert({
+        user_id: userId, kind: row.kind, amount: credit,
+        status: "available", available_at: new Date().toISOString(),
+        source_ref: `token:${row.id}`,
+      });
+      if (insErr && !String(insErr.message).includes("duplicate")) continue;
+      remainingCredit -= credit;
+    }
+    await svc.from("tokens_ledger").update({ status: "converted" }).eq("id", row.id).eq("status", "pending");
   }
 }

@@ -117,9 +117,10 @@ export async function GET(req: Request) {
   const tokens = await tokensSummary(svc, user.id);
   const cap = await approvalCapacity(svc, user.id);
   const approval = {
-    capacityTokens: cap.capacityTokens,
-    convertedTokens: cap.convertedTokens,
-    remainingTokens: cap.remainingTokens,
+    approvableTokens: cap.approvableTokens,
+    creditablePoints: cap.creditablePoints,
+    creditedPoints: cap.creditedPoints,
+    remainingCreditPoints: cap.remainingCreditPoints,
   };
   const { data: tokenData } = await svc
     .from("tokens_ledger")
