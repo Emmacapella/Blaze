@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useReducer, useRef, useState } from "react";
+import AdSlot from "@/components/AdSlot";
 
 // Fruit Slash — Fruit-Ninja-style canvas slasher.
 // Fruits launch from the bottom with gravity + spin; the player slices by
@@ -481,6 +482,8 @@ export default function FruitSlashPage() {
         </div>
       </div>
 
+      <AdSlot placement="top" />
+
       <div style={{ textAlign: "center", marginTop: 18 }}>
         <div style={{ fontSize: 40 }}>⚔️</div>
         <h1 style={{ margin: "4px 0", fontSize: 30 }}>Fruit Slash</h1>
@@ -554,6 +557,8 @@ export default function FruitSlashPage() {
           </div>
         </div>
       )}
+
+      <AdSlot placement="bottom" />
     </main>
   );
 }
