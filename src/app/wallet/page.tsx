@@ -77,16 +77,19 @@ export default function WalletPage() {
   const pending = balances?.pending ?? 0;
   const rateLine = `${conversion.points.toLocaleString()} pts = ${fmtRateNum(conversion.usdt)} USDT = ${conversion.mb.toLocaleString()} MB`;
   const recentTokens = tokenHistory.slice(0, 8);
+  const availPct = balances && balances.total > 0 ? Math.round((balances.available / balances.total) * 100) : 0;
 
   return (
     <main className="shell">
       <style>{`
         .shell{width:min(480px,94vw);margin:0 auto;padding:28px 0 110px}
-        .wallet-grid{display:grid;grid-template-columns:1fr;gap:16px;margin-top:16px}
+        .wallet-grid{display:grid;grid-template-columns:1fr;gap:16px;margin-top:16px;grid-template-areas:"tokens" "history" "how" "rate"}
+        .a-tokens{grid-area:tokens}.a-history{grid-area:history}.a-how{grid-area:how}.a-rate{grid-area:rate}
+        .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:16px}
         body{background-color:#134E4A;background-image:linear-gradient(180deg,#0F766E 0%,#155E75 48%,#1E3A8A 100%);background-attachment:fixed}
         @media (min-width:900px){
           .shell{width:min(1140px,94vw);padding-top:36px}
-          .wallet-grid{grid-template-columns:1fr 1fr;gap:20px;align-items:start}
+          .wallet-grid{grid-template-columns:1fr 1fr;gap:20px;align-items:start;grid-template-areas:"tokens history" "how history" "rate history"}
           .bottom-nav{left:50% !important;right:auto !important;transform:translateX(-50%);width:660px;border:1px solid rgba(255,255,255,.35);border-bottom:none;border-radius:20px 20px 0 0}
         }
       `}</style>
@@ -127,10 +130,72 @@ export default function WalletPage() {
       )}
 
       {state === "ready" && balances && (
-        <div className="wallet-grid">
-          <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+        <>
+          {/* Profile header */}
+          <div style={{ display: "flex", alignItems: "center", gap: 12, background: "linear-gradient(90deg,#0D9488,#2563EB)", border: "1px solid rgba(255,255,255,.35)", borderRadius: 16, padding: "12px 16px" }}>
+            <div style={{ width: 46, height: 46, borderRadius: "50%", background: "linear-gradient(135deg,#f97316,#db2777)", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 900, fontSize: 19, color: "#fff", border: "2px solid #f59e0b", flexShrink: 0 }}>
+              {(user?.displayName || user?.email || "B").slice(0, 1).toUpperCase()}
+            </div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 900, fontSize: 17, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{user?.displayName || "Player"}</div>
+              <div style={{ color: "#DBEAFE", fontSize: 12.5, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                {[user?.email, user?.country].filter(Boolean).join(" · ")}
+              </div>
+            </div>
+            <span style={{ color: "#4ade80", fontSize: 12.5, fontWeight: 800, whiteSpace: "nowrap" }}>✓ Signed in{user?.flagged ? " · Flagged" : ""}</span>
+          </div>
+
+          {/* Balance hero */}
+          <div style={{ marginTop: 16, borderRadius: 20, padding: "20px 18px", background: "linear-gradient(120deg,#EA580C 0%,#DB2777 100%)", boxShadow: "0 14px 30px rgba(120,20,60,.45)" }}>
+            <div style={{ color: "#ffedd5", fontSize: 12, fontWeight: 800, letterSpacing: 1 }}>TOTAL POINTS</div>
+            <div style={{ fontSize: 38, fontWeight: 900, lineHeight: 1.1 }}>{balances.total.toLocaleString()} <span style={{ fontSize: 18 }}>pts</span></div>
+            <div style={{ display: "flex", gap: 12, marginTop: 14 }}>
+              <div style={{ flex: 1, background: "rgba(255,255,255,.22)", borderRadius: 14, padding: "12px 14px" }}>
+                <div style={{ color: "#bbf7d0", fontSize: 11.5, fontWeight: 800 }}>✓ AVAILABLE</div>
+                <div style={{ fontSize: 22, fontWeight: 900 }}>{available.toLocaleString()} pts</div>
+                <div style={{ color: "#e7e5e4", fontSize: 12.5 }}>≈ {fmtUsdt(balances.availableUsdt)} USDT · {fmtMb(balances.availableMb)} MB</div>
+              </div>
+              <div style={{ flex: 1, background: "rgba(255,255,255,.22)", borderRadius: 14, padding: "12px 14px" }}>
+                <div style={{ color: "#fde68a", fontSize: 11.5, fontWeight: 800 }}>⏳ PENDING</div>
+                <div style={{ fontSize: 22, fontWeight: 900 }}>{pending.toLocaleString()} pts</div>
+                <div style={{ color: "#e7e5e4", fontSize: 12.5 }}>≈ {fmtUsdt(balances.pendingUsdt)} USDT · {fmtMb(balances.pendingMb)} MB</div>
+              </div>
+            </div>
+            <div style={{ marginTop: 14 }}>
+              <div style={{ display: "flex", height: 10, borderRadius: 999, overflow: "hidden", background: "rgba(255,255,255,.25)" }}>
+                <div style={{ width: `${availPct}%`, background: "linear-gradient(90deg,#22C55E,#4ADE80)" }} />
+                <div style={{ flex: 1, background: "linear-gradient(90deg,#F59E0B,#FBBF24)" }} />
+              </div>
+              <div style={{ display: "flex", justifyContent: "space-between", color: "#ffedd5", fontSize: 12, marginTop: 6, fontWeight: 700 }}>
+                <span>● {availPct}% available</span>
+                <span>● {balances.total > 0 ? 100 - availPct : 0}% pending</span>
+              </div>
+            </div>
+            <p style={{ color: "#ffedd5", fontSize: 12.5, margin: "12px 0 0" }}>Points come from your tokens once they're approved — see Tokens below.</p>
+            <div style={{ display: "flex", gap: 10, marginTop: 14 }}>
+              <a href="/payouts" style={{ flex: 1, textAlign: "center", background: "#FAFAF9", color: "#9D174D", fontWeight: 900, padding: "12px", borderRadius: 12, textDecoration: "none", fontSize: 14.5 }}>💸 Convert points</a>
+              <a href="/hub" style={{ flex: 1, textAlign: "center", background: "rgba(255,255,255,.16)", color: "#fff", fontWeight: 900, padding: "12px", borderRadius: 12, textDecoration: "none", fontSize: 14.5, border: "1px solid rgba(255,255,255,.55)" }}>🎮 Play games</a>
+            </div>
+          </div>
+
+          {/* Quick actions */}
+          <div className="tiles">
+            {[
+              ["/payouts", "💸", "Convert"],
+              ["#tokens", "🪙", "Tokens"],
+              ["/tournament", "🏆", "Ranks"],
+              ["/account", "🎮", "Lobby"],
+            ].map(([href, icon, label]) => (
+              <a key={label} href={href} style={{ background: "linear-gradient(165deg,#155E75,#1D4ED8)", border: "1px solid rgba(255,255,255,.35)", borderRadius: 14, padding: "12px 4px", textAlign: "center", color: "#fff", textDecoration: "none", fontSize: 12, fontWeight: 800 }}>
+                <div style={{ fontSize: 22, marginBottom: 4 }}>{icon}</div>
+                {label}
+              </a>
+            ))}
+          </div>
+
+          <div className="wallet-grid">
             {/* Tokens */}
-            <div style={{ ...card, border: "1px solid #FCD34D", background: "linear-gradient(160deg,#D97706,#B45309)" }}>
+            <div id="tokens" className="a-tokens" style={{ ...card, border: "1px solid #FCD34D", background: "linear-gradient(160deg,#D97706,#B45309)" }}>
               <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between" }}>
                 <h2 style={{ fontSize: 17, margin: 0 }}>🪙 Tokens</h2>
                 <span style={{ color: "#FEF3C7", fontSize: 12, fontWeight: 700 }}>EARNED IN GAMES & ADS</span>
@@ -177,39 +242,45 @@ export default function WalletPage() {
               )}
             </div>
 
-            {/* Balances */}
-            <div style={{ borderRadius: 20, padding: "20px 18px", background: "linear-gradient(120deg,#EA580C 0%,#DB2777 100%)", boxShadow: "0 14px 30px rgba(120,20,60,.45)" }}>
-              <div style={{ color: "#ffedd5", fontSize: 12, fontWeight: 800, letterSpacing: 1 }}>TOTAL POINTS</div>
-              <div style={{ fontSize: 38, fontWeight: 900, lineHeight: 1.1 }}>{balances.total.toLocaleString()} <span style={{ fontSize: 18 }}>pts</span></div>
-              <div style={{ display: "flex", gap: 12, marginTop: 14 }}>
-                <div style={{ flex: 1, background: "rgba(255,255,255,.22)", borderRadius: 14, padding: "12px 14px" }}>
-                  <div style={{ color: "#bbf7d0", fontSize: 11.5, fontWeight: 800 }}>✓ AVAILABLE</div>
-                  <div style={{ fontSize: 22, fontWeight: 900 }}>{available.toLocaleString()} pts</div>
-                  <div style={{ color: "#e7e5e4", fontSize: 12.5 }}>≈ {fmtUsdt(balances.availableUsdt)} USDT · {fmtMb(balances.availableMb)} MB</div>
+            {/* History */}
+            <div id="history" className="a-history" style={{ ...card, background: "linear-gradient(165deg,#3730A3,#312E81)", border: "1px solid rgba(255,255,255,.4)" }}>
+              <h2 style={{ fontSize: 17, margin: "0 0 6px" }}>Points history</h2>
+              {history.length === 0 && (
+                <div style={{ color: "#C7D2FE", fontSize: 14, padding: "14px 0 8px" }}>
+                  No points yet — they arrive here when your tokens convert. <a href="/games/stroop-rush" style={{ fontWeight: 800 }}>Play a game</a> to start earning tokens.
                 </div>
-                <div style={{ flex: 1, background: "rgba(255,255,255,.22)", borderRadius: 14, padding: "12px 14px" }}>
-                  <div style={{ color: "#fde68a", fontSize: 11.5, fontWeight: 800 }}>⏳ PENDING</div>
-                  <div style={{ fontSize: 22, fontWeight: 900 }}>{pending.toLocaleString()} pts</div>
-                  <div style={{ color: "#e7e5e4", fontSize: 12.5 }}>≈ {fmtUsdt(balances.pendingUsdt)} USDT · {fmtMb(balances.pendingMb)} MB</div>
-                </div>
-              </div>
-              <p style={{ color: "#ffedd5", fontSize: 12.5, margin: "12px 0 0" }}>Points come from your tokens once they're approved — see Tokens above.</p>
+              )}
+              {history.map((row, i) => {
+                const fromTokens = !!row.sourceRef && row.sourceRef.startsWith("token:");
+                const meta = fromTokens
+                  ? { icon: "🪙", label: "Tokens converted to points" }
+                  : (KIND_LABEL[row.kind] ?? { icon: "•", label: row.kind });
+                const isPending = row.status === "pending";
+                return (
+                  <div key={i} style={{ display: "flex", alignItems: "center", gap: 12, padding: "11px 0", borderBottom: i < history.length - 1 ? "1px solid rgba(255,255,255,.25)" : "none" }}>
+                    <span style={{ width: 40, height: 40, borderRadius: 12, background: "rgba(255,255,255,.18)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 19, flexShrink: 0 }}>{meta.icon}</span>
+                    <span style={{ flex: 1, minWidth: 0 }}>
+                      <span style={{ display: "block", fontWeight: 700, fontSize: 14.5 }}>{meta.label}</span>
+                      <span style={{ color: "#C7D2FE", fontSize: 12.5 }}>
+                        {fmtDate(row.createdAt)}
+                        {isPending && row.availableAt ? ` · clears ${fmtDate(row.availableAt)}` : ""}
+                      </span>
+                    </span>
+                    <span style={{ textAlign: "right" }}>
+                      <span style={{ display: "block", fontWeight: 900, color: row.amount >= 0 ? "#4ade80" : "#fca5a5" }}>
+                        {row.amount >= 0 ? "+" : ""}{row.amount.toLocaleString()} pts
+                      </span>
+                      <span style={{ fontSize: 11, fontWeight: 800, color: isPending ? "#fbbf24" : row.status === "available" ? "#4ade80" : "#C7D2FE", textTransform: "uppercase", letterSpacing: .4 }}>
+                        {row.status}
+                      </span>
+                    </span>
+                  </div>
+                );
+              })}
             </div>
 
-            {/* Convert */}
-            <a href="/payouts" style={{ display: "flex", alignItems: "center", gap: 14, borderRadius: 18, padding: "16px", background: "linear-gradient(120deg,#059669,#16A34A)", border: "1px solid #6EE7B7", textDecoration: "none", color: "#fafaf9" }}>
-              <span style={{ fontSize: 34 }}>💸</span>
-              <span style={{ flex: 1 }}>
-                <span style={{ display: "block", fontWeight: 900, fontSize: 16 }}>Convert points → data or USDT</span>
-                <span style={{ color: "#ECFDF5", fontSize: 13 }}>
-                  {available > 0 ? `${available.toLocaleString()} pts available to convert` : "No available points yet — your tokens convert once approved, usually within a few hours"}
-                </span>
-              </span>
-              <span style={{ fontWeight: 900, fontSize: 18 }}>→</span>
-            </a>
-
             {/* How points work */}
-            <div style={{ ...card, background: "linear-gradient(165deg,#6D28D9,#4C1D95)", border: "1px solid rgba(255,255,255,.4)" }}>
+            <div className="a-how" style={{ ...card, background: "linear-gradient(165deg,#6D28D9,#4C1D95)", border: "1px solid rgba(255,255,255,.4)" }}>
               <h2 style={{ fontSize: 17, margin: "0 0 12px" }}>How it works</h2>
               {[
                 ["1️⃣", "Earn tokens", "Play games and finish rewarded ads — tokens land in your wallet straight away."],
@@ -227,7 +298,7 @@ export default function WalletPage() {
             </div>
 
             {/* Conversion rate */}
-            <div style={{ ...card, background: "linear-gradient(165deg,#BE185D,#9D174D)", border: "1px solid rgba(255,255,255,.4)" }}>
+            <div className="a-rate" style={{ ...card, background: "linear-gradient(165deg,#BE185D,#9D174D)", border: "1px solid rgba(255,255,255,.4)" }}>
               <h2 style={{ fontSize: 17, margin: "0 0 8px" }}>Conversion rate</h2>
               <div style={{ fontSize: 20, fontWeight: 900, color: "#FDE68A" }}>{rateLine}</div>
               <p style={{ color: "#E0F2FE", fontSize: 13, margin: "8px 0 0" }}>
@@ -235,44 +306,7 @@ export default function WalletPage() {
               </p>
             </div>
           </div>
-
-          {/* History */}
-          <div style={{ ...card, background: "linear-gradient(165deg,#3730A3,#312E81)", border: "1px solid rgba(255,255,255,.4)" }}>
-            <h2 style={{ fontSize: 17, margin: "0 0 6px" }}>Points history</h2>
-            {history.length === 0 && (
-              <div style={{ color: "#C7D2FE", fontSize: 14, padding: "14px 0 8px" }}>
-                No points yet — they arrive here when your tokens convert. <a href="/games/stroop-rush" style={{ fontWeight: 800 }}>Play a game</a> to start earning tokens.
-              </div>
-            )}
-            {history.map((row, i) => {
-              const fromTokens = !!row.sourceRef && row.sourceRef.startsWith("token:");
-              const meta = fromTokens
-                ? { icon: "🪙", label: "Tokens converted to points" }
-                : (KIND_LABEL[row.kind] ?? { icon: "•", label: row.kind });
-              const isPending = row.status === "pending";
-              return (
-                <div key={i} style={{ display: "flex", alignItems: "center", gap: 12, padding: "11px 0", borderBottom: i < history.length - 1 ? "1px solid rgba(255,255,255,.25)" : "none" }}>
-                  <span style={{ width: 40, height: 40, borderRadius: 12, background: "rgba(255,255,255,.18)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 19, flexShrink: 0 }}>{meta.icon}</span>
-                  <span style={{ flex: 1, minWidth: 0 }}>
-                    <span style={{ display: "block", fontWeight: 700, fontSize: 14.5 }}>{meta.label}</span>
-                    <span style={{ color: "#C7D2FE", fontSize: 12.5 }}>
-                      {fmtDate(row.createdAt)}
-                      {isPending && row.availableAt ? ` · clears ${fmtDate(row.availableAt)}` : ""}
-                    </span>
-                  </span>
-                  <span style={{ textAlign: "right" }}>
-                    <span style={{ display: "block", fontWeight: 900, color: row.amount >= 0 ? "#4ade80" : "#fca5a5" }}>
-                      {row.amount >= 0 ? "+" : ""}{row.amount.toLocaleString()} pts
-                    </span>
-                    <span style={{ fontSize: 11, fontWeight: 800, color: isPending ? "#fbbf24" : row.status === "available" ? "#4ade80" : "#C7D2FE", textTransform: "uppercase", letterSpacing: .4 }}>
-                      {row.status}
-                    </span>
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        </>
       )}
 
       {(state === "guest" || state === "error") && (
