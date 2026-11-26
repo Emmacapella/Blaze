@@ -56,6 +56,7 @@ export default function AccountPage() {
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const [fp, setFp] = useState("");
+  const [checking, setChecking] = useState(true);
 
   useEffect(() => {
     setFp(fingerprint());
@@ -66,21 +67,23 @@ export default function AccountPage() {
       // refreshed by the server, so ask for a fresh login.
       localStorage.removeItem("blaze_user");
       setMsg("Please log in again to sync your points.");
+      setChecking(false);
       return;
     }
     if (token) {
-      // A token exists: the server is the source of truth. The cached user
-      // may render as a brief placeholder, but the final state on every
-      // mount/refresh MUST come from a fresh /api/auth/me response —
-      // never from localStorage, and never from the HTTP cache.
-      if (raw) {
-        try { setUser(JSON.parse(raw) as BlazeUser); } catch { /* corrupt cache must not block the re-fetch */ }
-      }
+      // A token exists: stay in the checking/loading state until a fresh
+      // /api/auth/me response resolves — the server is the source of truth,
+      // never localStorage and never the HTTP cache. Only then do we show
+      // the lobby (success) or the sign-in form (401 / no user).
       fetch(`/api/auth/me`, { cache: "no-store", headers: { Authorization: `Bearer ${token}` } }).then(r => r.json()).then(d => {
         if (d.user) { setUser(d.user); if (d.points) setPoints(d.points); if (d.tokens) setTokens(d.tokens); localStorage.setItem("blaze_user", JSON.stringify(d.user)); }
         else { localStorage.removeItem("blaze_user"); localStorage.removeItem("blaze_token"); setUser(null); setPoints({ pending: 0, available: 0 }); setTokens({ pending: 0, converted: 0 }); }
-      }).catch(() => {});
+        setChecking(false);
+      }).catch(() => { setChecking(false); setMsg("Couldn\'t verify your session — check your connection and refresh."); });
+      return;
     }
+    // No token at all: signed out — show sign-in immediately.
+    setChecking(false);
   }, []);
 
   async function submit() {
@@ -104,6 +107,17 @@ export default function AccountPage() {
     localStorage.removeItem("blaze_user");
     localStorage.removeItem("blaze_token");
     setUser(null); setPassword(""); setMsg(""); setTokens({ pending: 0, converted: 0 }); setPoints({ pending: 0, available: 0 });
+  }
+
+  if (checking) {
+    return (
+      <main style={{ minHeight: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 18, background: "linear-gradient(180deg,#2D1B69 0%,#5B21B6 48%,#86198F 100%)", color: "#fafaf9" }}>
+        <style>{`@keyframes blaze-spin{to{transform:rotate(360deg)}}`}</style>
+        <div style={{ fontSize: 30, fontWeight: 800 }}>🔥 BLAZE</div>
+        <div style={{ width: 44, height: 44, borderRadius: "50%", border: "4px solid rgba(255,255,255,.25)", borderTopColor: "#F59E0B", animation: "blaze-spin 0.8s linear infinite" }} />
+        <div style={{ color: "#EDE9FE", fontSize: 14, fontWeight: 600 }}>Loading your lobby…</div>
+      </main>
+    );
   }
 
   return (
