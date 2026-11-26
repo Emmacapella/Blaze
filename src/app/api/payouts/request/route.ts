@@ -44,6 +44,22 @@ const FALLBACK_MINIMUMS = { usdt: 10000, naira: 7463, data: 552 } as const;
 // request time (admin-adjustable). 1340 is only the fallback if absent.
 const FALLBACK_NAIRA_PER_USDT = 1340;
 
+// Tiered data bundles (Emmanuel, 26 Nov 2026): data payouts are
+// bundle-based, not free-amount. The live table is the admin_settings key
+// "data_bundles" (same shape as GET /api/public-config's dataBundles);
+// this is only the fallback if that key is somehow absent.
+type DataBundle = { network: string; gb: number; points: number; validity: string };
+const FALLBACK_DATA_BUNDLES: DataBundle[] = [
+  { network: "MTN", gb: 1, points: 552, validity: "30 days" },
+  { network: "MTN", gb: 5, points: 2239, validity: "30 days" },
+  { network: "Airtel", gb: 1, points: 552, validity: "3 days" },
+  { network: "Airtel", gb: 3, points: 1194, validity: "7 days" },
+  { network: "Glo", gb: 1, points: 552, validity: "30 days" },
+  { network: "9mobile", gb: 1, points: 552, validity: "30 days" },
+];
+// Sanity floor for any data bundle's points cost (the 1 GB price).
+const DATA_FLOOR_POINTS = 552;
+
 type Method = "usdt" | "naira" | "data";
 const LEDGER_KIND: Record<Method, string> = {
   usdt: "convert_usdt",
@@ -129,19 +145,12 @@ export async function POST(req: Request) {
   if (method !== "usdt" && method !== "naira" && method !== "data") {
     return NextResponse.json({ error: "Choose a payout method: usdt, naira or data." }, { status: 400 });
   }
-  const points = body.points;
-  if (typeof points !== "number" || !Number.isInteger(points) || points <= 0) {
-    return NextResponse.json({ error: "Points must be a positive whole number." }, { status: 400 });
-  }
-
-  const checked = validateDestination(method, body.destination);
-  if ("error" in checked) return NextResponse.json({ error: checked.error }, { status: 400 });
-
-  // Rates + minimums + (possible) naira rate — ALL from admin_settings.
+  // Rates + minimums + naira rate + data bundles — ALL from admin_settings.
   const { data: settings } = await svc.from("admin_settings").select("key, value").in("key", [
     "conversion",
     "min_payout_usdt_points", "min_payout_naira_points", "min_payout_data_points",
     "naira_per_usdt", "usdt_naira_rate", "naira_rate", "exchange_rate_naira",
+    "data_bundles",
   ]);
   const map = new Map((settings ?? []).map((r) => [r.key, r.value]));
   const convRaw = map.get("conversion") as { points?: unknown; usdt?: unknown; mb?: unknown; nairaPerUsdt?: unknown; naira_per_usdt?: unknown } | undefined;
@@ -159,25 +168,59 @@ export async function POST(req: Request) {
     naira: numSetting("min_payout_naira_points", FALLBACK_MINIMUMS.naira),
     data: numSetting("min_payout_data_points", FALLBACK_MINIMUMS.data),
   };
-  if (points < minimums[method]) {
-    return NextResponse.json(
-      { error: `Minimum for ${method} payouts is ${minimums[method].toLocaleString()} points.` },
-      { status: 400 },
-    );
-  }
+  const checked = validateDestination(method, body.destination);
+  if ("error" in checked) return NextResponse.json({ error: checked.error }, { status: 400 });
 
   // Value — recomputed server-side only. Client-sent values are ignored.
   const usdtPerPoint = conversion.usdt / conversion.points;
-  const mbPerPoint = conversion.mb / conversion.points;
+  let points: number;
   let amountValue: number;
   let unit: "USDT" | "NGN" | "MB";
-  if (method === "usdt") {
-    amountValue = +(points * usdtPerPoint).toFixed(4);
-    unit = "USDT";
-  } else if (method === "data") {
-    amountValue = +(points * mbPerPoint).toFixed(2);
+  let finalDest: Record<string, string | number> = checked.dest;
+  if (method === "data") {
+    // Bundle-based: the client names {network, gb}; the server finds the
+    // exact bundle in admin_settings "data_bundles" and debits ITS points
+    // — a client-sent points amount for data is never trusted or used.
+    const rawDest = (body.destination && typeof body.destination === "object" ? body.destination : {}) as Record<string, unknown>;
+    const gbRaw = (body as Record<string, unknown>).gb ?? rawDest.gb;
+    const gb = typeof gbRaw === "number" ? gbRaw : Number(gbRaw);
+    const bundlesRaw = map.get("data_bundles");
+    const bundles: DataBundle[] = Array.isArray(bundlesRaw)
+      ? (bundlesRaw.filter((b) => b && typeof b === "object" &&
+          typeof (b as DataBundle).network === "string" &&
+          typeof (b as DataBundle).gb === "number" &&
+          typeof (b as DataBundle).points === "number") as DataBundle[])
+      : [];
+    const table = bundles.length > 0 ? bundles : FALLBACK_DATA_BUNDLES;
+    const bundle = table.find((b) => b.network === checked.dest.network && b.gb === gb);
+    if (!bundle) {
+      return NextResponse.json({ error: "Choose one of the available data bundles for your network." }, { status: 400 });
+    }
+    if (bundle.points < DATA_FLOOR_POINTS) {
+      return NextResponse.json({ error: "That data bundle is not available." }, { status: 400 });
+    }
+    points = bundle.points;
+    amountValue = bundle.gb * 1024; // MB, for the wallet history feed
     unit = "MB";
+    // Record the exact bundle on the request so fulfilment knows which
+    // plan to buy (network + GB + validity ride in the destination).
+    finalDest = { ...checked.dest, gb: bundle.gb, validity: bundle.validity };
   } else {
+    const p = body.points;
+    if (typeof p !== "number" || !Number.isInteger(p) || p <= 0) {
+      return NextResponse.json({ error: "Points must be a positive whole number." }, { status: 400 });
+    }
+    points = p;
+    if (points < minimums[method]) {
+      return NextResponse.json(
+        { error: `Minimum for ${method} payouts is ${minimums[method].toLocaleString()} points.` },
+        { status: 400 },
+      );
+    }
+    if (method === "usdt") {
+      amountValue = +(points * usdtPerPoint).toFixed(4);
+      unit = "USDT";
+    } else {
     // Naira: rate read from admin_settings at request time — the
     // "naira_per_usdt" key (admin-adjustable). Fallback 1340 only if the
     // key is somehow absent. Naira value = points × USDT-per-point × rate.
@@ -186,10 +229,11 @@ export async function POST(req: Request) {
       map.get("naira_rate"), map.get("exchange_rate_naira"),
       convRaw?.nairaPerUsdt, convRaw?.naira_per_usdt,
     ];
-    const found = candidates.find((v) => typeof v === "number" && v > 0) as number | undefined;
-    const nairaPerUsdt = found ?? FALLBACK_NAIRA_PER_USDT;
-    amountValue = +(points * usdtPerPoint * nairaPerUsdt).toFixed(2);
-    unit = "NGN";
+      const found = candidates.find((v) => typeof v === "number" && v > 0) as number | undefined;
+      const nairaPerUsdt = found ?? FALLBACK_NAIRA_PER_USDT;
+      amountValue = +(points * usdtPerPoint * nairaPerUsdt).toFixed(2);
+      unit = "NGN";
+    }
   }
 
   // Balance: settle due tokens first (same as /api/wallet), then recompute
@@ -209,7 +253,7 @@ export async function POST(req: Request) {
       method,
       amount_points: points,
       amount_value: amountValue,
-      destination: checked.dest,
+      destination: finalDest,
       status: "pending",
     })
     .select("id, created_at")
@@ -241,7 +285,7 @@ export async function POST(req: Request) {
         amountPoints: points,
         amountValue,
         unit,
-        destination: checked.dest,
+        destination: finalDest,
         status: "pending",
         createdAt: requestRow.created_at,
       },
