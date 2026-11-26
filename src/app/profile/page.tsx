@@ -134,12 +134,10 @@ export default function ProfilePage() {
     <main className="shell">
       <style>{`
         .shell{width:min(480px,94vw);margin:0 auto;padding:28px 0 48px}
-        .links-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
         body{background-color:#2D1B69;background-image:linear-gradient(180deg,#2D1B69 0%,#5B21B6 48%,#86198F 100%);background-attachment:fixed}
         input::placeholder{color:#DDD6FE}
         @media (min-width:900px){
           .shell{width:min(760px,94vw);padding-top:36px}
-          .links-row{grid-template-columns:repeat(4,1fr)}
           .bottom-nav{left:50% !important;right:auto !important;transform:translateX(-50%);width:660px;border:1px solid rgba(255,255,255,.35);border-bottom:none;border-radius:20px 20px 0 0}
         }
       `}</style>
@@ -208,14 +206,9 @@ export default function ProfilePage() {
             {pwMsg && (
               <div style={{ background: pwOk ? "rgba(22,163,74,.35)" : "rgba(127,29,29,.45)", border: "1px solid rgba(255,255,255,.45)", borderRadius: 10, padding: "9px 12px", marginBottom: 12, fontSize: 13.5 }}>{pwMsg}</div>
             )}
-            <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-              <button style={{ ...saveBtn, opacity: pwBusy || !currentPw || newPw.length < 8 || !confirmPw ? 0.55 : 1 }} disabled={pwBusy || !currentPw || newPw.length < 8 || !confirmPw} onClick={changePassword}>
-                {pwBusy ? "Changing…" : "Change password"}
-              </button>
-              <button onClick={signOut} style={{ background: "rgba(255,255,255,.16)", color: "#fff", border: "1px solid rgba(255,255,255,.5)", padding: "11px 20px", borderRadius: 10, fontWeight: 800, fontSize: 14, cursor: "pointer" }}>
-                Sign out
-              </button>
-            </div>
+            <button style={{ ...saveBtn, opacity: pwBusy || !currentPw || newPw.length < 8 || !confirmPw ? 0.55 : 1 }} disabled={pwBusy || !currentPw || newPw.length < 8 || !confirmPw} onClick={changePassword}>
+              {pwBusy ? "Changing…" : "Change password"}
+            </button>
           </div>
 
           {/* My device */}
@@ -239,20 +232,29 @@ export default function ProfilePage() {
             </p>
           </div>
 
-          {/* Quick links */}
-          <div className="links-row">
+          {/* Quick links — BC.Game-style grouped tappable rows */}
+          <div style={{ borderRadius: 16, marginBottom: 14, border: "1px solid rgba(255,255,255,.35)", background: "rgba(255,255,255,.10)", overflow: "hidden" }}>
             {[
-              ["/wallet", "👛", "Wallet & history"],
-              ["/payouts", "💸", "Withdraw"],
-              ["/tournament", "🏆", "Tournament"],
-              ["/account", "🎮", "Games lobby"],
-            ].map(([href, icon, label]) => (
-              <a key={label} href={href} style={{ background: "rgba(255,255,255,.14)", border: "1px solid rgba(255,255,255,.35)", borderRadius: 14, padding: "14px 10px", textAlign: "center", color: "#fff", textDecoration: "none" }}>
-                <div style={{ fontSize: 24 }}>{icon}</div>
-                <div style={{ fontWeight: 800, fontSize: 13, marginTop: 4 }}>{label}</div>
+              ["/wallet", "👛", "#0EA5E9", "Wallet & history", "Points, tokens & activity"],
+              ["/payouts", "💸", "#F59E0B", "Withdraw", "Data, naira or USDT"],
+              ["/tournament", "🏆", "#A855F7", "Tournament", "Weekly top 20 leaderboard"],
+              ["/account", "🎮", "#EC4899", "Games lobby", "All games"],
+            ].map(([href, icon, color, label, sub], i) => (
+              <a key={label} href={href} style={{ display: "flex", alignItems: "center", gap: 12, padding: "13px 16px", color: "#fff", textDecoration: "none", borderTop: i === 0 ? "none" : "1px solid rgba(255,255,255,.18)" }}>
+                <span style={{ width: 38, height: 38, borderRadius: "50%", background: color, display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 18, flexShrink: 0 }}>{icon}</span>
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  <span style={{ display: "block", fontWeight: 800, fontSize: 14.5 }}>{label}</span>
+                  <span style={{ display: "block", color: "#DDD6FE", fontSize: 12 }}>{sub}</span>
+                </span>
+                <span style={{ color: "#DDD6FE", fontSize: 20, fontWeight: 700 }}>›</span>
               </a>
             ))}
           </div>
+
+          {/* Log out — very bottom of the page, full width (BC.Game layout) */}
+          <button onClick={signOut} style={{ width: "100%", boxSizing: "border-box", background: "linear-gradient(90deg,#DC2626,#DB2777)", color: "#fff", border: "1px solid rgba(255,255,255,.4)", padding: "14px 20px", borderRadius: 12, fontWeight: 900, fontSize: 15, cursor: "pointer", marginBottom: 6 }}>
+            Log out
+          </button>
 
           {/* Bottom nav */}
           <nav className="bottom-nav" style={{ position: "fixed", left: 0, right: 0, bottom: 0, background: "rgba(46,16,101,.97)", borderTop: "1px solid rgba(255,255,255,.3)", display: "flex", justifyContent: "space-around", padding: "8px 4px 12px", zIndex: 50 }}>
