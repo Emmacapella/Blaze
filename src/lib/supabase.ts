@@ -34,11 +34,20 @@ export function supabaseConfig() {
   };
 }
 
+// CRITICAL (25 Nov 2026 split-brain root cause): Next.js caches fetch()
+// responses in its Data Cache, which persists ACROSS deployments. PostgREST
+// reads made through supabase-js are GET fetches — once cached, a route kept
+// serving a frozen snapshot of the database (old conversion rate, zero
+// tokens) no matter what changed in Supabase. Every Supabase client below
+// therefore fetches with cache: "no-store" so reads are always live.
+const noStoreFetch: typeof fetch = (input, init) =>
+  fetch(input, { ...init, cache: "no-store" });
+
 /** Browser/anon client — safe to expose, protected by Row Level Security. */
 export function createBrowserSupabase(): SupabaseClient | null {
   const { url, publicKey, hasUrl, hasPublicKey } = supabaseConfig();
   if (!hasUrl || !hasPublicKey) return null;
-  return createClient(url, publicKey);
+  return createClient(url, publicKey, { global: { fetch: noStoreFetch } });
 }
 
 /** Server-only client — bypasses RLS. Never import from client components. */
@@ -47,6 +56,7 @@ export function createServiceSupabase(): SupabaseClient | null {
   if (!hasUrl || !hasServiceKey) return null;
   return createClient(url, serviceKey, {
     auth: { autoRefreshToken: false, persistSession: false },
+    global: { fetch: noStoreFetch },
   });
 }
 
@@ -56,5 +66,6 @@ export function createAnonSupabase(): SupabaseClient | null {
   if (!hasUrl || !hasPublicKey) return null;
   return createClient(url, publicKey, {
     auth: { autoRefreshToken: false, persistSession: false },
+    global: { fetch: noStoreFetch },
   });
 }
