@@ -234,6 +234,7 @@ export default function AccountPage() {
               { href: "/games/stroop-rush", art: "⚡", name: "Stroop Rush", tag: "REACTION · 60S", badge: "STREAK ×5", grad: "linear-gradient(140deg,#7c3aed,#db2777)" },
               { href: "/games/pattern-recall", art: "🧠", name: "Pattern Recall", tag: "MEMORY · LEVELS", badge: "ENDLESS", grad: "linear-gradient(140deg,#0f766e,#22c55e)" },
               { href: "/games/perfect-timing", art: "🎯", name: "Perfect Timing", tag: "PRECISION · 1 TAP", badge: "BONUS ×4", grad: "linear-gradient(140deg,#ea580c,#dc2626)" },
+              { href: "/games/bubble-shooter", art: "🫧", name: "Bubble Shooter", tag: "ARCADE · AIM & POP", badge: "NEW", grad: "linear-gradient(140deg,#2563eb,#06b6d4,#ec4899)" },
               { href: "/tournament", art: "🏆", name: "Tournament", tag: "WEEKLY · TOP 20", badge: "USDT PRIZES", grad: "linear-gradient(140deg,#b45309,#eab308)" },
             ].map(g => (
               <a key={g.href} href={g.href} style={{ textDecoration: "none", color: "#fafaf9", borderRadius: 18, overflow: "hidden", background: "#1c1917", border: "1px solid #292524", display: "block" }}>
