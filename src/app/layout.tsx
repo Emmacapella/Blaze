@@ -1,10 +1,29 @@
 import "./globals.css";
 import type { ReactNode } from "react";
+import type { Metadata } from "next";
+import { SITE_NAME, SITE_URL, SITE_DESCRIPTION } from "@/lib/site";
 
-export const metadata = {
-  title: "Blaze — Play. Earn points. Convert to data or USDT.",
-  description: "Play light games, earn points, convert to mobile data or USDT. Weekly tournament, top 20 win USDT prizes.",
+export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
+  title: "Blaze — Play. Earn tokens. Convert to data or USDT.",
+  description: SITE_DESCRIPTION,
+  keywords: ["Blaze", "play and earn", "earn mobile data", "reward games", "USDT tournament", "free data Nigeria", "skill games"],
+  openGraph: {
+    title: "Blaze — Play. Earn tokens. Convert to data or USDT.",
+    description: SITE_DESCRIPTION,
+    url: SITE_URL,
+    siteName: SITE_NAME,
+    type: "website",
+  },
+  twitter: {
+    card: "summary",
+    title: "Blaze — Play. Earn tokens. Convert to data or USDT.",
+    description: SITE_DESCRIPTION,
+  },
+  icons: { icon: "/favicon.svg" },
 };
+
+export const viewport = { themeColor: "#7C3AED" };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
