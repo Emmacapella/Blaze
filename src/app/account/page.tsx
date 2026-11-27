@@ -170,6 +170,11 @@ export default function AccountPage() {
           )}
           <input style={input} placeholder="Email address" type="email" value={email} onChange={e => setEmail(e.target.value)} />
           <input style={input} placeholder={mode === "signup" ? "Create a password (6+ characters)" : "Your password"} type="password" value={password} onChange={e => setPassword(e.target.value)} />
+          {mode === "login" && (
+            <div style={{ textAlign: "right", margin: "-4px 0 12px" }}>
+              <a href="/forgot-password" style={{ color: "#FDE68A", fontWeight: 700, fontSize: 13.5, textDecoration: "none" }}>Forgot password?</a>
+            </div>
+          )}
           <button style={btn} disabled={busy || !email || password.length < 6} onClick={submit}>
             {busy ? "Please wait…" : mode === "signup" ? "Create my account" : "Log in"}
           </button>
