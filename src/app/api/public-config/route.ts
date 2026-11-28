@@ -25,18 +25,33 @@ const FALLBACK = {
   ],
 };
 
+// Healthy responses may be cached briefly at the edge: this is read by every
+// homepage/FAQ/about/payouts visit, and a rate change in admin showing up
+// ~30s later is fine (server routes re-read the real values themselves for
+// anything that moves points or money). Fallback responses are NEVER cached,
+// so an outage can't get "stuck" on the fallback numbers.
+const CACHE_OK = "public, max-age=0, s-maxage=30, stale-while-revalidate=120";
+const CACHE_NONE = "no-store";
+
 export async function GET() {
   const svc = createServiceSupabase();
-  if (!svc) return NextResponse.json(FALLBACK);
-  const { data } = await svc.from("admin_settings").select("key, value").in("key", [
+  if (!svc) return NextResponse.json(FALLBACK, { headers: { "Cache-Control": CACHE_NONE, "X-Config-Source": "fallback" } });
+  const { data, error } = await svc.from("admin_settings").select("key, value").in("key", [
     "conversion", "min_convert_points", "min_payout_usdt_points", "min_payout_naira_points", "min_payout_data_points", "data_bundles",
   ]);
+  if (error) {
+    // Don't pass fallback numbers off as live ones silently.
+    console.error("[public-config] admin_settings read failed:", error.code ?? error.message);
+    return NextResponse.json(FALLBACK, { headers: { "Cache-Control": CACHE_NONE, "X-Config-Source": "fallback" } });
+  }
   const map = new Map((data ?? []).map((r) => [r.key, r.value]));
   const conv = map.get("conversion") as { points?: unknown; usdt?: unknown; mb?: unknown } | undefined;
   const num = (v: unknown, fallback: number) => (typeof v === "number" && v > 0 ? v : fallback);
   const bundlesRaw = map.get("data_bundles");
   const dataBundles = Array.isArray(bundlesRaw)
-    ? bundlesRaw.filter((b) => b && typeof b.network === "string" && typeof b.gb === "number" && typeof b.points === "number")
+    ? bundlesRaw.filter(
+        (b) => b && typeof b.network === "string" && Number.isFinite(b.gb) && b.gb > 0 && Number.isFinite(b.points) && b.points > 0,
+      )
     : FALLBACK.dataBundles;
   return NextResponse.json({
     dataBundles: dataBundles.length > 0 ? dataBundles : FALLBACK.dataBundles,
@@ -49,5 +64,5 @@ export async function GET() {
       payoutNairaPoints: num(map.get("min_payout_naira_points"), FALLBACK.minimums.payoutNairaPoints),
       payoutDataPoints: num(map.get("min_payout_data_points"), FALLBACK.minimums.payoutDataPoints),
     },
-  });
+  }, { headers: { "Cache-Control": CACHE_OK, "X-Config-Source": "live" } });
 }
