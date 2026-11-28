@@ -109,6 +109,7 @@ export default function MazeChasePage() {
   const [signedIn, setSignedIn] = useState(false);
   const [balance, setBalance] = useState<number | null>(null);
   const [best, setBest] = useState(0);
+  const [ready, setReady] = useState(false);
   const [hud, setHud] = useState({ score: 0, lives: 3, level: 1, pellets: 0 });
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const submitted = useRef(false);
@@ -623,6 +624,7 @@ export default function MazeChasePage() {
     }
     buildPellets();
     resetPositions(performance.now());
+    setReady(true);
     let raf = 0;
     const loop = (ts: number) => {
       const g = G.current;
@@ -712,6 +714,7 @@ export default function MazeChasePage() {
         .mc-canvas{width:100%;height:auto;display:block;border-radius:14px;border:1px solid #292524;touch-action:none;background:#0c0a09}
         .dpad-btn{background:#1c1917;border:1px solid #44403c;color:#fafaf9;border-radius:12px;font-size:19px;font-weight:900;padding:10px 0;cursor:pointer;user-select:none;-webkit-user-select:none}
         .dpad-btn:active{background:#292524;transform:scale(.96)}
+        .shell button:focus-visible,.shell a:focus-visible{outline:3px solid #facc15;outline-offset:2px;border-radius:8px}
       `}</style>
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -739,25 +742,30 @@ export default function MazeChasePage() {
             Steer with <b style={{ color: "#fafaf9" }}>swipe</b> on mobile or <b style={{ color: "#fafaf9" }}>arrow keys / WASD</b> on desktop.
           </p>
           {best > 0 && <div style={{ color: "#facc15", fontWeight: 800, marginBottom: 12 }}>Your best: {best}</div>}
-          <button onClick={start} style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, fontSize: 18, padding: "14px 42px", borderRadius: 12, cursor: "pointer" }}>▶ Start game</button>
+          <button onClick={start} aria-label="Start game" style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, fontSize: 18, padding: "14px 42px", borderRadius: 12, cursor: "pointer" }}>▶ Start game</button>
           {!signedIn && <p style={{ color: "#a8a29e", fontSize: 13.5, marginBottom: 0 }}>Playing as guest — <a href="/account" style={{ color: "#fb923c", fontWeight: 800 }}>sign in</a> to bank tokens from your scores.</p>}
         </div>
       )}
 
       {(phase === "playing" || phase === "done") && (
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 16, background: "#1c1917", border: "1px solid #292524", borderRadius: 14, padding: "10px 16px", fontWeight: 800, fontSize: 14.5 }}>
+        <div aria-live="polite" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 16, background: "#1c1917", border: "1px solid #292524", borderRadius: 14, padding: "10px 16px", fontWeight: 800, fontSize: 14.5 }}>
           <span style={{ color: "#fb923c" }}>Score {hud.score}</span>
-          <span>Lives {"🔥".repeat(Math.max(0, hud.lives)) || "—"}</span>
+          <span aria-label={`${hud.lives} lives left`}>Lives {"🔥".repeat(Math.max(0, hud.lives)) || "—"} <span aria-hidden="true">({hud.lives})</span></span>
           <span>Level {hud.level}</span>
         </div>
       )}
 
-      <div style={{ marginTop: 14 }} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-        <canvas ref={canvasRef} width={W} height={H} className="mc-canvas" />
+      <div style={{ marginTop: 14, position: "relative" }} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+        <canvas ref={canvasRef} width={W} height={H} className="mc-canvas" role="img" aria-label="Maze Chase game board: guide the Blaze flame to eat every pellet while avoiding the four shades. Steer with swipe, arrow keys, WASD, or the direction buttons below." />
+        {!ready && (
+          <div role="status" style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", background: "#0c0a09", borderRadius: 14, color: "#d6d3d1", fontWeight: 800, fontSize: 16 }}>
+            Loading game…
+          </div>
+        )}
       </div>
 
       {phase === "playing" && (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8, maxWidth: 240, margin: "14px auto 0" }}>
+        <div role="group" aria-label="Direction controls" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8, maxWidth: 240, margin: "14px auto 0" }}>
           <span />
           <button type="button" className="dpad-btn" aria-label="Up" onClick={() => onDPad("up")}>↑</button>
           <span />
@@ -783,8 +791,8 @@ export default function MazeChasePage() {
             {save.status === "error" && <span style={{ color: "#f87171" }}>Score couldn't be saved: {save.message}</span>}
           </div>
           <div style={{ display: "flex", gap: 10, justifyContent: "center", marginTop: 18 }}>
-            <button onClick={start} style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, padding: "12px 26px", borderRadius: 11, cursor: "pointer" }}>Play again</button>
-            <a href="/tournament" style={{ background: "#292524", color: "#fafaf9", fontWeight: 800, padding: "12px 22px", borderRadius: 11, textDecoration: "none" }}>Tournament</a>
+            <button onClick={start} aria-label="Play again" style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, padding: "12px 26px", borderRadius: 11, cursor: "pointer" }}>Play again</button>
+            <a href="/tournament" aria-label="Go to tournament" style={{ background: "#292524", color: "#fafaf9", fontWeight: 800, padding: "12px 22px", borderRadius: 11, textDecoration: "none" }}>Tournament</a>
           </div>
         </div>
       )}
