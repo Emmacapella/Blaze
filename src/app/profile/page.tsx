@@ -264,7 +264,7 @@ export default function ProfilePage() {
               ["/hub", "🎮", "Games", false],
               ["/wallet", "👛", "Wallet", false],
               ["/tournament", "🏆", "Ranks", false],
-              ["/profile", "👤", "Account", true],
+              ["/profile", "👤", "Profile", true],
             ].map(([href, icon, label, active]) => (
               <a key={label as string} href={href as string} style={{ textDecoration: "none", textAlign: "center", color: active ? "#FBBF24" : "#C4B5FD", fontSize: 11, fontWeight: 800, minWidth: 56 }}>
                 <div style={{ fontSize: 21 }}>{icon}</div>{label}

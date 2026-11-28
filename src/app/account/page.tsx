@@ -263,17 +263,18 @@ export default function AccountPage() {
               { href: "/games/fruit-slash", art: "🍉", name: "Fruit Slash", tag: "ARCADE · SLICE & COMBO", badge: "NEW", grad: "linear-gradient(140deg,#16a34a,#f97316)" },
               { href: "/games/maze-chase", art: "👾", name: "Maze Chase", tag: "ARCADE · MAZE RUN", badge: "NEW", grad: "linear-gradient(140deg,#312e81,#7c3aed,#eab308)" },
               { href: "/tournament", art: "🏆", name: "Tournament", tag: "WEEKLY · TOP 20", badge: "USDT PRIZES", grad: "linear-gradient(140deg,#b45309,#eab308)" },
+              { href: "/games/crash", art: "🚀", name: "Crash", tag: "STAKING · MULTIPLIER", badge: "COMING SOON", grad: "linear-gradient(140deg,#dc2626,#f97316)", sub: "Stake points · cash out before it crashes", soon: true },
             ].map(g => (
               <a key={g.href} href={g.href} style={{ textDecoration: "none", color: "#fafaf9", borderRadius: 18, overflow: "hidden", background: "linear-gradient(170deg,#4338CA,#6D28D9)", border: "1px solid rgba(255,255,255,.35)", display: "block" }}>
                 <div className="game-art" style={{ background: g.grad, position: "relative", display: "flex", alignItems: "center", justifyContent: "center" }}>
                   <span style={{ fontSize: 52, filter: "drop-shadow(0 6px 10px rgba(0,0,0,.45))" }}>{g.art}</span>
                   <span style={{ position: "absolute", top: 8, left: 8, background: "rgba(0,0,0,.45)", color: "#fff", fontSize: 10, fontWeight: 900, padding: "3px 8px", borderRadius: 999 }}>{g.badge}</span>
-                  <span style={{ position: "absolute", bottom: 8, right: 8, background: "#fafaf9", color: "#111", fontSize: 11, fontWeight: 900, padding: "4px 10px", borderRadius: 999 }}>▶ PLAY</span>
+                  <span style={{ position: "absolute", bottom: 8, right: 8, background: "#fafaf9", color: "#111", fontSize: 11, fontWeight: 900, padding: "4px 10px", borderRadius: 999 }}>{"soon" in g && g.soon ? "🔜 SOON" : "▶ PLAY"}</span>
                 </div>
                 <div style={{ padding: "10px 12px 12px" }}>
                   <div style={{ fontWeight: 800, fontSize: 15.5 }}>{g.name}</div>
                   <div style={{ color: "#C7D2FE", fontSize: 11.5, fontWeight: 700, letterSpacing: .4 }}>{g.tag}</div>
-                  <div style={{ color: "#E0E7FF", fontSize: 12, marginTop: 3 }}>10 score = 1 point</div>
+                  <div style={{ color: "#E0E7FF", fontSize: 12, marginTop: 3 }}>{"sub" in g && g.sub ? g.sub : "Earn tokens every game"}</div>
                 </div>
               </a>
             ))}
@@ -301,7 +302,7 @@ export default function AccountPage() {
               ["/hub", "🎮", "Games", true],
               ["/wallet", "👛", "Wallet", false],
               ["/tournament", "🏆", "Ranks", false],
-              ["/profile", "👤", "Account", false],
+              ["/profile", "👤", "Profile", false],
             ].map(([href, icon, label, active]) => (
               <a key={label as string} href={href as string} style={{ textDecoration: "none", textAlign: "center", color: active ? "#FBBF24" : "#DDD6FE", fontSize: 11, fontWeight: 800, minWidth: 56 }}>
                 <div style={{ fontSize: 21 }}>{icon}</div>{label}
