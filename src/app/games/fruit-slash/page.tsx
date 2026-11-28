@@ -152,6 +152,7 @@ export default function FruitSlashPage() {
   const [balance, setBalance] = useState<number | null>(null);
   const [best, setBest] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [mounted, setMounted] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const submitted = useRef(false);
@@ -171,6 +172,7 @@ export default function FruitSlashPage() {
   useEffect(() => { phaseRef.current = phase; }, [phase]);
 
   useEffect(() => {
+    setMounted(true);
     setBest(Number(localStorage.getItem(BEST_KEY) ?? 0) || 0);
     const token = localStorage.getItem("blaze_token");
     if (token) {
@@ -472,10 +474,11 @@ export default function FruitSlashPage() {
         .shell{width:min(480px,94vw);margin:0 auto;padding:24px 0 48px}
         @media (min-width:900px){ .shell{width:min(720px,94vw)} }
         .fs-canvas{display:block;border-radius:18px;touch-action:none;user-select:none;-webkit-user-select:none;cursor:crosshair}
+        .shell a:focus-visible,.shell button:focus-visible,.shell canvas:focus-visible{outline:3px solid #facc15;outline-offset:2px;border-radius:8px}
       `}</style>
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <a href="/account" style={{ color: "#fb923c", fontWeight: 800, textDecoration: "none" }}>← Lobby</a>
+        <a href="/account" aria-label="Back to lobby" style={{ color: "#fb923c", fontWeight: 800, textDecoration: "none" }}>← Lobby</a>
         <div style={{ fontWeight: 800 }}>🔥 BLAZE</div>
         <div style={{ background: "#1c1917", border: "1px solid #44403c", borderRadius: 999, padding: "6px 12px", fontWeight: 800, color: "#fb923c", fontSize: 13.5 }}>
           {balance === null ? "🪙 —" : `🪙 ${balance} pts`}
@@ -490,7 +493,13 @@ export default function FruitSlashPage() {
         <p style={{ color: "#d6d3d1", margin: 0 }}>Swipe through the fruit as it flies. Dodge the bombs. 60 seconds. 10 score = 1 token.</p>
       </div>
 
-      {phase === "intro" && (
+      {!mounted && (
+        <div role="status" aria-live="polite" aria-label="Loading game" style={{ background: "#1c1917", border: "1px solid #292524", borderRadius: 18, padding: 28, marginTop: 20, textAlign: "center", color: "#d6d3d1", fontWeight: 700 }}>
+          Loading game…
+        </div>
+      )}
+
+      {mounted && phase === "intro" && (
         <div style={{ background: "#1c1917", border: "1px solid #292524", borderRadius: 18, padding: 20, marginTop: 20, textAlign: "center" }}>
           <p style={{ color: "#d6d3d1", lineHeight: 1.55, marginTop: 0 }}>
             Drag your finger or mouse to slice: <b style={{ color: "#fafaf9" }}>+10 per fruit</b>.
@@ -498,19 +507,19 @@ export default function FruitSlashPage() {
             Slicing a <b style={{ color: "#fafaf9" }}>bomb costs 1 life</b> — you have 3. Missed fruit costs nothing.
           </p>
           {best > 0 && <div style={{ color: "#facc15", fontWeight: 800, marginBottom: 12 }}>Your best: {best}</div>}
-          <button onClick={start} style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, fontSize: 18, padding: "14px 42px", borderRadius: 12, cursor: "pointer" }}>▶ Start round</button>
-          {!signedIn && <p style={{ color: "#a8a29e", fontSize: 13.5, marginBottom: 0 }}>Playing as guest — <a href="/account" style={{ color: "#fb923c", fontWeight: 800 }}>sign in</a> to bank tokens from your scores.</p>}
+          <button type="button" onClick={start} aria-label="Start Fruit Slash round" style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, fontSize: 18, padding: "14px 42px", borderRadius: 12, cursor: "pointer" }}>▶ Start round</button>
+          {!signedIn && <p style={{ color: "#a8a29e", fontSize: 13.5, marginBottom: 0 }}>Playing as guest — <a href="/account" aria-label="Sign in to bank tokens from your scores" style={{ color: "#fb923c", fontWeight: 800 }}>sign in</a> to bank tokens from your scores.</p>}
         </div>
       )}
 
-      {phase === "playing" && (
+      {mounted && phase === "playing" && (
         <div style={{ marginTop: 20 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontWeight: 800, fontSize: 15 }}>
-            <span>⏱ {timeLeft.toFixed(0)}s</span>
+          <div aria-live="polite" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontWeight: 800, fontSize: 15 }}>
+            <span aria-label={`${timeLeft.toFixed(0)} seconds left`}>⏱ Time {timeLeft.toFixed(0)}s</span>
             <span style={{ color: "#fb923c" }}>Score {g.score}</span>
-            <span aria-label={`${livesDisplay} lives left`}>{"❤️".repeat(Math.max(0, livesDisplay))}{"🖤".repeat(Math.max(0, 3 - livesDisplay))}</span>
+            <span role="img" aria-label={`Lives: ${livesDisplay} of 3 left`}><span aria-hidden="true">{"❤️".repeat(Math.max(0, livesDisplay))}{"🖤".repeat(Math.max(0, 3 - livesDisplay))}</span> Lives {livesDisplay}/3</span>
           </div>
-          <div style={{ height: 8, background: "#292524", borderRadius: 99, marginTop: 8, overflow: "hidden" }}>
+          <div role="progressbar" aria-label="Time remaining" aria-valuemin={0} aria-valuemax={ROUND_SECONDS} aria-valuenow={Math.round(timeLeft)} style={{ height: 8, background: "#292524", borderRadius: 99, marginTop: 8, overflow: "hidden" }}>
             <div style={{ height: "100%", width: `${(timeLeft / ROUND_SECONDS) * 100}%`, background: "#f97316", transition: "width .1s linear" }} />
           </div>
 
@@ -518,6 +527,9 @@ export default function FruitSlashPage() {
             <canvas
               ref={canvasRef}
               className="fs-canvas"
+              role="img"
+              aria-label="Fruit Slash play area. Drag across fruit to slice it. Avoid black bombs, which cost one life."
+              tabIndex={0}
               onPointerDown={onPointerDown}
               onPointerMove={onPointerMove}
               onPointerUp={onPointerUp}
@@ -528,7 +540,7 @@ export default function FruitSlashPage() {
               <div style={{ position: "absolute", inset: 0, background: "rgba(12,10,9,.78)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 12, zIndex: 2 }}>
                 <div style={{ fontSize: 22, fontWeight: 900 }}>Paused</div>
                 <div style={{ color: "#d6d3d1", fontSize: 14 }}>The game paused because the tab lost focus.</div>
-                <button onClick={resume} style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, padding: "12px 28px", borderRadius: 11, cursor: "pointer" }}>Resume</button>
+                <button type="button" onClick={resume} aria-label="Resume Fruit Slash game" style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, padding: "12px 28px", borderRadius: 11, cursor: "pointer" }}>Resume</button>
               </div>
             )}
           </div>
@@ -536,7 +548,7 @@ export default function FruitSlashPage() {
         </div>
       )}
 
-      {phase === "done" && (
+      {mounted && phase === "done" && (
         <div style={{ background: "#1c1917", border: "1px solid #292524", borderRadius: 18, padding: 22, marginTop: 20, textAlign: "center" }}>
           <div style={{ fontSize: 15, color: "#a8a29e", fontWeight: 700 }}>FINAL SCORE</div>
           <div style={{ fontSize: 52, fontWeight: 900, color: "#fb923c" }}>{g.score}</div>
@@ -548,12 +560,12 @@ export default function FruitSlashPage() {
           <div style={{ marginTop: 16, fontSize: 15.5 }}>
             {save.status === "saving" && <span style={{ color: "#a8a29e" }}>Saving your score…</span>}
             {save.status === "saved" && <><span style={{ color: "#4ade80", fontWeight: 800 }}>✓ +{save.tokens} tokens earned</span><div style={{ color: "#a8a29e", fontSize: 13.5, marginTop: 6 }}>Tokens convert to points automatically once approved</div></>}
-            {save.status === "guest" && <span style={{ color: "#facc15" }}><a href="/account" style={{ color: "#fb923c", fontWeight: 800 }}>Sign in to bank your tokens</a></span>}
-            {save.status === "error" && <span style={{ color: "#f87171" }}>Score couldn't be saved: {save.message}</span>}
+            {save.status === "guest" && <span style={{ color: "#facc15" }}><a href="/account" aria-label="Sign in to bank your tokens" style={{ color: "#fb923c", fontWeight: 800 }}>Sign in to bank your tokens</a></span>}
+            {save.status === "error" && <span style={{ color: "#f87171" }}>⚠ Score couldn't be saved: {save.message}</span>}
           </div>
           <div style={{ display: "flex", gap: 10, justifyContent: "center", marginTop: 18 }}>
-            <button onClick={start} style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, padding: "12px 26px", borderRadius: 11, cursor: "pointer" }}>Play again</button>
-            <a href="/tournament" style={{ background: "#292524", color: "#fafaf9", fontWeight: 800, padding: "12px 22px", borderRadius: 11, textDecoration: "none" }}>Tournament</a>
+            <button type="button" onClick={start} aria-label="Play Fruit Slash again" style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, padding: "12px 26px", borderRadius: 11, cursor: "pointer" }}>Play again</button>
+            <a href="/tournament" aria-label="Go to tournament" style={{ background: "#292524", color: "#fafaf9", fontWeight: 800, padding: "12px 22px", borderRadius: 11, textDecoration: "none" }}>Tournament</a>
           </div>
         </div>
       )}
