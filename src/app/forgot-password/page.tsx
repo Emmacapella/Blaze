@@ -33,6 +33,7 @@ export default function ForgotPasswordPage() {
       <style>{`
         .shell{width:min(440px,94vw);margin:0 auto;padding:28px 0 48px}
         body{background-color:#2D1B69;background-image:linear-gradient(180deg,#2D1B69 0%,#5B21B6 48%,#86198F 100%);background-attachment:fixed}
+        :focus-visible{outline:3px solid #FDE68A;outline-offset:2px;border-radius:6px}
         input::placeholder{color:#DDD6FE}
       `}</style>
       <div style={{ fontSize: 26, fontWeight: 800 }}>🔥 BLAZE</div>
@@ -53,7 +54,7 @@ export default function ForgotPasswordPage() {
         </div>
       ) : (
         <>
-          <input style={input} placeholder="Email address" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <input style={input} placeholder="Email address" aria-label="Email address" autoComplete="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
           <button style={{ ...btn, opacity: busy || !email.includes("@") ? 0.55 : 1 }} disabled={busy || !email.includes("@")} onClick={submit}>
             {busy ? "Sending…" : "Send reset link"}
           </button>

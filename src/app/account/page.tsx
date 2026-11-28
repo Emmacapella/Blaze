@@ -131,6 +131,7 @@ export default function AccountPage() {
         .hero-sub{max-width:250px}
         .auth-wrap{max-width:440px;margin:0 auto}
         body{background-color:#2D1B69;background-image:linear-gradient(180deg,#2D1B69 0%,#5B21B6 48%,#86198F 100%);background-attachment:fixed}
+        :focus-visible{outline:3px solid #FDE68A;outline-offset:2px;border-radius:6px}
         input::placeholder{color:#DDD6FE}
         select option{color:#1E1B4B}
         @media (min-width:900px){
@@ -162,14 +163,14 @@ export default function AccountPage() {
           </div>
           {mode === "signup" && (
             <>
-              <input style={input} placeholder="Display name" value={displayName} onChange={e => setDisplayName(e.target.value)} />
-              <select style={input} value={country} onChange={e => setCountry(e.target.value)}>
+              <input style={input} placeholder="Display name" aria-label="Display name" autoComplete="nickname" value={displayName} onChange={e => setDisplayName(e.target.value)} />
+              <select style={input} aria-label="Country" autoComplete="country-name" value={country} onChange={e => setCountry(e.target.value)}>
                 {COUNTRIES.map(c => <option key={c} value={c}>{c}</option>)}
               </select>
             </>
           )}
-          <input style={input} placeholder="Email address" type="email" value={email} onChange={e => setEmail(e.target.value)} />
-          <input style={input} placeholder={mode === "signup" ? "Create a password (6+ characters)" : "Your password"} type="password" value={password} onChange={e => setPassword(e.target.value)} />
+          <input style={input} placeholder="Email address" aria-label="Email address" autoComplete="email" type="email" value={email} onChange={e => setEmail(e.target.value)} />
+          <input style={input} placeholder={mode === "signup" ? "Create a password (6+ characters)" : "Your password"} aria-label="Password" autoComplete={mode === "signup" ? "new-password" : "current-password"} type="password" value={password} onChange={e => setPassword(e.target.value)} />
           {mode === "login" && (
             <div style={{ textAlign: "right", margin: "-4px 0 12px" }}>
               <a href="/forgot-password" style={{ color: "#FDE68A", fontWeight: 700, fontSize: 13.5, textDecoration: "none" }}>Forgot password?</a>
@@ -288,7 +289,7 @@ export default function AccountPage() {
             <span style={{ fontWeight: 900, fontSize: 18 }}>→</span>
           </a>
 
-          <div style={{ color: "#C4B5FD", fontSize: 11.5, textAlign: "center", marginTop: 16 }}>Device {fp.slice(0, 14)}… · 1 account per device · Fair play enforced</div>
+          <div style={{ color: "#DDD6FE", fontSize: 11.5, textAlign: "center", marginTop: 16 }}>Device {fp.slice(0, 14)}… · 1 account per device · Fair play enforced</div>
 
           {/* Ad slot — bottom of the lobby only (Emmanuel, 26 Nov 2026) */}
           <AdSlot placement="lobby" />
@@ -302,7 +303,7 @@ export default function AccountPage() {
               ["/tournament", "🏆", "Ranks", false],
               ["/profile", "👤", "Account", false],
             ].map(([href, icon, label, active]) => (
-              <a key={label as string} href={href as string} style={{ textDecoration: "none", textAlign: "center", color: active ? "#FBBF24" : "#C4B5FD", fontSize: 11, fontWeight: 800, minWidth: 56 }}>
+              <a key={label as string} href={href as string} style={{ textDecoration: "none", textAlign: "center", color: active ? "#FBBF24" : "#DDD6FE", fontSize: 11, fontWeight: 800, minWidth: 56 }}>
                 <div style={{ fontSize: 21 }}>{icon}</div>{label}
               </a>
             ))}

@@ -135,6 +135,7 @@ export default function ProfilePage() {
       <style>{`
         .shell{width:min(480px,94vw);margin:0 auto;padding:28px 0 48px}
         body{background-color:#2D1B69;background-image:linear-gradient(180deg,#2D1B69 0%,#5B21B6 48%,#86198F 100%);background-attachment:fixed}
+        :focus-visible{outline:3px solid #FDE68A;outline-offset:2px;border-radius:6px}
         input::placeholder{color:#DDD6FE}
         @media (min-width:900px){
           .shell{width:min(760px,94vw);padding-top:36px}
@@ -187,7 +188,7 @@ export default function ProfilePage() {
           <div style={{ ...card, background: "linear-gradient(135deg,#6D28D9,#9333EA)" }}>
             <div style={{ fontWeight: 900, fontSize: 16, marginBottom: 4 }}>✏️ Display name</div>
             <p style={{ color: "#EDE9FE", fontSize: 13, margin: "0 0 12px" }}>This is the name other players see on leaderboards. 2–30 characters.</p>
-            <input style={input} value={name} maxLength={30} onChange={(e) => { setName(e.target.value); setNameMsg(""); setNameOk(false); }} placeholder="Your display name" />
+            <input style={input} value={name} maxLength={30} aria-label="Display name" autoComplete="nickname" onChange={(e) => { setName(e.target.value); setNameMsg(""); setNameOk(false); }} placeholder="Your display name" />
             {nameMsg && (
               <div style={{ background: nameOk ? "rgba(22,163,74,.35)" : "rgba(219,39,119,.35)", border: "1px solid rgba(255,255,255,.45)", borderRadius: 10, padding: "9px 12px", marginBottom: 12, fontSize: 13.5 }}>{nameMsg}</div>
             )}
@@ -200,9 +201,9 @@ export default function ProfilePage() {
           <div style={{ ...card, background: "linear-gradient(135deg,#9D174D,#DB2777)" }}>
             <div style={{ fontWeight: 900, fontSize: 16, marginBottom: 4 }}>🔒 Security</div>
             <p style={{ color: "#FCE7F3", fontSize: 13, margin: "0 0 12px" }}>Change your password. You'll need your current one — new passwords must be at least 8 characters.</p>
-            <input style={input} type="password" value={currentPw} onChange={(e) => { setCurrentPw(e.target.value); setPwMsg(""); setPwOk(false); }} placeholder="Current password" autoComplete="current-password" />
-            <input style={input} type="password" value={newPw} onChange={(e) => { setNewPw(e.target.value); setPwMsg(""); setPwOk(false); }} placeholder="New password (8+ characters)" autoComplete="new-password" />
-            <input style={input} type="password" value={confirmPw} onChange={(e) => { setConfirmPw(e.target.value); setPwMsg(""); setPwOk(false); }} placeholder="Repeat new password" autoComplete="new-password" />
+            <input style={input} type="password" value={currentPw} onChange={(e) => { setCurrentPw(e.target.value); setPwMsg(""); setPwOk(false); }} placeholder="Current password" aria-label="Current password" autoComplete="current-password" />
+            <input style={input} type="password" value={newPw} onChange={(e) => { setNewPw(e.target.value); setPwMsg(""); setPwOk(false); }} placeholder="New password (8+ characters)" aria-label="New password" autoComplete="new-password" />
+            <input style={input} type="password" value={confirmPw} onChange={(e) => { setConfirmPw(e.target.value); setPwMsg(""); setPwOk(false); }} placeholder="Repeat new password" aria-label="Repeat new password" autoComplete="new-password" />
             {pwMsg && (
               <div style={{ background: pwOk ? "rgba(22,163,74,.35)" : "rgba(127,29,29,.45)", border: "1px solid rgba(255,255,255,.45)", borderRadius: 10, padding: "9px 12px", marginBottom: 12, fontSize: 13.5 }}>{pwMsg}</div>
             )}
@@ -225,7 +226,7 @@ export default function ProfilePage() {
                 </div>
               </>
             ) : (
-              <p style={{ color: "#E0E7FF", fontSize: 13, margin: 0 }}>No device registered yet — it is recorded the next time you log in.</p>
+              <p style={{ color: "#E0E7FF", fontSize: 13, margin: 0 }}>No device registered yet. Log in from your usual device and it will appear here.</p>
             )}
             <p style={{ color: "#C7D2FE", fontSize: 12.5, margin: "10px 0 0" }}>
               Blaze allows one account per device to keep play fair for everyone.

@@ -51,6 +51,7 @@ export default function ResetPasswordPage() {
       <style>{`
         .shell{width:min(440px,94vw);margin:0 auto;padding:28px 0 48px}
         body{background-color:#2D1B69;background-image:linear-gradient(180deg,#2D1B69 0%,#5B21B6 48%,#86198F 100%);background-attachment:fixed}
+        :focus-visible{outline:3px solid #FDE68A;outline-offset:2px;border-radius:6px}
         input::placeholder{color:#DDD6FE}
         @keyframes blaze-spin{to{transform:rotate(360deg)}}
       `}</style>
@@ -80,8 +81,8 @@ export default function ResetPasswordPage() {
         <>
           <p style={{ color: "#EDE9FE", marginTop: 0 }}>Choose a new password for your Blaze account — at least 8 characters.</p>
           {msg && <div style={{ background: "rgba(219,39,119,.35)", border: "1px solid rgba(255,255,255,.45)", borderRadius: 10, padding: "10px 14px", margin: "14px 0" }}>{msg}</div>}
-          <input style={input} type="password" placeholder="New password (8+ characters)" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
-          <input style={input} type="password" placeholder="Repeat new password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" />
+          <input style={input} type="password" placeholder="New password (8+ characters)" aria-label="New password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
+          <input style={input} type="password" placeholder="Repeat new password" aria-label="Repeat new password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" />
           <button style={{ ...btn, opacity: busy || password.length < 8 || !confirm ? 0.55 : 1 }} disabled={busy || password.length < 8 || !confirm} onClick={submit}>
             {busy ? "Saving…" : "Set new password"}
           </button>
