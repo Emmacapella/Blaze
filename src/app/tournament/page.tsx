@@ -77,6 +77,11 @@ export default function TournamentPage() {
         .podium{display:grid;grid-template-columns:1fr 1.15fr 1fr;gap:10px;align-items:end}
         .prize-grid{display:grid;grid-template-columns:1fr 1fr;gap:0}
         .games-grid{display:grid;grid-template-columns:1fr;gap:12px}
+        a:focus-visible,button:focus-visible{outline:3px solid #fbbf24;outline-offset:2px;border-radius:8px}
+        .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+        .skel{background:#292524;border-radius:12px;animation:skpulse 1.2s ease-in-out infinite alternate}
+        @keyframes skpulse{from{opacity:.45}to{opacity:.9}}
+        @media (prefers-reduced-motion: reduce){.skel{animation:none}}
         @media (min-width:900px){
           .shell{width:min(1140px,94vw);padding-top:36px}
           .prize-grid{grid-template-columns:1fr 1fr;column-gap:28px}
@@ -87,8 +92,8 @@ export default function TournamentPage() {
 
       {/* Top bar */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
-        <a href="/account" style={{ fontSize: 22, fontWeight: 800, color: "#fafaf9", textDecoration: "none" }}>🔥 BLAZE</a>
-        <a href="/wallet" style={{ background: "#1c1917", border: "1px solid #44403c", borderRadius: 999, padding: "7px 13px", color: "#fb923c", textDecoration: "none", fontWeight: 800, fontSize: 13 }}>Wallet →</a>
+        <a href="/account" aria-label="Blaze — go to the games lobby" style={{ fontSize: 22, fontWeight: 800, color: "#fafaf9", textDecoration: "none" }}>🔥 BLAZE</a>
+        <a href="/wallet" aria-label="Open your wallet" style={{ background: "#1c1917", border: "1px solid #44403c", borderRadius: 999, padding: "7px 13px", color: "#fb923c", textDecoration: "none", fontWeight: 800, fontSize: 13 }}>Wallet →</a>
       </div>
 
       <AdSlot placement="top" />
@@ -102,7 +107,7 @@ export default function TournamentPage() {
           Open to all players. Every validated score from Stroop Rush, Pattern Recall and Perfect Timing counts. Top 20 share the weekly pool in USDT.
         </p>
         {weekLabel && <p style={{ color: "#fecdd3", fontSize: 12.5, fontWeight: 700, margin: "10px 0 0" }}>This week: {weekLabel}</p>}
-        <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
+        <div role="timer" aria-label={`Time left in this week's tournament: ${cd.days} days, ${cd.hours} hours, ${cd.mins} minutes, ${cd.secs} seconds`} style={{ display: "flex", gap: 8, marginTop: 14 }}>
           {[[cd.days, "DAYS"], [cd.hours, "HRS"], [cd.mins, "MIN"], [cd.secs, "SEC"]].map(([v, l]) => (
             <div key={l as string} style={{ background: "rgba(0,0,0,.38)", border: "1px solid rgba(255,255,255,.22)", borderRadius: 12, padding: "8px 0", minWidth: 62, textAlign: "center" }}>
               <div style={{ fontSize: 22, fontWeight: 900, fontVariantNumeric: "tabular-nums" }}>{pad(v as number)}</div>
@@ -143,20 +148,35 @@ export default function TournamentPage() {
         )}
       </div>
 
-      {error && <div style={{ background: "#292524", border: "1px solid #44403c", borderRadius: 10, padding: "10px 14px", margin: "14px 0" }}>{error}</div>}
-      {!data && !error && <p style={{ color: "#a8a29e", marginTop: 18 }}>Loading leaderboard…</p>}
+      {error && <div role="alert" style={{ background: "#292524", border: "1px solid #44403c", borderRadius: 10, padding: "10px 14px", margin: "14px 0" }}>{error}</div>}
+      {!data && !error && (
+        <div role="status" aria-live="polite" aria-busy="true" aria-label="Loading leaderboard" style={{ marginTop: 22 }}>
+          <p style={{ color: "#a8a29e", margin: "0 0 12px", fontSize: 14 }}>Loading leaderboard…</p>
+          <div aria-hidden="true">
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1.15fr 1fr", gap: 10 }}>
+              <div className="skel" style={{ height: 96 }} />
+              <div className="skel" style={{ height: 116 }} />
+              <div className="skel" style={{ height: 96 }} />
+            </div>
+            <div className="skel" style={{ height: 52, marginTop: 12 }} />
+            <div className="skel" style={{ height: 52, marginTop: 8 }} />
+            <div className="skel" style={{ height: 52, marginTop: 8 }} />
+            <div className="skel" style={{ height: 52, marginTop: 8 }} />
+          </div>
+        </div>
+      )}
 
       {/* Leaderboard */}
       {data && board.length === 0 && (
         <div style={{ marginTop: 22, background: "#1c1917", border: "1px dashed #44403c", borderRadius: 18, padding: "22px 18px", textAlign: "center" }}>
-          <div style={{ fontSize: 40 }}>🔥</div>
-          <h2 style={{ margin: "8px 0 6px", fontSize: 20 }}>No scores yet — be the first</h2>
+          <div style={{ fontSize: 40 }} aria-hidden="true">🔥</div>
+          <h2 style={{ margin: "8px 0 6px", fontSize: 20 }}>No scores yet this week — be the first on the board</h2>
           <p style={{ color: "#d6d3d1", margin: "0 auto 16px", maxWidth: 420, fontSize: 14 }}>Nobody has a validated score this week. The first game you finish puts you at #1.</p>
           <div className="games-grid" style={{ textAlign: "left" }}>
             {GAMES.map(g => (
-              <a key={g.href} href={g.href} style={{ textDecoration: "none", color: "#fafaf9", borderRadius: 16, overflow: "hidden", background: "#0c0a09", border: "1px solid #292524", display: "block" }}>
+              <a key={g.href} href={g.href} aria-label={`Play ${g.name}`} style={{ textDecoration: "none", color: "#fafaf9", borderRadius: 16, overflow: "hidden", background: "#0c0a09", border: "1px solid #292524", display: "block" }}>
                 <div style={{ background: g.grad, height: 84, display: "flex", alignItems: "center", justifyContent: "center", position: "relative" }}>
-                  <span style={{ fontSize: 40 }}>{g.art}</span>
+                  <span style={{ fontSize: 40 }} aria-hidden="true">{g.art}</span>
                   <span style={{ position: "absolute", bottom: 8, right: 8, background: "#fafaf9", color: "#111", fontSize: 11, fontWeight: 900, padding: "4px 10px", borderRadius: 999 }}>▶ PLAY</span>
                 </div>
                 <div style={{ padding: "10px 12px 12px" }}>
@@ -171,10 +191,10 @@ export default function TournamentPage() {
 
       {data && board.length > 0 && (
         <>
-          <h2 style={{ fontSize: 18, margin: "22px 0 10px" }}>Top players this week</h2>
-          <div className="podium">
+          <h2 id="leaderboard-heading" style={{ fontSize: 18, margin: "22px 0 10px" }}>Top players this week</h2>
+          <div className="podium" role="list" aria-labelledby="leaderboard-heading">
             {[podium[1], podium[0], podium[2]].filter(Boolean).map(r => (
-              <div key={r.rank} style={{
+              <div key={r.rank} role="listitem" aria-label={`Rank ${r.rank}: ${r.isYou ? "You" : r.displayName}, ${r.totalScore.toLocaleString()} total score, ${r.gamesPlayed} games played, wins ${SPLIT[r.rank - 1]} percent of the prize pool`} style={{
                 background: r.rank === 1 ? "linear-gradient(160deg,#713f12,#1c1917)" : "#1c1917",
                 border: `1px solid ${r.isYou ? "#f97316" : r.rank === 1 ? "#eab308" : "#292524"}`,
                 borderRadius: 16, padding: r.rank === 1 ? "18px 12px" : "12px",
@@ -189,19 +209,25 @@ export default function TournamentPage() {
             ))}
           </div>
 
-          <div style={{ marginTop: 12, background: "#1c1917", border: "1px solid #292524", borderRadius: 16, overflow: "hidden" }}>
+          <div role="table" aria-label="Leaderboard, ranks 4 to 20" style={{ marginTop: 12, background: "#1c1917", border: "1px solid #292524", borderRadius: 16, overflow: "hidden" }}>
+            <div role="row" className="sr-only">
+              <span role="columnheader">Rank</span>
+              <span role="columnheader">Player</span>
+              <span role="columnheader">Total score</span>
+              <span role="columnheader">Prize share</span>
+            </div>
             {rest.map(r => (
-              <div key={r.rank} style={{
+              <div key={r.rank} role="row" style={{
                 display: "flex", alignItems: "center", gap: 12, padding: "11px 14px",
                 borderTop: "1px solid #292524",
                 background: r.isYou ? "rgba(249,115,22,.14)" : "transparent",
               }}>
-                <div style={{ width: 30, fontWeight: 900, color: r.isYou ? "#fb923c" : "#d6d3d1" }}>{r.rank}</div>
-                <div style={{ flex: 1, minWidth: 0 }}>
+                <div role="cell" style={{ width: 30, fontWeight: 900, color: r.isYou ? "#fb923c" : "#d6d3d1" }}>{r.rank}</div>
+                <div role="cell" style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: 800, fontSize: 14.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.isYou ? `You (${r.displayName})` : r.displayName}</div>
                   <div style={{ color: "#a8a29e", fontSize: 11.5 }}>{r.country ?? ""} · {r.gamesPlayed} games</div>
                 </div>
-                <div style={{ textAlign: "right" }}>
+                <div role="cell" style={{ textAlign: "right" }}>
                   <div style={{ fontWeight: 900, color: "#fb923c" }}>{r.totalScore.toLocaleString()}</div>
                   <div style={{ color: "#d6d3d1", fontSize: 11 }}>{SPLIT[r.rank - 1]}% of pool</div>
                 </div>
@@ -240,11 +266,15 @@ export default function TournamentPage() {
       <div style={{ marginTop: 16, background: "#1c1917", border: "1px solid #292524", borderRadius: 16, padding: "16px" }}>
         <h2 style={{ fontSize: 17, margin: "0 0 4px" }}>Prize split — top 20</h2>
         <p style={{ color: "#a8a29e", fontSize: 13, margin: "0 0 10px" }}>Each rank takes this share of the weekly prize pool. The pool amount is set weekly — percentages are fixed.</p>
-        <div className="prize-grid">
+        <div className="prize-grid" role="table" aria-label="Prize split by rank, percent of the weekly pool">
+          <div role="row" className="sr-only">
+            <span role="columnheader">Rank</span>
+            <span role="columnheader">Share of the weekly prize pool</span>
+          </div>
           {SPLIT.map((pct, i) => (
-            <div key={i} style={{ display: "flex", justifyContent: "space-between", padding: "7px 4px", borderTop: "1px solid #292524", fontSize: 14 }}>
-              <span style={{ fontWeight: 800 }}>#{i + 1}{i === 0 ? " 🥇" : i === 1 ? " 🥈" : i === 2 ? " 🥉" : ""}</span>
-              <span style={{ color: "#fb923c", fontWeight: 900 }}>{pct}%</span>
+            <div key={i} role="row" style={{ display: "flex", justifyContent: "space-between", padding: "7px 4px", borderTop: "1px solid #292524", fontSize: 14 }}>
+              <span role="cell" style={{ fontWeight: 800 }}>#{i + 1}{i === 0 ? " 🥇" : i === 1 ? " 🥈" : i === 2 ? " 🥉" : ""}</span>
+              <span role="cell" style={{ color: "#fb923c", fontWeight: 900 }}>{pct}%</span>
             </div>
           ))}
         </div>
@@ -256,7 +286,7 @@ export default function TournamentPage() {
       <AdSlot placement="bottom" />
 
       {/* Bottom nav */}
-      <nav className="bottom-nav" style={{ position: "fixed", left: 0, right: 0, bottom: 0, background: "rgba(12,10,9,.96)", borderTop: "1px solid #292524", display: "flex", justifyContent: "space-around", padding: "8px 4px 12px", zIndex: 50 }}>
+      <nav className="bottom-nav" aria-label="Main navigation" style={{ position: "fixed", left: 0, right: 0, bottom: 0, background: "rgba(12,10,9,.96)", borderTop: "1px solid #292524", display: "flex", justifyContent: "space-around", padding: "8px 4px 12px", zIndex: 50 }}>
         {[
           ["/", "🏠", "Home", false],
           ["/hub", "🎮", "Games", false],
@@ -264,8 +294,8 @@ export default function TournamentPage() {
           ["/tournament", "🏆", "Ranks", true],
           ["/profile", "👤", "Account", false],
         ].map(([href, icon, label, active]) => (
-          <a key={label as string} href={href as string} style={{ textDecoration: "none", textAlign: "center", color: active ? "#f97316" : "#a8a29e", fontSize: 11, fontWeight: 800, minWidth: 56 }}>
-            <div style={{ fontSize: 21 }}>{icon}</div>{label}
+          <a key={label as string} href={href as string} aria-label={label as string} aria-current={active ? "page" : undefined} style={{ textDecoration: "none", textAlign: "center", color: active ? "#f97316" : "#a8a29e", fontSize: 11, fontWeight: 800, minWidth: 56 }}>
+            <div style={{ fontSize: 21 }} aria-hidden="true">{icon}</div>{label}
           </a>
         ))}
       </nav>
