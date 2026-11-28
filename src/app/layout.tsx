@@ -20,7 +20,7 @@ export const metadata: Metadata = {
     title: "Blaze — Play. Earn tokens. Convert to data or USDT.",
     description: SITE_DESCRIPTION,
   },
-  icons: { icon: "/favicon.svg" },
+  icons: { icon: "/favicon.svg", apple: "/icons/icon-192.png" },
 };
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#7C3AED" };
