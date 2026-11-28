@@ -292,7 +292,7 @@ export default function TournamentPage() {
           ["/hub", "🎮", "Games", false],
           ["/wallet", "👛", "Wallet", false],
           ["/tournament", "🏆", "Ranks", true],
-          ["/profile", "👤", "Account", false],
+          ["/profile", "👤", "Profile", false],
         ].map(([href, icon, label, active]) => (
           <a key={label as string} href={href as string} aria-label={label as string} aria-current={active ? "page" : undefined} style={{ textDecoration: "none", textAlign: "center", color: active ? "#f97316" : "#a8a29e", fontSize: 11, fontWeight: 800, minWidth: 56 }}>
             <div style={{ fontSize: 21 }} aria-hidden="true">{icon}</div>{label}
