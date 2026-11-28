@@ -24,6 +24,7 @@ function speedFor(round: number): number {
 
 export default function PerfectTimingPage() {
   const [, force] = useReducer((x: number) => x + 1, 0);
+  const [mounted, setMounted] = useState(false);
   const [phase, setPhase] = useState<Phase>("intro");
   const [save, setSave] = useState<SaveState>({ status: "idle" });
   const [signedIn, setSignedIn] = useState(false);
@@ -46,6 +47,7 @@ export default function PerfectTimingPage() {
   });
 
   useEffect(() => {
+    setMounted(true);
     const token = localStorage.getItem("blaze_token");
     if (token) {
       setSignedIn(true);
@@ -208,6 +210,7 @@ export default function PerfectTimingPage() {
   }, [phase]);
 
   const g = G.current;
+  const dotsSummary = `Round results so far: ${g.results.filter((r) => r === "perfect").length} perfect, ${g.results.filter((r) => r === "hit").length} scored, ${g.results.filter((r) => r === "miss").length} missed. Round ${g.round} of ${ROUNDS}.`;
   const feedbackColor =
     g.feedbackKind === "perfect" ? "#ffc21f" :
     g.feedbackKind === "great" ? "#ffb347" :
@@ -226,10 +229,11 @@ export default function PerfectTimingPage() {
         .dot.perfect{background:#ffc21f;border-color:#ffc21f}
         .dot.hit{background:#ff6a00;border-color:#ff6a00}
         .dot.miss{background:transparent;border-color:#8f7350;opacity:.55}
+        .shell a:focus-visible,.shell button:focus-visible{outline:3px solid #ffc21f;outline-offset:2px;border-radius:8px}
       `}</style>
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <a href="/account" style={{ color: "#fb923c", fontWeight: 800, textDecoration: "none" }}>← Lobby</a>
+        <a href="/account" aria-label="Back to lobby" style={{ color: "#fb923c", fontWeight: 800, textDecoration: "none" }}>← Lobby</a>
         <div style={{ fontWeight: 800 }}>🔥 BLAZE</div>
         <div style={{ background: "#1c1917", border: "1px solid #44403c", borderRadius: 999, padding: "6px 12px", fontWeight: 800, color: "#fb923c", fontSize: 13.5 }}>
           {balance === null ? "🪙 —" : `🪙 ${balance} pts`}
@@ -244,7 +248,13 @@ export default function PerfectTimingPage() {
         <p style={{ color: "#d6d3d1", margin: 0 }}>Stop the marker in the glowing zone — dead centre is a perfect hit. 10 rounds. 10 score = 1 token.</p>
       </div>
 
-      {phase === "intro" && (
+      {!mounted && (
+        <div role="status" aria-live="polite" style={{ background: "#1c1917", border: "1px solid #292524", borderRadius: 18, padding: 28, marginTop: 20, textAlign: "center", color: "#d6d3d1", fontWeight: 700 }}>
+          ⏳ Loading game…
+        </div>
+      )}
+
+      {mounted && phase === "intro" && (
         <div style={{ background: "#1c1917", border: "1px solid #292524", borderRadius: 18, padding: 20, marginTop: 20, textAlign: "center" }}>
           <p style={{ color: "#d6d3d1", lineHeight: 1.55, marginTop: 0, textAlign: "left" }}>
             <b style={{ color: "#fafaf9" }}>10 rounds.</b> The marker gets faster every round and the zone jumps to a new spot.<br />
@@ -252,12 +262,12 @@ export default function PerfectTimingPage() {
             <b style={{ color: "#fafaf9" }}>Perfect hit</b> (gold core) pays a bonus multiplier — chain perfects to raise it up to <b style={{ color: "#fafaf9" }}>×4</b>.
           </p>
           {best > 0 && <div style={{ color: "#facc15", fontWeight: 800, marginBottom: 12 }}>Best this session: {best}</div>}
-          <button onClick={start} style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, fontSize: 18, padding: "14px 42px", borderRadius: 12, cursor: "pointer" }}>▶ Start game</button>
+          <button onClick={start} aria-label="Start game" style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, fontSize: 18, padding: "14px 42px", borderRadius: 12, cursor: "pointer" }}>▶ Start game</button>
           {!signedIn && <p style={{ color: "#a8a29e", fontSize: 13.5, marginBottom: 0 }}>Playing as guest — <a href="/account" style={{ color: "#fb923c", fontWeight: 800 }}>sign in</a> to bank tokens from your scores.</p>}
         </div>
       )}
 
-      {phase === "playing" && (
+      {mounted && phase === "playing" && (
         <div style={{ marginTop: 20 }}>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
             {[
@@ -274,9 +284,10 @@ export default function PerfectTimingPage() {
 
           <div
             onPointerDown={(e) => { e.preventDefault(); stop(); }}
+            aria-label="Game track. Tap here or press the Stop button to stop the marker in the orange perfect zone; the gold centre is a perfect hit."
             style={{ background: "#171008", border: "1px solid #3a2712", borderRadius: 20, padding: "22px 16px 18px", marginTop: 14, overflow: "hidden", touchAction: "manipulation" }}
           >
-            <div style={{ minHeight: 44, textAlign: "center", fontSize: 26, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center", color: feedbackColor }}>{g.feedback}</div>
+            <div aria-live="polite" style={{ minHeight: 44, textAlign: "center", fontSize: 26, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center", color: feedbackColor }}>{g.feedback}</div>
             <div style={{ textAlign: "center", color: "#c9a87f", fontSize: 13.5, minHeight: 20, marginBottom: 14 }}>{g.feedbackSub}</div>
 
             <div style={{ padding: "26px 2px 8px" }}>
@@ -288,22 +299,25 @@ export default function PerfectTimingPage() {
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: "#8f7350", marginTop: 8, fontWeight: 600, letterSpacing: ".05em" }}>
                 <span>EARLY</span><span>PERFECT ZONE</span><span>LATE</span>
               </div>
+              <div style={{ textAlign: "center", fontSize: 11.5, color: "#c9a87f", marginTop: 6 }}>
+                <span aria-hidden="true">🟧</span> Orange = perfect zone · <span aria-hidden="true">🟨</span> Gold centre = perfect hit
+              </div>
             </div>
 
-            <div style={{ display: "flex", gap: 6, justifyContent: "center", margin: "16px 0 4px", flexWrap: "wrap" }}>
+            <div role="img" aria-label={dotsSummary} style={{ display: "flex", gap: 6, justifyContent: "center", margin: "16px 0 4px", flexWrap: "wrap" }}>
               {Array.from({ length: ROUNDS }, (_, i) => {
                 const r = g.results[i];
                 const cls = r ? r : i === g.round - 1 ? "now" : "";
-                return <span key={i} className={`dot ${cls}`} />;
+                return <span key={i} className={`dot ${cls}`} aria-hidden="true" />;
               })}
             </div>
           </div>
 
-          <button className="stop-btn" onClick={stop} disabled={g.locked}>STOP</button>
+          <button className="stop-btn" onClick={stop} disabled={g.locked} aria-label="Stop the marker">STOP</button>
         </div>
       )}
 
-      {phase === "done" && (
+      {mounted && phase === "done" && (
         <div style={{ background: "#1c1917", border: "1px solid #292524", borderRadius: 18, padding: 22, marginTop: 20, textAlign: "center" }}>
           <div style={{ fontSize: 15, color: "#a8a29e", fontWeight: 700 }}>FINAL SCORE</div>
           <div style={{ fontSize: 52, fontWeight: 900, color: "#fb923c" }}>{g.score}</div>
@@ -313,7 +327,7 @@ export default function PerfectTimingPage() {
             <span>Best streak <b style={{ color: "#fafaf9" }}>{g.bestStreak > 0 ? `×${Math.min(1 + g.bestStreak, 4)}` : "—"}</b></span>
             <span>Best this session <b style={{ color: "#fafaf9" }}>{best}</b></span>
           </div>
-          <div style={{ marginTop: 16, fontSize: 15.5 }}>
+          <div aria-live="polite" style={{ marginTop: 16, fontSize: 15.5 }}>
             {save.status === "saving" && <span style={{ color: "#a8a29e" }}>Saving your score…</span>}
             {save.status === "saved" && (
               <span>
@@ -325,8 +339,8 @@ export default function PerfectTimingPage() {
             {save.status === "error" && <span style={{ color: "#f87171" }}>Score couldn&apos;t be saved: {save.message}</span>}
           </div>
           <div style={{ display: "flex", gap: 10, justifyContent: "center", marginTop: 18 }}>
-            <button onClick={start} style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, padding: "12px 26px", borderRadius: 11, cursor: "pointer" }}>Play again</button>
-            <a href="/tournament" style={{ background: "#292524", color: "#fafaf9", fontWeight: 800, padding: "12px 22px", borderRadius: 11, textDecoration: "none" }}>Tournament</a>
+            <button onClick={start} aria-label="Play again" style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, padding: "12px 26px", borderRadius: 11, cursor: "pointer" }}>Play again</button>
+            <a href="/tournament" aria-label="View tournament" style={{ background: "#292524", color: "#fafaf9", fontWeight: 800, padding: "12px 22px", borderRadius: 11, textDecoration: "none" }}>Tournament</a>
           </div>
         </div>
       )}
