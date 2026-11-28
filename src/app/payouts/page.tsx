@@ -203,6 +203,7 @@ export default function PayoutsPage() {
       <style>{`
         .shell{width:min(480px,94vw);margin:0 auto;padding:28px 0 110px}
         .pay-grid{display:grid;grid-template-columns:1fr;gap:16px;margin-top:16px}
+        button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #FDE68A;outline-offset:2px;border-radius:8px}
         body{background-color:#134E4A;background-image:linear-gradient(180deg,#0F766E 0%,#155E75 48%,#1E3A8A 100%);background-attachment:fixed}
         @media (min-width:900px){
           .shell{width:min(1140px,94vw);padding-top:36px}
@@ -225,8 +226,22 @@ export default function PayoutsPage() {
 
       <AdSlot placement="top" />
 
-      {state === "loading" && <div style={{ ...card, color: "#CFFAFE" }}>Loading payouts…</div>}
-      {state === "error" && <div style={{ ...card, color: "#fca5a5" }}>{msg}</div>}
+      {state === "loading" && (
+        <div aria-busy="true" aria-label="Loading payouts">
+          <div style={{ borderRadius: 20, padding: "20px 18px", background: "rgba(255,255,255,.14)", border: "1px solid rgba(255,255,255,.3)" }}>
+            <div style={{ width: "55%", height: 12, borderRadius: 6, background: "rgba(255,255,255,.25)" }} />
+            <div style={{ width: "35%", height: 34, borderRadius: 8, background: "rgba(255,255,255,.3)", marginTop: 12 }} />
+            <div style={{ width: "70%", height: 12, borderRadius: 6, background: "rgba(255,255,255,.2)", marginTop: 12 }} />
+          </div>
+          <div style={{ ...card, marginTop: 16, background: "rgba(255,255,255,.1)" }}>
+            <div style={{ width: "45%", height: 14, borderRadius: 7, background: "rgba(255,255,255,.25)" }} />
+            <div style={{ width: "90%", height: 12, borderRadius: 6, background: "rgba(255,255,255,.18)", marginTop: 14 }} />
+            <div style={{ width: "80%", height: 12, borderRadius: 6, background: "rgba(255,255,255,.18)", marginTop: 10 }} />
+          </div>
+          <p style={{ color: "#CFFAFE", fontSize: 13.5, marginTop: 12 }}>Loading payouts…</p>
+        </div>
+      )}
+      {state === "error" && <div role="alert" style={{ ...card, color: "#fca5a5" }}>{msg}</div>}
 
       {state === "guest" && (
         <div style={{ ...card, textAlign: "center", padding: "28px 20px" }}>
@@ -271,7 +286,7 @@ export default function PayoutsPage() {
               <h2 style={{ fontSize: 17, margin: "0 0 12px" }}>Convert points</h2>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 10, marginBottom: 14 }}>
                 {METHODS.map((m) => (
-                  <button key={m.id} onClick={() => { setMethod(m.id); setMsg(""); }} style={{
+                  <button key={m.id} aria-label={`Withdraw as ${m.title} — ${VALUE_MINIMUMS[m.id]}`} aria-pressed={method === m.id} onClick={() => { setMethod(m.id); setMsg(""); }} style={{
                     background: method === m.id ? m.bg : "rgba(255,255,255,.12)",
                     border: method === m.id ? "2px solid #FDE68A" : "1px solid rgba(255,255,255,.35)",
                     borderRadius: 14, padding: "12px 6px", color: "#fff", cursor: "pointer", textAlign: "center",
@@ -288,9 +303,9 @@ export default function PayoutsPage() {
 
               {method !== "data" && (
                 <>
-                  <label style={{ marginBottom: 12, display: "block" }}>
+                  <label htmlFor="payout-points" style={{ marginBottom: 12, display: "block" }}>
                     <span style={labelStyle}>Points to convert (Available: {available.toLocaleString()})</span>
-                    <input type="number" min={0} step={1} value={pointsInput} onChange={(e) => setPointsInput(e.target.value)} placeholder={`At least ${minFor[method].toLocaleString()}`} style={inputStyle} />
+                    <input id="payout-points" type="number" min={0} step={1} value={pointsInput} onChange={(e) => setPointsInput(e.target.value)} placeholder={`At least ${minFor[method].toLocaleString()}`} style={inputStyle} />
                   </label>
                   {points > 0 && preview && (
                     <div style={{ background: "rgba(255,255,255,.16)", borderRadius: 12, padding: "10px 14px", fontWeight: 900, color: "#FDE68A", marginBottom: 12 }}>
@@ -301,42 +316,42 @@ export default function PayoutsPage() {
               )}
               {method === "usdt" && (
                 <div style={{ display: "grid", gap: 12 }}>
-                  <label>
+                  <label htmlFor="usdt-network">
                     <span style={labelStyle}>Network</span>
-                    <select value={usdtNetwork} onChange={(e) => setUsdtNetwork(e.target.value)} style={inputStyle}>
+                    <select id="usdt-network" value={usdtNetwork} onChange={(e) => setUsdtNetwork(e.target.value)} style={inputStyle}>
                       <option value="TRC20" style={{ color: "#111" }}>TRC20 (Tron)</option>
                       <option value="BEP20" style={{ color: "#111" }}>BEP20 (BNB Smart Chain)</option>
                     </select>
                   </label>
-                  <label>
+                  <label htmlFor="usdt-address">
                     <span style={labelStyle}>Wallet address</span>
-                    <input value={usdtAddress} onChange={(e) => setUsdtAddress(e.target.value)} placeholder={usdtNetwork === "TRC20" ? "T…" : "0x…"} style={inputStyle} />
+                    <input id="usdt-address" value={usdtAddress} onChange={(e) => setUsdtAddress(e.target.value)} placeholder={usdtNetwork === "TRC20" ? "T…" : "0x…"} style={inputStyle} />
                   </label>
                 </div>
               )}
               {method === "naira" && (
                 <div style={{ display: "grid", gap: 12 }}>
-                  <label>
+                  <label htmlFor="naira-bank">
                     <span style={labelStyle}>Bank</span>
-                    <select value={bankName} onChange={(e) => setBankName(e.target.value)} style={inputStyle}>
+                    <select id="naira-bank" value={bankName} onChange={(e) => setBankName(e.target.value)} style={inputStyle}>
                       {BANKS.map((b) => <option key={b} value={b} style={{ color: "#111" }}>{b}</option>)}
                     </select>
                   </label>
-                  <label>
+                  <label htmlFor="naira-account-number">
                     <span style={labelStyle}>Account number (10 digits)</span>
-                    <input inputMode="numeric" maxLength={10} value={accountNumber} onChange={(e) => setAccountNumber(e.target.value.replace(/\D/g, ""))} placeholder="0123456789" style={inputStyle} />
+                    <input id="naira-account-number" inputMode="numeric" maxLength={10} value={accountNumber} onChange={(e) => setAccountNumber(e.target.value.replace(/\D/g, ""))} placeholder="0123456789" style={inputStyle} />
                   </label>
-                  <label>
+                  <label htmlFor="naira-account-name">
                     <span style={labelStyle}>Account name</span>
-                    <input value={accountName} onChange={(e) => setAccountName(e.target.value)} placeholder="Name on the account" style={inputStyle} />
+                    <input id="naira-account-name" value={accountName} onChange={(e) => setAccountName(e.target.value)} placeholder="Name on the account" style={inputStyle} />
                   </label>
                 </div>
               )}
               {method === "data" && (
                 <div style={{ display: "grid", gap: 12 }}>
-                  <label>
+                  <label htmlFor="data-network">
                     <span style={labelStyle}>Network</span>
-                    <select value={dataNetwork} onChange={(e) => { setDataNetwork(e.target.value); setSelectedGb(null); }} style={inputStyle}>
+                    <select id="data-network" value={dataNetwork} onChange={(e) => { setDataNetwork(e.target.value); setSelectedGb(null); }} style={inputStyle}>
                       {["MTN", "Airtel", "Glo", "9mobile"].map((n) => <option key={n} value={n} style={{ color: "#111" }}>{n}</option>)}
                     </select>
                   </label>
@@ -346,7 +361,7 @@ export default function PayoutsPage() {
                       {networkBundles.map((b) => {
                         const active = selectedBundle?.gb === b.gb;
                         return (
-                          <button key={`${b.network}-${b.gb}`} onClick={() => setSelectedGb(b.gb)} style={{
+                          <button key={`${b.network}-${b.gb}`} aria-label={`Select ${b.gb} GB ${dataNetwork} bundle — ${b.points.toLocaleString()} points, valid ${b.validity}`} aria-pressed={active} onClick={() => setSelectedGb(b.gb)} style={{
                             position: "relative",
                             background: active ? "linear-gradient(150deg,#7C3AED,#4C1D95)" : "rgba(255,255,255,.12)",
                             border: active ? "2px solid #FDE68A" : "1px solid rgba(255,255,255,.35)",
@@ -368,15 +383,15 @@ export default function PayoutsPage() {
                       </div>
                     )}
                   </div>
-                  <label>
+                  <label htmlFor="data-phone">
                     <span style={labelStyle}>Phone number (Nigeria only)</span>
-                    <input inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0803 000 0000" style={inputStyle} />
+                    <input id="data-phone" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0803 000 0000" style={inputStyle} />
                   </label>
                 </div>
               )}
 
               {msg && state === "ready" && (
-                <div style={{ marginTop: 14, borderRadius: 12, padding: "10px 14px", fontSize: 13.5, fontWeight: 700, background: msgOk ? "rgba(34,197,94,.25)" : "rgba(239,68,68,.25)", color: msgOk ? "#bbf7d0" : "#fecaca" }}>
+                <div role={msgOk ? "status" : "alert"} style={{ marginTop: 14, borderRadius: 12, padding: "10px 14px", fontSize: 13.5, fontWeight: 700, background: msgOk ? "rgba(34,197,94,.25)" : "rgba(239,68,68,.25)", color: msgOk ? "#bbf7d0" : "#fecaca" }}>
                   {msg}
                 </div>
               )}
@@ -396,7 +411,16 @@ export default function PayoutsPage() {
             <div style={{ ...card, background: "linear-gradient(165deg,#3730A3,#312E81)" }}>
               <h2 style={{ fontSize: 17, margin: "0 0 6px" }}>📜 Payout history</h2>
               {history.length === 0 && (
-                <p style={{ color: "#C7D2FE", fontSize: 14 }}>No payouts yet — your requests will appear here.</p>
+                <div style={{ textAlign: "center", padding: "18px 10px 10px" }}>
+                  <div style={{ fontSize: 34 }}>💸</div>
+                  <div style={{ fontWeight: 800, fontSize: 15.5, marginTop: 6 }}>No withdrawals yet</div>
+                  <p style={{ color: "#C7D2FE", fontSize: 13.5, margin: "6px auto 12px", maxWidth: 300 }}>
+                    When you convert points to USDT, naira or data, your requests will show up here.
+                  </p>
+                  <a href="/hub" style={{ display: "inline-block", background: "rgba(255,255,255,.14)", border: "1px solid rgba(255,255,255,.4)", color: "#FDE68A", fontWeight: 800, fontSize: 13.5, padding: "9px 16px", borderRadius: 10, textDecoration: "none" }}>
+                    🎮 Play a game to earn tokens
+                  </a>
+                </div>
               )}
               {history.map((p, i) => {
                 const pill = ["completed"].includes(p.status) ? "#4ade80"
