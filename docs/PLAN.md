@@ -21,8 +21,8 @@
 - [ ] Custom domain when ready to launch
 
 ## Key rules
-- Conversion anchor: 1,000 points = 0.5 USDT = 3,072 MB (adjustable in admin; final MB rate follows data provider per-GB price)
+- Conversion anchor: 1,000 points = 0.5 USDT; MB equivalent is an admin setting (code fallback 1,854 MB per 1,000 points); final MB rate follows data provider per-GB price
 - No hard earning cap. Safeguards: Pending -> Available hold, conversion against settled revenue only, anti-fraud circuit-breaker
-- Never disclose the internal 45% revenue share in user-facing copy
+- Never disclose the internal revenue-share percentage in user-facing copy
 
 - Public config: GET /api/public-config serves conversion + minimums from admin_settings so static pages (homepage) display live rates instead of hardcoded ones.

@@ -5,6 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="dark" />
 <meta name="description" content="Blaze — play light games, earn tokens, tokens convert to points, convert points to mobile data or USDT. Weekly tournaments, top 20 win." />
+<meta name="theme-color" content="#7C3AED" />
+<link rel="canonical" href="https://blaze-tau.vercel.app/" />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="Blaze" />
+<meta property="og:title" content="Blaze — Play. Earn tokens. Convert to data or USDT." />
+<meta property="og:description" content="Quick, skill-based games that pay out in mobile data, naira and USDT. Free to play. Weekly tournament — top 20 win USDT." />
+<meta property="og:url" content="https://blaze-tau.vercel.app/" />
+<meta name="twitter:card" content="summary" />
+<meta name="twitter:title" content="Blaze — Play. Earn tokens. Convert to data or USDT." />
+<meta name="twitter:description" content="Quick, skill-based games that pay out in mobile data, naira and USDT. Free to play." />
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Blaze","url":"https://blaze-tau.vercel.app/","description":"Quick, skill-based games that pay out in mobile data, naira and USDT."}</script>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 <title>Blaze — Play. Earn. Convert.</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -255,7 +266,7 @@
 
 <header class="nav">
   <div class="wrap nav-in">
-    <a class="logo" href="#"><span class="logo-mark">🔥</span> BLAZE<em style="color:var(--amber);font-style:normal">.</em></a>
+    <a class="logo" href="/" aria-label="Blaze home"><span class="logo-mark">🔥</span> BLAZE<em style="color:var(--amber);font-style:normal">.</em></a>
     <nav class="nav-links">
       <a href="#games">Games</a><a href="#tournament">Tournament</a><a href="#points">Points</a><a href="/wallet">Wallet</a><a href="#faq">FAQ</a>
     </nav>
@@ -271,7 +282,7 @@
   <span class="chip-float cf3">📶 Free data</span>
   <div class="wrap hero-in">
     <div>
-      <span class="pill"><i></i> Part 1 prototype • Launching soon</span>
+      <span class="pill"><i></i> Free to play • 7 games live</span>
       <h1>Play games.<br><span class="line2">Earn tokens.</span><br><span class="accent">Get data &amp; USDT.</span></h1>
       <p class="lead">Blaze turns quick, skill-based games into real rewards. Play for a few minutes and earn <strong>tokens</strong> — after a 7-day hold your tokens convert to <strong>points</strong> automatically, and only points convert to <strong>mobile data</strong> or <strong>USDT</strong>. Funded by ads, not by your wallet.</p>
       <div class="hero-cta">
@@ -286,14 +297,14 @@
       <div class="capbar"><i style="width:64%"></i></div>
       <div class="cap-row"><span>Your points balance</span><span>No weekly cap on earning</span></div>
       <div class="hc-grid">
-        <div class="hc-box"><b id="heroMB">≈ 19,722 MB</b><span>in data value</span></div>
+        <div class="hc-box"><b id="heroMB">≈ 11,903 MB</b><span>in data value</span></div>
         <div class="hc-box"><b id="heroUSDT">≈ $3.21 USDT</b><span>in crypto value</span></div>
       </div>
       <div class="hc-convert">
-        <button type="button" onclick="showToast('Data conversion opens at launch — this is a preview.')">Convert to data</button>
-        <button type="button" class="alt" onclick="showToast('USDT withdrawal opens at launch — this is a preview.')">Convert to USDT</button>
+        <button type="button" onclick="location.href='/wallet'">Convert to data</button>
+        <button type="button" class="alt" onclick="location.href='/wallet'">Convert to USDT</button>
       </div>
-      <p class="note" style="margin-top:10px">Example balance for illustration. Accounts and conversion arrive in a later part.</p>
+      <p class="note" style="margin-top:10px">Example balance for illustration only — your real balance lives in your wallet.</p>
     </div>
   </div>
   <div class="wrap" style="position:relative;z-index:1">
@@ -301,18 +312,18 @@
   </div>
 </div>
 
-<div class="ticker" aria-label="Recent player activity preview"><div class="ticker-track" id="tickerTrack">
-  <span class="tick">🔥 <b>Adaeze K.</b>&nbsp;scored 48,290 pts — Stroop Rush</span>
-  <span class="tick">🪙 <b>Tunde M.</b>&nbsp;stacked 1,240 tokens — Pattern Recall</span>
-  <span class="tick">🏆 <b>Sarah O.</b>&nbsp;is #3 this week — Perfect Timing</span>
-  <span class="tick">📶 <b>Ibrahim B.</b>&nbsp;converted points to mobile data</span>
-  <span class="tick">💎 <b>Chiamaka N.</b>&nbsp;is chasing the Top 20 — 39,540 pts</span>
+<div class="ticker" aria-label="Blaze highlights"><div class="ticker-track" id="tickerTrack">
+  <span class="tick">🔥 <b>7 games</b>&nbsp;— all free to play</span>
+  <span class="tick">🏆 <b>Top 20</b>&nbsp;win USDT every week</span>
+  <span class="tick">🪙 <b>Earn tokens</b>&nbsp;as you play — no weekly cap</span>
+  <span class="tick">📶 <b>Convert points</b>&nbsp;to mobile data on any network</span>
+  <span class="tick">💎 <b>Cash out</b>&nbsp;as USDT or naira</span>
   <span class="tick">⚡ <b>NEW:</b>&nbsp;Bubble Shooter, Minesweeper, Fruit Slash &amp; Maze Chase just landed!</span>
 </div></div>
 
 <div class="stats"><div class="wrap stats-in">
   <div class="stat"><b>7</b><span>games on Blaze</span></div>
-  <div class="stat"><b><em id="statMB">3,072 MB</em></b><span id="statMBLabel">per 1,000 points at launch rate</span></div>
+  <div class="stat"><b><em id="statMB">1,854 MB</em></b><span id="statMBLabel">per 1,000 points at the current rate</span></div>
   <div class="stat"><b>Top <em>20</em></b><span>paid every tournament</span></div>
   <div class="stat"><b><em id="statMinPts">500 pts</em></b><span>minimum to cash out</span></div>
 </div></div>
@@ -336,10 +347,10 @@
   <div class="wrap">
     <div class="kicker">The games</div>
     <h2>Small games. Serious scores.</h2>
-    <p class="sub">Seven games built for Blaze — each one is being built as its own part, and all seven are playable right now — tap Play and jump in.</p>
+    <p class="sub">Seven games built for Blaze — all seven are playable right now. Tap Play and jump in.</p>
     <div class="games">
       <article class="game">
-        <div class="game-visual gv-stroop"><span class="badge-soon">Coming • Part 4</span><div style="text-align:center"><div class="stroop-word"><span style="color:#60A5FA">RED</span></div><div style="color:var(--muted);font-size:12px;font-weight:800;letter-spacing:.08em;margin-top:4px">THE WORD LIES. TAP THE COLOUR.</div></div></div>
+        <div class="game-visual gv-stroop"><span class="badge-soon">Play now</span><div style="text-align:center"><div class="stroop-word"><span style="color:#60A5FA">RED</span></div><div style="color:var(--muted);font-size:12px;font-weight:800;letter-spacing:.08em;margin-top:4px">THE WORD LIES. TAP THE COLOUR.</div></div></div>
         <div class="game-body"><h3>Stroop Rush</h3><p>The word says one colour, the ink shows another. Pick the ink colour — fast. One wrong tap and the streak burns. Pure reaction under pressure.</p><div class="tags"><span class="tag">⚡ Reaction</span><span class="tag">60 sec rounds</span><span class="tag">Streak bonus</span></div><a href="/games/stroop-rush" style="display:block;width:100%;text-align:center;padding:12px;border-radius:12px;background:#f97316;color:#1c0a00;font-weight:800;text-decoration:none;margin-top:6px;box-sizing:border-box">▶ Play Stroop Rush</a></div>
       </article>
       <article class="game">
@@ -391,12 +402,12 @@
           <li><span>🥉 4th – 10th</span><b>$5 USDT each</b></li>
           <li><span>🎖️ 11th – 20th</span><b>$2 USDT each</b></li>
         </ul>
-        <p class="note">Prize pool shown is the launch example — the final pool will be confirmed before the first live tournament. USDT can be converted to naira and withdrawn.</p>
-        <button class="btn btn-primary" style="width:100%;margin-top:14px" type="button" onclick="showToast('Tournament entry opens at launch. Play games to qualify automatically.')">Enter free at launch</button>
+        <p class="note">Prize amounts shown are an example and may change — each week’s pool is confirmed on the Tournament page. Weeks run Monday 00:00 to Sunday 23:59 UTC. USDT can be converted to naira and withdrawn.</p>
+        <button class="btn btn-primary" style="width:100%;margin-top:14px" type="button" onclick="location.href='/tournament'">See the live leaderboard</button>
       </div>
       <div class="panel" id="leaderboard">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><h3>Leaderboard teaser</h3><span class="live">PREVIEW</span></div>
-        <p class="note" style="margin-top:6px">Sample standings to show the format. Real names appear once play is live.</p>
+        <p class="note" style="margin-top:6px">Sample standings to show the format — the real, live leaderboard is on the <a href="/tournament" style="color:inherit;text-decoration:underline">Tournament page</a>.</p>
         <ul class="lb">
           <li><span class="rank top">1</span><span class="avatar" style="background:#FFD166">AK</span><div class="lb-main"><b>Adaeze K.</b><span>Stroop Rush • Lagos</span></div><div class="lb-pts">48,290<small>points</small></div></li>
           <li><span class="rank top">2</span><span class="avatar" style="background:#7DD3FC">TM</span><div class="lb-main"><b>Tunde M.</b><span>Pattern Recall • Abuja</span></div><div class="lb-pts">46,105<small>points</small></div></li>
@@ -415,26 +426,26 @@
   <div class="wrap">
     <div class="kicker">Points &amp; conversion</div>
     <h2>Your points, your choice: data or dollars.</h2>
-    <p class="sub">One balance, two ways out. Drag the slider to see what your points are worth at the launch example rate.</p>
+    <p class="sub">One balance, two ways out. Drag the slider to see what your points are worth at the current rate.</p>
     <div class="calc">
       <div>
         <label for="pts" style="font-weight:800;display:block;margin-bottom:4px">Try it: <span id="ptsLabel" style="color:var(--amber)">2,000 points</span></label>
         <input type="range" id="pts" min="100" max="10000" step="100" value="2000" aria-label="Points amount">
         <div class="calc-out">
-          <div class="out-box"><b id="outMB">6,144 MB</b><span>Mobile data</span></div>
+          <div class="out-box"><b id="outMB">3,708 MB</b><span>Mobile data</span></div>
           <div class="out-box"><b id="outUSDT">$1.00</b><span>USDT value</span></div>
         </div>
-        <p class="note" id="capNote">That’s ≈ 6 GB of data — and there’s no weekly cap on what you can earn.</p>
+        <p class="note" id="capNote">That’s ≈ 3.6 GB of data — and there’s no weekly cap on what you can earn.</p>
       </div>
       <div>
-        <h3 style="font-size:19px;margin-bottom:6px">Launch example rate</h3>
+        <h3 style="font-size:19px;margin-bottom:6px">Current rate</h3>
         <table class="rate-table">
-          <tr><td>100 points</td><td id="rate100">307 MB &nbsp;or&nbsp; $0.05</td></tr>
-          <tr><td id="rateAnchorLabel">1,000 points</td><td id="rateAnchor">3,072 MB &nbsp;or&nbsp; $0.50</td></tr>
-          <tr><td>10,000 points</td><td id="rate10000">30,720 MB &nbsp;or&nbsp; $5.00</td></tr>
-          <tr><td>Minimum cash-out</td><td id="rateMin">500 points (1,536 MB / $0.25)</td></tr>
+          <tr><td>100 points</td><td id="rate100">185 MB &nbsp;or&nbsp; $0.05</td></tr>
+          <tr><td id="rateAnchorLabel">1,000 points</td><td id="rateAnchor">1,854 MB &nbsp;or&nbsp; $0.50</td></tr>
+          <tr><td>10,000 points</td><td id="rate10000">18,540 MB &nbsp;or&nbsp; $5.00</td></tr>
+          <tr><td>Minimum cash-out</td><td id="rateMin">500 points (927 MB / $0.25)</td></tr>
         </table>
-        <p class="note">Rates shown are a launch example and are adjustable — the final MB rate depends on the per-GB price from the data provider. The rate is always shown before you convert, with no hidden fees on Blaze’s side.</p>
+        <p class="note">Rates are adjustable and may change — the MB rate depends on the per-GB price from the data provider. The rate is always shown before you convert, with no hidden fees on Blaze’s side.</p>
       </div>
     </div>
 
@@ -451,13 +462,13 @@
   <div class="wrap">
     <div class="kicker">Questions</div><h2>Before you ask</h2>
     <details><summary>Is Blaze free to play? <span>＋</span></summary><p>Yes. There’s no deposit and no entry fee for the weekly tournament. Blaze is funded by advertising, so your rewards come from playing — not from paying.</p></details>
-    <details><summary>How do I get my data or USDT? <span>＋</span></summary><p>Once conversion is live (a later part), you’ll pick Data or USDT in your wallet, confirm, and receive it — data directly to your phone number, USDT to your wallet address. Minimum cash-out is <span id="faqMinPts">500 points</span> in this prototype plan.</p></details>
+    <details><summary>How do I get my data or USDT? <span>＋</span></summary><p>Open your wallet, pick Data or USDT, confirm, and receive it — data directly to your phone number, USDT to your wallet address. Minimum cash-out is <span id="faqMinPts">500 points</span>.</p></details>
     <details><summary>Is there a limit on how much I can earn? <span>＋</span></summary><p>No hard weekly cap. Your tokens come from your own play, so the more you play, the more you earn — tokens convert to points automatically after a 7-day hold. Anti-farming checks (phone verification and device fingerprinting) still apply to keep things fair for real players.</p></details>
-    <details><summary>When do the games launch? <span>＋</span></summary><p>This page is Part 1 — the foundation and homepage. Stroop Rush, Pattern Recall and Perfect Timing are each being built as separate parts next, followed by accounts, conversion and live tournaments.</p></details>
+    <details><summary>Are the games live? <span>＋</span></summary><p>Yes — all seven games are playable now. Create a free account, pick a game and start earning tokens. New games are added regularly.</p></details>
 
     <div class="cta" id="join" style="margin-top:28px">
-      <h2>Be first when the fire lights. 🔥</h2>
-      <p>Blaze is in build — Part 1 of a bigger launch. Games, accounts and payouts plug in part by part. Check back here for each drop.</p>
+      <h2>Ready to light it up? 🔥</h2>
+      <p>Create a free account, pick a game and start earning tokens. No deposit, no entry fee.</p>
       <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:18px">
         <a href="/account" class="btn btn-primary" style="min-height:50px">Create your free account</a>
         <a href="#tournament" class="btn btn-ghost" style="min-height:50px">See tournament prizes</a>
@@ -487,21 +498,14 @@
     clearTimeout(toastTimer);
     toastTimer=setTimeout(function(){t.classList.remove('show')},3200);
   }
-  // Notify buttons (in-memory only for this prototype session)
-  document.querySelectorAll('.notify').forEach(function(btn){
-    btn.addEventListener('click', function(){
-      var on=btn.classList.toggle('on');
-      btn.textContent = on ? '✓ You’re on the list for ' + btn.getAttribute('data-game') : '🔔 Notify me at launch';
-      if(on) showToast(btn.getAttribute('data-game') + ' — noted for this session. Full sign-up opens at launch.');
-    });
-  });
-  // Winners ticker — duplicate the track once for a seamless marquee loop
+  // Ticker — duplicate the track once for a seamless marquee loop
   var tickerTrack=document.getElementById('tickerTrack');
   if(tickerTrack){ tickerTrack.innerHTML+=tickerTrack.innerHTML; }
   // Points calculator — the rate is read live from /api/public-config (which
   // serves admin_settings.conversion from Supabase, same as the wallet).
-  // Fallback if the fetch fails: 1,000 pts = 0.5 USDT = 3,072 MB.
-  var RATE={points:1000, usdt:0.5, mb:3072};
+  // Fallback if the fetch fails: 1,000 pts = 0.5 USDT = 1,854 MB (kept in
+  // step with FALLBACK in src/app/api/public-config/route.ts).
+  var RATE={points:1000, usdt:0.5, mb:1854};
   var MIN_PTS=500;
   var DEMO_PTS=6420; // hero wallet preview figure
   var slider=document.getElementById('pts');
@@ -541,7 +545,7 @@
     document.getElementById('heroUSDT').textContent='≈ $'+(DEMO_PTS*usdtPerPt()).toFixed(2)+' USDT';
     // (d) other anchor / minimum text
     document.getElementById('statMB').textContent=fmtAmt(RATE.mb)+' MB';
-    document.getElementById('statMBLabel').textContent='per '+fmt(RATE.points)+' points at launch rate';
+    document.getElementById('statMBLabel').textContent='per '+fmt(RATE.points)+' points at the current rate';
     document.getElementById('statMinPts').textContent=fmt(MIN_PTS)+' pts';
     var faqMin=document.getElementById('faqMinPts');
     if(faqMin) faqMin.textContent=fmt(MIN_PTS)+' points';
@@ -563,14 +567,16 @@
       applyRate();
     }).catch(function(){ /* keep hardcoded fallback */ });
   }
-  // Countdown to next Sunday 23:59:59 local time
+  // Countdown to the end of the tournament week. The server defines a week as
+  // Monday 00:00 UTC -> next Monday 00:00 UTC (see api/tournament/leaderboard),
+  // so this must use UTC too — otherwise visitors in other timezones (e.g.
+  // Lagos, UTC+1) would see the timer hit zero at the wrong moment.
   function nextSundayEnd(){
-    var now=new Date(); var d=new Date(now);
-    d.setHours(23,59,59,999);
-    var add=(7 - now.getDay()) % 7; // Sunday = 0
-    // If today is Sunday, target today end-of-day; if already past, JS date above is future today so fine until midnight
-    d.setDate(now.getDate()+add);
-    if(d < now){ d.setDate(d.getDate()+7); }
+    var n=new Date();
+    var d=new Date(Date.UTC(n.getUTCFullYear(),n.getUTCMonth(),n.getUTCDate()));
+    var days=(8-d.getUTCDay())%7;      // days until the next Monday (Sun=1 ... Mon=7)
+    if(days===0) days=7;
+    d.setUTCDate(d.getUTCDate()+days); // next Monday 00:00 UTC
     return d;
   }
   var target=nextSundayEnd();

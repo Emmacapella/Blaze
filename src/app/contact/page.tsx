@@ -11,6 +11,7 @@ export default function ContactPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
+  const [website, setWebsite] = useState(""); // honeypot — real users never see or fill this
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [err, setErr] = useState("");
@@ -20,7 +21,7 @@ export default function ContactPage() {
     try {
       const r = await fetch("/api/support", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, email, message }),
+        body: JSON.stringify({ name, email, message, website }),
       });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) { setErr(d.error ?? "Something went wrong. Please try again."); setBusy(false); return; }
@@ -48,10 +49,13 @@ export default function ContactPage() {
           </div>
         ) : (
           <>
-            <input style={input} placeholder="Your name" maxLength={80} value={name} onChange={e => setName(e.target.value)} />
-            <input style={input} placeholder="Email address" type="email" maxLength={254} value={email} onChange={e => setEmail(e.target.value)} />
-            <textarea style={{ ...input, minHeight: 130, resize: "vertical", fontFamily: "inherit" }} placeholder="How can we help? (what happened, and what you expected)" maxLength={2000} value={message} onChange={e => setMessage(e.target.value)} />
-            {err && <div style={{ background: "rgba(219,39,119,.35)", border: "1px solid rgba(255,255,255,.45)", borderRadius: 10, padding: "10px 14px", marginBottom: 12, fontSize: 14 }}>{err}</div>}
+            {/* Honeypot: hidden from people and screen readers; bots fill it. */}
+            <input type="text" name="contact_ref" tabIndex={-1} autoComplete="off" aria-hidden="true" value={website} onChange={e => setWebsite(e.target.value)}
+              style={{ position: "absolute", left: "-9999px", width: 1, height: 1, opacity: 0 }} />
+            <input style={input} aria-label="Your name" autoComplete="name" placeholder="Your name" maxLength={80} value={name} onChange={e => setName(e.target.value)} />
+            <input style={input} aria-label="Email address" autoComplete="email" placeholder="Email address" type="email" maxLength={254} value={email} onChange={e => setEmail(e.target.value)} />
+            <textarea style={{ ...input, minHeight: 130, resize: "vertical", fontFamily: "inherit" }} aria-label="Your message" placeholder="How can we help? (what happened, and what you expected)" maxLength={2000} value={message} onChange={e => setMessage(e.target.value)} />
+            {err && <div role="alert" style={{ background: "rgba(219,39,119,.35)", border: "1px solid rgba(255,255,255,.45)", borderRadius: 10, padding: "10px 14px", marginBottom: 12, fontSize: 14 }}>{err}</div>}
             <button onClick={submit} disabled={busy || !name.trim() || !email.trim() || message.trim().length < 5}
               style={{ width: "100%", padding: "13px 14px", borderRadius: 10, border: "none", cursor: "pointer", background: "linear-gradient(90deg,#f97316,#f59e0b)", color: "#1c0a00", fontSize: 16, fontWeight: 800, opacity: busy ? 0.7 : 1 }}>
               {busy ? "Sending…" : "Send message"}

@@ -20,12 +20,12 @@ export default function SiteFooter() {
           </p>
         </div>
         {COLS.map((col) => (
-          <div key={col.title} style={{ flex: "0 1 150px", minWidth: 120 }}>
+          <nav key={col.title} aria-label={col.title} style={{ flex: "0 1 150px", minWidth: 120 }}>
             <div style={{ color: "#fff", fontWeight: 800, fontSize: 13, letterSpacing: 1, textTransform: "uppercase", marginBottom: 10 }}>{col.title}</div>
             {col.links.map(([label, href]) => (
               <a key={href} href={href} style={{ display: "block", color: "#C7D2FE", textDecoration: "none", fontSize: 14, fontWeight: 600, padding: "4px 0" }}>{label}</a>
             ))}
-          </div>
+          </nav>
         ))}
       </div>
       <div style={{ borderTop: "1px solid rgba(255,255,255,.14)", padding: "14px 18px 20px", textAlign: "center", fontSize: 12.5, color: "#A5B4FC" }}>

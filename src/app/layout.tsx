@@ -1,6 +1,6 @@
 import "./globals.css";
 import type { ReactNode } from "react";
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { SITE_NAME, SITE_URL, SITE_DESCRIPTION } from "@/lib/site";
 
 export const metadata: Metadata = {
@@ -23,7 +23,7 @@ export const metadata: Metadata = {
   icons: { icon: "/favicon.svg" },
 };
 
-export const viewport = { themeColor: "#7C3AED" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#7C3AED" };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
