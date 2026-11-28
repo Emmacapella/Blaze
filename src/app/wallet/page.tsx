@@ -182,7 +182,7 @@ export default function WalletPage() {
                 <span>● {balances.total > 0 ? 100 - availPct : 0}% pending</span>
               </div>
             </div>
-            <p style={{ color: "#ffedd5", fontSize: 12.5, margin: "12px 0 0" }}>Points come from your tokens once they're approved — see Tokens below.</p>
+            <p style={{ color: "#ffedd5", fontSize: 12.5, margin: "12px 0 0" }}>Points come from your tokens — they land here ready to withdraw. See Tokens below.</p>
             <div style={{ display: "flex", gap: 10, marginTop: 14 }}>
               <a href="/payouts" style={{ flex: 1, textAlign: "center", background: "#FAFAF9", color: "#9D174D", fontWeight: 900, padding: "12px 6px", borderRadius: 12, textDecoration: "none", fontSize: 13.5 }}>💸 Withdraw</a>
               <a href="/payouts" style={{ flex: 1, textAlign: "center", background: "rgba(255,255,255,.32)", color: "#fff", fontWeight: 900, padding: "12px 6px", borderRadius: 12, textDecoration: "none", fontSize: 13.5, border: "1px solid rgba(255,255,255,.55)" }}>🔄 Convert</a>
@@ -223,7 +223,7 @@ export default function WalletPage() {
                 </div>
               </div>
               <p style={{ color: "#FFFBEB", fontSize: 13.5, margin: "12px 0 0" }}>
-                Tokens convert to points automatically once approved — usually within a few hours.
+                Tokens convert to points automatically — and points are available to withdraw as soon as they land. No waiting period.
               </p>
               <p style={{ color: "#FDE68A", fontSize: 12, opacity: 0.85, margin: "6px 0 0" }}>
                 Note: how many points your tokens convert into depends on the quality of your gameplay.
@@ -235,7 +235,7 @@ export default function WalletPage() {
                       <span style={{ color: "#FEF3C7" }}>{(KIND_LABEL[t.kind]?.label ?? t.kind)} · {fmtDate(t.createdAt)}</span>
                       {t.status === "pending" ? (
                         <span style={{ fontWeight: 800, color: "#fbbf24" }}>
-                          +{t.amount.toLocaleString()} tokens{t.availableAt ? ` · converts ${fmtDateTime(t.availableAt)}` : ""}
+                          +{t.amount.toLocaleString()} tokens
                         </span>
                       ) : t.status === "converted" ? (
                         <span style={{ fontWeight: 800, color: "#4ade80" }}>
@@ -332,7 +332,7 @@ export default function WalletPage() {
               <h2 style={{ fontSize: 17, margin: "0 0 12px" }}>How it works</h2>
               {[
                 ["1️⃣", "Earn tokens", "Play games and finish rewarded ads — tokens land in your wallet straight away."],
-                ["2️⃣", "Tokens convert", "Tokens convert to points automatically once approved — usually within a few hours."],
+                ["2️⃣", "Tokens convert", "Tokens convert to points automatically — and points are available to withdraw as soon as they land. No waiting period."],
                 ["3️⃣", "Withdraw", "Withdraw Available points as mobile data, naira or USDT whenever you're ready."],
               ].map(([icon, title, text]) => (
                 <div key={title} style={{ display: "flex", gap: 12, marginBottom: 12 }}>
@@ -343,6 +343,7 @@ export default function WalletPage() {
                   </span>
                 </div>
               ))}
+              <p style={{ color: "#DDD6FE", fontSize: 12.5, margin: "2px 0 0" }}>Each game has a maximum you can earn per play.</p>
             </div>
 
             {/* Conversion rate */}
@@ -362,7 +363,7 @@ export default function WalletPage() {
           <h2 style={{ fontSize: 17, margin: "0 0 8px" }}>Conversion rate</h2>
           <div style={{ fontSize: 20, fontWeight: 900, color: "#FDE68A" }}>1,000 pts = 0.5 USDT = 1,854 MB</div>
           <p style={{ color: "#E0F2FE", fontSize: 13, margin: "8px 0 0" }}>
-            Earn tokens in games — they convert to points automatically once approved, usually within a few hours, then withdraw your points as mobile data or USDT.
+            Earn tokens in games — they convert to points automatically, and points are available to withdraw as soon as they land. No waiting period.
           </p>
         </div>
       )}
