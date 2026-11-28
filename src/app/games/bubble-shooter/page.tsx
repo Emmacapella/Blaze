@@ -77,6 +77,7 @@ export default function BubbleShooterPage() {
   const [signedIn, setSignedIn] = useState(false);
   const [balance, setBalance] = useState<number | null>(null);
   const [best, setBest] = useState(0);
+  const [mounted, setMounted] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const submitted = useRef(false);
   const rafId = useRef(0);
@@ -341,6 +342,7 @@ export default function BubbleShooterPage() {
 
   /* ---------- lifecycle ---------- */
   useEffect(() => {
+    setMounted(true);
     setBest(Number(localStorage.getItem(BEST_KEY) ?? 0));
     const token = localStorage.getItem("blaze_token");
     if (token) {
@@ -581,12 +583,14 @@ export default function BubbleShooterPage() {
         .shell{width:min(480px,94vw);margin:0 auto;padding:24px 0 48px}
         @media (min-width:900px){ .shell{width:min(560px,94vw)} }
         .bs-canvas{display:block;width:100%;height:auto;border-radius:18px;border:1px solid #292524;touch-action:none;user-select:none;-webkit-user-select:none;background:#171008}
+        .shell button:focus-visible,.shell a:focus-visible,.shell canvas:focus-visible{outline:3px solid #facc15;outline-offset:2px}
+        .shell button:focus,.shell a:focus,.shell canvas:focus{outline:3px solid #facc15;outline-offset:2px}
       `}</style>
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <a href="/account" style={{ color: "#fb923c", fontWeight: 800, textDecoration: "none" }}>← Lobby</a>
+        <a href="/account" aria-label="Back to lobby" style={{ color: "#fb923c", fontWeight: 800, textDecoration: "none" }}>← Lobby</a>
         <div style={{ fontWeight: 800 }}>🔥 BLAZE</div>
-        <div style={{ background: "#1c1917", border: "1px solid #44403c", borderRadius: 999, padding: "6px 12px", fontWeight: 800, color: "#fb923c", fontSize: 13.5 }}>
+        <div aria-label={balance === null ? "Points balance loading" : `Points balance: ${balance} points`} style={{ background: "#1c1917", border: "1px solid #44403c", borderRadius: 999, padding: "6px 12px", fontWeight: 800, color: "#fb923c", fontSize: 13.5 }}>
           {balance === null ? "🪙 —" : `🪙 ${balance} pts`}
         </div>
       </div>
@@ -599,27 +603,41 @@ export default function BubbleShooterPage() {
         <p style={{ color: "#d6d3d1", margin: 0 }}>Aim, shoot and match 3+ bubbles to pop them. 90 seconds. 10 score = 1 token.</p>
       </div>
 
-      {phase === "intro" && (
+      {!mounted && (
+        <div role="status" aria-live="polite" aria-label="Loading game" style={{ background: "#1c1917", border: "1px solid #292524", borderRadius: 18, padding: 32, marginTop: 20, textAlign: "center", color: "#d6d3d1", fontWeight: 700 }}>
+          Loading game…
+        </div>
+      )}
+
+      {mounted && phase === "intro" && (
         <div style={{ background: "#1c1917", border: "1px solid #292524", borderRadius: 18, padding: 20, marginTop: 20, textAlign: "center" }}>
           <p style={{ color: "#d6d3d1", lineHeight: 1.55, marginTop: 0, textAlign: "left" }}>
             <b style={{ color: "#fafaf9" }}>Aim</b> by moving or dragging — the dotted line shows your shot, and it bounces off the walls. <b style={{ color: "#fafaf9" }}>Release / click to shoot.</b><br />
             Match <b style={{ color: "#fafaf9" }}>3 or more</b> of the same colour to pop them: <b style={{ color: "#fafaf9" }}>+10 per bubble</b>. Bubbles left floating drop for <b style={{ color: "#fafaf9" }}>+20 each</b>.<br />
-            A new row pushes in <b style={{ color: "#fafaf9" }}>every 15 seconds</b>. If the stack crosses the red danger line, the round ends early. Tap the launcher bubble to <b style={{ color: "#fafaf9" }}>swap</b> current / next.
+            A new row pushes in <b style={{ color: "#fafaf9" }}>every 15 seconds</b>. If the stack crosses the red danger line (labelled “DANGER” on the board), the round ends early. Tap the launcher bubble to <b style={{ color: "#fafaf9" }}>swap</b> current / next.
           </p>
+          <div aria-label="Bubble colours in this game" style={{ display: "flex", flexWrap: "wrap", gap: 8, justifyContent: "center", marginBottom: 14 }}>
+            {BUBBLE_COLORS.map((c) => (
+              <span key={c.name} style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "#292524", borderRadius: 999, padding: "5px 10px", fontSize: 12.5, fontWeight: 700, color: "#fafaf9" }}>
+                <span aria-hidden="true" style={{ width: 12, height: 12, borderRadius: "50%", background: c.hex, display: "inline-block" }} />
+                {c.name}
+              </span>
+            ))}
+          </div>
           {best > 0 && <div style={{ color: "#facc15", fontWeight: 800, marginBottom: 12 }}>Your best: {best}</div>}
-          <button onClick={start} style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, fontSize: 18, padding: "14px 42px", borderRadius: 12, cursor: "pointer" }}>▶ Start round</button>
-          {!signedIn && <p style={{ color: "#a8a29e", fontSize: 13.5, marginBottom: 0 }}>Playing as guest — <a href="/account" style={{ color: "#fb923c", fontWeight: 800 }}>sign in</a> to bank tokens from your scores.</p>}
+          <button type="button" onClick={start} aria-label="Start Bubble Shooter round" style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, fontSize: 18, padding: "14px 42px", borderRadius: 12, cursor: "pointer" }}>▶ Start round</button>
+          {!signedIn && <p style={{ color: "#a8a29e", fontSize: 13.5, marginBottom: 0 }}>Playing as guest — <a href="/account" aria-label="Sign in to bank tokens from your scores" style={{ color: "#fb923c", fontWeight: 800 }}>sign in</a> to bank tokens from your scores.</p>}
         </div>
       )}
 
-      {phase === "playing" && (
+      {mounted && phase === "playing" && (
         <div style={{ marginTop: 16 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 800, fontSize: 15 }}>
-            <span>⏱ {timeLeft.toFixed(0)}s</span>
-            <span style={{ color: "#fb923c" }}>Score {g.score}</span>
-            <span>🫧 {g.popped} popped</span>
+          <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 800, fontSize: 15 }} aria-live="polite">
+            <span aria-label={`${timeLeft.toFixed(0)} seconds remaining`}>⏱ {timeLeft.toFixed(0)}s</span>
+            <span style={{ color: "#fb923c" }} aria-label={`Score ${g.score}`}>Score {g.score}</span>
+            <span aria-label={`${g.popped} bubbles popped`}>🫧 {g.popped} popped</span>
           </div>
-          <div style={{ height: 8, background: "#292524", borderRadius: 99, marginTop: 8, overflow: "hidden" }}>
+          <div role="progressbar" aria-label="Time remaining" aria-valuemin={0} aria-valuemax={ROUND_SECONDS} aria-valuenow={Math.round(timeLeft)} style={{ height: 8, background: "#292524", borderRadius: 99, marginTop: 8, overflow: "hidden" }}>
             <div style={{ height: "100%", width: `${(timeLeft / ROUND_SECONDS) * 100}%`, background: "#f97316", transition: "width .1s linear" }} />
           </div>
           <div style={{ fontSize: 12.5, color: "#a8a29e", marginTop: 6, textAlign: "right" }}>New row in {nextRowIn.toFixed(0)}s</div>
@@ -629,18 +647,32 @@ export default function BubbleShooterPage() {
             style={{ marginTop: 8 }}
             width={W}
             height={H}
+            tabIndex={0}
+            role="img"
+            aria-label={`Bubble Shooter game board. Current bubble is ${BUBBLE_COLORS[g.current]?.name ?? ""}, next bubble is ${BUBBLE_COLORS[g.next]?.name ?? ""}. Score ${g.score}. Aim with mouse or touch and release to shoot. The danger line is labelled DANGER on the board.`}
             onPointerMove={onPointerMove}
             onPointerDown={onPointerDown}
             onPointerUp={onPointerUp}
           />
+          <div aria-label={`Current bubble is ${BUBBLE_COLORS[g.current]?.name ?? ""}, next bubble is ${BUBBLE_COLORS[g.next]?.name ?? ""}`} style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10, fontSize: 13, fontWeight: 700, color: "#d6d3d1" }}>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "#1c1917", border: "1px solid #292524", borderRadius: 999, padding: "5px 10px" }}>
+              <span aria-hidden="true" style={{ width: 12, height: 12, borderRadius: "50%", background: BUBBLE_COLORS[g.current]?.hex, display: "inline-block" }} />
+              Current: {BUBBLE_COLORS[g.current]?.name}
+            </span>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "#1c1917", border: "1px solid #292524", borderRadius: 999, padding: "5px 10px" }}>
+              <span aria-hidden="true" style={{ width: 12, height: 12, borderRadius: "50%", background: BUBBLE_COLORS[g.next]?.hex, display: "inline-block" }} />
+              Next: {BUBBLE_COLORS[g.next]?.name}
+            </span>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "#1c1917", border: "1px solid #292524", borderRadius: 999, padding: "5px 10px" }}>⚠ Danger line labelled “DANGER”</span>
+          </div>
           <div style={{ display: "flex", gap: 10, marginTop: 12 }}>
-            <button onClick={swapBubbles} style={{ flex: 1, background: "#292524", color: "#fafaf9", border: "1px solid #44403c", fontWeight: 800, padding: "12px 0", borderRadius: 11, cursor: "pointer" }}>⇄ Swap bubble</button>
-            <button onClick={shoot} style={{ flex: 1, background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, padding: "12px 0", borderRadius: 11, cursor: "pointer" }}>Shoot</button>
+            <button type="button" onClick={swapBubbles} aria-label="Swap current and next bubble" style={{ flex: 1, background: "#292524", color: "#fafaf9", border: "1px solid #44403c", fontWeight: 800, padding: "12px 0", borderRadius: 11, cursor: "pointer" }}>⇄ Swap bubble</button>
+            <button type="button" onClick={shoot} aria-label="Shoot current bubble" style={{ flex: 1, background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, padding: "12px 0", borderRadius: 11, cursor: "pointer" }}>Shoot</button>
           </div>
         </div>
       )}
 
-      {phase === "done" && (
+      {mounted && phase === "done" && (
         <div style={{ background: "#1c1917", border: "1px solid #292524", borderRadius: 18, padding: 22, marginTop: 20, textAlign: "center" }}>
           <div style={{ fontSize: 15, color: "#a8a29e", fontWeight: 700 }}>FINAL SCORE</div>
           <div style={{ fontSize: 52, fontWeight: 900, color: "#fb923c" }}>{g.score}</div>
@@ -654,12 +686,12 @@ export default function BubbleShooterPage() {
           <div style={{ marginTop: 16, fontSize: 15.5 }}>
             {save.status === "saving" && <span style={{ color: "#a8a29e" }}>Saving your score…</span>}
             {save.status === "saved" && <><span style={{ color: "#4ade80", fontWeight: 800 }}>+{save.tokens} tokens earned</span><div style={{ color: "#a8a29e", fontSize: 13.5, marginTop: 6 }}>Tokens convert to points automatically once approved</div></>}
-            {save.status === "guest" && <span style={{ color: "#facc15" }}><a href="/account" style={{ color: "#fb923c", fontWeight: 800 }}>Sign in to bank your tokens</a></span>}
+            {save.status === "guest" && <span style={{ color: "#facc15" }}><a href="/account" aria-label="Sign in to bank your tokens" style={{ color: "#fb923c", fontWeight: 800 }}>Sign in to bank your tokens</a></span>}
             {save.status === "error" && <span style={{ color: "#f87171" }}>Score couldn&apos;t be saved: {save.message}</span>}
           </div>
           <div style={{ display: "flex", gap: 10, justifyContent: "center", marginTop: 18 }}>
-            <button onClick={start} style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, padding: "12px 26px", borderRadius: 11, cursor: "pointer" }}>Play again</button>
-            <a href="/tournament" style={{ background: "#292524", color: "#fafaf9", fontWeight: 800, padding: "12px 22px", borderRadius: 11, textDecoration: "none" }}>Tournament</a>
+            <button type="button" onClick={start} aria-label="Play Bubble Shooter again" style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, padding: "12px 26px", borderRadius: 11, cursor: "pointer" }}>Play again</button>
+            <a href="/tournament" aria-label="Go to tournament" style={{ background: "#292524", color: "#fafaf9", fontWeight: 800, padding: "12px 22px", borderRadius: 11, textDecoration: "none" }}>Tournament</a>
           </div>
         </div>
       )}
