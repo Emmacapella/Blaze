@@ -13,10 +13,10 @@ import AdSlot from "@/components/AdSlot";
 // revenue approves them (backend approvalCapacity).
 
 const PADS = [
-  { name: "Orange", hex: "#ff6a00", shadow: "#9c3f00", freq: 329.63 },
-  { name: "Gold", hex: "#ffb020", shadow: "#9c6d00", freq: 392.0 },
-  { name: "Teal", hex: "#12c2a0", shadow: "#0a6d59", freq: 523.25 },
-  { name: "Rose", hex: "#ff4d6d", shadow: "#9c2438", freq: 659.25 },
+  { name: "Orange", hex: "#ff6a00", shadow: "#9c3f00", freq: 329.63, glyph: "●" },
+  { name: "Gold", hex: "#ffb020", shadow: "#9c6d00", freq: 392.0, glyph: "▲" },
+  { name: "Teal", hex: "#12c2a0", shadow: "#0a6d59", freq: 523.25, glyph: "■" },
+  { name: "Rose", hex: "#ff4d6d", shadow: "#9c2438", freq: 659.25, glyph: "◆" },
 ];
 
 const BEST_KEY = "blaze_best_pattern";
@@ -43,6 +43,7 @@ export default function PatternRecallPage() {
   const [balance, setBalance] = useState<number | null>(null);
   const [best, setBest] = useState(0);
   const [soundOn, setSoundOn] = useState(true);
+  const [mounted, setMounted] = useState(false);
   const submitted = useRef(false);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const audioCtx = useRef<AudioContext | null>(null);
@@ -69,6 +70,7 @@ export default function PatternRecallPage() {
   }
 
   useEffect(() => {
+    setMounted(true);
     let stored = Number(localStorage.getItem(BEST_KEY) ?? NaN);
     if (!Number.isFinite(stored)) {
       const legacy = Number(localStorage.getItem(LEGACY_BEST_KEY) ?? 0);
@@ -273,10 +275,12 @@ export default function PatternRecallPage() {
         .pad.pressed{transform:scale(.96);filter:brightness(1.35)}
         @keyframes pr-shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-7px)}40%{transform:translateX(7px)}60%{transform:translateX(-5px)}80%{transform:translateX(5px)}}
         .pad.wrong{animation:pr-shake .4s ease;filter:brightness(.55) saturate(.4)}
+        button:focus-visible,a:focus-visible{outline:3px solid #facc15;outline-offset:2px}
+        .pad:focus-visible{outline:3px solid #fafaf9;outline-offset:3px}
       `}</style>
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <a href="/account" style={{ color: "#fb923c", fontWeight: 800, textDecoration: "none" }}>← Lobby</a>
+        <a href="/account" aria-label="Back to the game lobby" style={{ color: "#fb923c", fontWeight: 800, textDecoration: "none" }}>← Lobby</a>
         <div style={{ fontWeight: 800 }}>🔥 BLAZE</div>
         <div style={{ background: "#1c1917", border: "1px solid #44403c", borderRadius: 999, padding: "6px 12px", fontWeight: 800, color: "#fb923c", fontSize: 13.5 }}>
           {balance === null ? "🪙 —" : `🪙 ${balance} pts`}
@@ -292,27 +296,32 @@ export default function PatternRecallPage() {
       </div>
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 16 }}>
-        <button onClick={toggleSound} aria-pressed={soundOn} style={{ background: "#1c1917", border: "1px solid #44403c", borderRadius: 999, padding: "7px 14px", fontWeight: 800, color: soundOn ? "#4ade80" : "#a8a29e", fontSize: 13.5, cursor: "pointer" }}>
+        <button onClick={toggleSound} aria-pressed={soundOn} aria-label={soundOn ? "Sound is on — tap to turn sound off" : "Sound is off — tap to turn sound on"} style={{ background: "#1c1917", border: "1px solid #44403c", borderRadius: 999, padding: "7px 14px", fontWeight: 800, color: soundOn ? "#4ade80" : "#a8a29e", fontSize: 13.5, cursor: "pointer" }}>
           {soundOn ? "🔊 Sound on" : "🔇 Sound off"}
         </button>
         {best > 0 && <div style={{ color: "#facc15", fontWeight: 800, fontSize: 14 }}>Best score: {best}</div>}
       </div>
 
+      {!mounted ? (
+        <div role="status" aria-live="polite" style={{ background: "#1c1917", border: "1px solid #292524", borderRadius: 18, padding: 28, marginTop: 14, textAlign: "center", color: "#d6d3d1", fontWeight: 700 }}>
+          ⏳ Loading game…
+        </div>
+      ) : (<>
       {phase === "intro" && (
         <div style={{ background: "#1c1917", border: "1px solid #292524", borderRadius: 18, padding: 20, marginTop: 14, textAlign: "center" }}>
           <p style={{ color: "#d6d3d1", lineHeight: 1.55, marginTop: 0 }}>
-            The pads flash a pattern — it only plays once. Tap it back in the same order.
+            The pads flash a pattern — it only plays once. Tap it back in the same order. Every pad has its own colour, shape (● ▲ ■ ◆) and tone, so you never have to rely on colour alone.
             Each cleared level adds <b style={{ color: "#fafaf9" }}>+10 score per step</b> in that sequence.
             <b style={{ color: "#fafaf9" }}> One mistake ends the run</b> — no second chances.
           </p>
-          <button onClick={start} style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, fontSize: 18, padding: "14px 42px", borderRadius: 12, cursor: "pointer" }}>▶ Start game</button>
+          <button onClick={start} aria-label="Start game" style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, fontSize: 18, padding: "14px 42px", borderRadius: 12, cursor: "pointer" }}>▶ Start game</button>
           {!signedIn && <p style={{ color: "#a8a29e", fontSize: 13.5, marginBottom: 0 }}>Playing as guest — <a href="/account" style={{ color: "#fb923c", fontWeight: 800 }}>sign in</a> to bank tokens from your scores.</p>}
         </div>
       )}
 
       {inRun && (
         <div style={{ marginTop: 14 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "#1c1917", border: "1px solid #292524", borderRadius: 16, padding: "12px 16px" }}>
+          <div role="status" aria-live="polite" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "#1c1917", border: "1px solid #292524", borderRadius: 16, padding: "12px 16px" }}>
             <div>
               <div style={{ fontSize: 16.5, fontWeight: 800 }}>{g.msg}</div>
               <div style={{ fontSize: 13, color: "#a8a29e", marginTop: 2 }}>{g.sub}</div>
@@ -323,12 +332,12 @@ export default function PatternRecallPage() {
             </div>
           </div>
 
-          <div style={{ display: "flex", gap: 5, flexWrap: "wrap", margin: "12px 2px 0", minHeight: 10 }}>
+          <div aria-hidden="true" style={{ display: "flex", gap: 5, flexWrap: "wrap", margin: "12px 2px 0", minHeight: 10 }}>
             {g.sequence.map((_, i) => (
               <span key={i} style={{ width: 10, height: 10, borderRadius: "50%", background: phase === "input" && i < g.inputIndex ? "#f97316" : phase === "input" && i === g.inputIndex ? "#facc15" : "#3a2a16", boxShadow: phase === "input" && i === g.inputIndex ? "0 0 0 3px rgba(250,204,21,.18)" : "none" }} />
             ))}
           </div>
-          <div style={{ fontWeight: 800, fontSize: 14.5, color: "#fb923c", marginTop: 8 }}>Score {g.score}</div>
+          <div style={{ fontWeight: 800, fontSize: 14.5, color: "#fb923c", marginTop: 8 }}>Score {g.score}{phase === "input" && <span style={{ color: "#d6d3d1", fontWeight: 700 }}> · Step {Math.min(g.inputIndex + 1, level)} of {level}</span>}</div>
         </div>
       )}
 
@@ -342,8 +351,10 @@ export default function PatternRecallPage() {
               disabled={phase !== "input"}
               onClick={() => onPadTap(i)}
               className={`pad${g.lit === i ? " lit" : ""}${g.pressed === i ? " pressed" : ""}${g.wrong === i ? " wrong" : ""}`}
-              style={{ background: p.hex, boxShadow: g.lit === i ? `0 6px 0 ${p.shadow}, 0 0 42px 6px ${p.hex}99` : `0 6px 0 ${p.shadow}` }}
-            />
+              style={{ background: p.hex, boxShadow: g.lit === i ? `0 6px 0 ${p.shadow}, 0 0 42px 6px ${p.hex}99` : `0 6px 0 ${p.shadow}`, display: "flex", alignItems: "center", justifyContent: "center" }}
+            >
+              <span aria-hidden="true" style={{ fontSize: 34, color: "rgba(255,255,255,.85)", textShadow: "0 2px 6px rgba(0,0,0,.35)", lineHeight: 1 }}>{p.glyph}</span>
+            </button>
           ))}
         </div>
       )}
@@ -369,11 +380,12 @@ export default function PatternRecallPage() {
             {save.status === "error" && <span style={{ color: "#f87171" }}>Score couldn't be saved: {save.message}</span>}
           </div>
           <div style={{ display: "flex", gap: 10, justifyContent: "center", marginTop: 18 }}>
-            <button onClick={start} style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, padding: "12px 26px", borderRadius: 11, cursor: "pointer" }}>Play again</button>
-            <a href="/tournament" style={{ background: "#292524", color: "#fafaf9", fontWeight: 800, padding: "12px 22px", borderRadius: 11, textDecoration: "none" }}>Tournament</a>
+            <button onClick={start} aria-label="Play again — start a new run" style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, padding: "12px 26px", borderRadius: 11, cursor: "pointer" }}>Play again</button>
+            <a href="/tournament" aria-label="Go to the weekly tournament" style={{ background: "#292524", color: "#fafaf9", fontWeight: 800, padding: "12px 22px", borderRadius: 11, textDecoration: "none" }}>Tournament</a>
           </div>
         </div>
       )}
+      </>)}
 
       <AdSlot placement="bottom" />
     </main>
