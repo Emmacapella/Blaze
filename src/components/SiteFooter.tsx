@@ -12,6 +12,7 @@ const COLS: { title: string; links: [string, string][] }[] = [
 export default function SiteFooter() {
   return (
     <footer style={{ background: "linear-gradient(180deg,#1E1B4B,#0D0824)", borderTop: "2px solid #DB2777", boxShadow: "0 -4px 30px rgba(219,39,119,.35)", color: "#C7D2FE", marginTop: 56 }}>
+      <style>{`footer a:focus-visible{outline:3px solid #FBBF24;outline-offset:2px;border-radius:6px}`}</style>
       <div style={{ maxWidth: 1120, margin: "0 auto", padding: "34px 18px 26px", display: "flex", flexWrap: "wrap", gap: 28 }}>
         <div style={{ flex: "1 1 240px", minWidth: 220 }}>
           <div style={{ fontSize: 22, fontWeight: 800, color: "#fff" }}>🔥 {SITE_NAME}<span style={{ color: "#FBBF24" }}>.</span></div>

@@ -210,7 +210,7 @@
   .prizes li{display:flex;justify-content:space-between;align-items:center;background:rgba(255,255,255,.13);border:1px solid rgba(255,255,255,.3);border-radius:12px;padding:11px 14px;font-weight:700;font-size:14.5px}
   .prizes li b{color:#FDE68A}
   .prizes li.gold{border-color:#FDE68A;background:linear-gradient(90deg,rgba(245,158,11,.5),rgba(239,68,68,.35))}
-  .note{font-size:13px;color:rgba(255,255,255,.75);margin-top:12px}
+  .note{font-size:13px;color:rgba(255,255,255,.9);margin-top:12px}
   /* leaderboard */
   .lb{list-style:none;margin:14px 0 0;padding:0}
   .lb li{display:flex;align-items:center;gap:12px;padding:11px 2px;border-bottom:1px solid rgba(255,255,255,.22)}
@@ -220,7 +220,7 @@
   .avatar{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:13px;flex-shrink:0;color:#111}
   .lb-main{flex:1;min-width:0}
   .lb-main b{display:block;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .lb-main span{font-size:12px;color:rgba(255,255,255,.78)}
+  .lb-main span{font-size:12px;color:rgba(255,255,255,.88)}
   .lb-pts{font-weight:800;color:#FDE68A;font-size:14px;text-align:right}
   .lb-pts small{display:block;color:rgba(255,255,255,.65);font-weight:700;font-size:11px}
   /* converter */
@@ -257,6 +257,8 @@
   footer{background:linear-gradient(180deg,#1E1B4B,#0D0824);border-top:2px solid #DB2777;box-shadow:0 -4px 30px rgba(219,39,119,.45);padding:28px 0 36px;color:#C7D2FE;font-size:13.5px}
   .foot{display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between}
   .foot a{color:#E0E7FF;text-decoration:none;font-weight:700}
+  a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #FBBF24;outline-offset:2px;border-radius:6px}
+  section#faq a:focus-visible,section#faq summary:focus-visible,section#faq button:focus-visible{outline-color:#B45309}
   @media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
   .toast{position:fixed;left:50%;transform:translateX(-50%) translateY(20px);bottom:18px;background:#fff;color:#111;padding:12px 18px;border-radius:999px;font-weight:800;font-size:14px;opacity:0;pointer-events:none;transition:.25s;z-index:50;box-shadow:0 12px 30px rgba(0,0,0,.4);max-width:92vw;text-align:center}
   .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
@@ -550,7 +552,20 @@
     var faqMin=document.getElementById('faqMinPts');
     if(faqMin) faqMin.textContent=fmt(MIN_PTS)+' points';
   }
-  slider.addEventListener('input', updateCalc); applyRate();
+  // Loading state (Wave 3b): neutral placeholders until the live rate
+  // lands, so a stale figure is never presented as current. applyRate()
+  // fills real values — from the live config, or the fallback rate if the
+  // fetch fails (never a zero, never a blank).
+  var RATE_READY=false;
+  var _updateCalc=updateCalc;
+  updateCalc=function(){ if(!RATE_READY){ document.getElementById('ptsLabel').textContent=fmt(parseInt(slider.value,10))+' points'; return; } _updateCalc(); };
+  function rateLoading(){
+    ['rate100','rateAnchor','rate10000','rateMin','heroMB','heroUSDT','statMB','statMinPts','outMB','outUSDT'].forEach(function(id){ var el=document.getElementById(id); if(el) el.textContent='…'; });
+    var cn=document.getElementById('capNote'); if(cn) cn.textContent='Loading the current rate…';
+  }
+  var _applyRate=applyRate;
+  applyRate=function(){ RATE_READY=true; _applyRate(); };
+  slider.addEventListener('input', updateCalc); rateLoading();
   // Live rate from Supabase via the public endpoint; any failure keeps the
   // hardcoded fallback above, so the page never breaks.
   if(window.fetch){
@@ -565,8 +580,8 @@
       var m=cfg && cfg.minimums;
       if(m && isFinite(m.convertPoints) && m.convertPoints>0){ MIN_PTS=+m.convertPoints; }
       applyRate();
-    }).catch(function(){ /* keep hardcoded fallback */ });
-  }
+    }).catch(function(){ applyRate(); /* fetch failed — apply the fallback rate */ });
+  } else { applyRate(); }
   // Countdown to the end of the tournament week. The server defines a week as
   // Monday 00:00 UTC -> next Monday 00:00 UTC (see api/tournament/leaderboard),
   // so this must use UTC too — otherwise visitors in other timezones (e.g.

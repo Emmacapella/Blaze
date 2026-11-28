@@ -22,6 +22,8 @@ export default function PublicShell({ kicker, title, children }: { kicker: strin
         details.pub-faq summary{padding:15px 18px;font-weight:800;cursor:pointer;list-style:none;color:#1E1B4B;font-size:15.5px}
         details.pub-faq summary::-webkit-details-marker{display:none}
         details.pub-faq p{padding:0 18px 16px;color:#57507A;margin:0;font-size:14.5px;line-height:1.6}
+        a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid #FBBF24;outline-offset:2px;border-radius:6px}
+        details.pub-faq summary:focus-visible{outline-color:#B45309}
       `}</style>
       <main className="pub-wrap">
         <div className="pub-nav">

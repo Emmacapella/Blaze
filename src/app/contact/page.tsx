@@ -41,7 +41,7 @@ export default function ContactPage() {
 
       <div className="pub-card">
         {done ? (
-          <div style={{ textAlign: "center", padding: "14px 6px" }}>
+          <div role="status" aria-live="polite" style={{ textAlign: "center", padding: "14px 6px" }}>
             <div style={{ fontSize: 40 }}>✅</div>
             <h2 style={{ marginTop: 8 }}>Message sent</h2>
             <p>Thanks, {name.split(" ")[0] || "player"} — we've got it and will reply to {email}. Keep playing meanwhile. 🔥</p>
