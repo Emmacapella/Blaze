@@ -30,6 +30,7 @@ export default function StroopRushPage() {
   const [signedIn, setSignedIn] = useState(false);
   const [balance, setBalance] = useState<number | null>(null);
   const [best, setBest] = useState(0);
+  const [mounted, setMounted] = useState(false);
   const submitted = useRef(false);
 
   const G = useRef({
@@ -40,6 +41,7 @@ export default function StroopRushPage() {
   });
 
   useEffect(() => {
+    setMounted(true);
     setBest(Number(localStorage.getItem("blaze_best_stroop") ?? 0));
     const token = localStorage.getItem("blaze_token");
     if (token) {
@@ -157,10 +159,11 @@ export default function StroopRushPage() {
         @media (min-width:900px){ .shell{width:min(720px,94vw)} }
         .chip-btn{border:none;border-radius:16px;padding:20px 0;font-size:19px;font-weight:900;color:#0c0a09;cursor:pointer;width:100%}
         .chip-btn:active{transform:scale(.97)}
+        button:focus-visible, a:focus-visible{outline:3px solid #facc15;outline-offset:2px;border-radius:8px}
       `}</style>
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <a href="/account" style={{ color: "#fb923c", fontWeight: 800, textDecoration: "none" }}>← Lobby</a>
+        <a href="/account" aria-label="Back to lobby" style={{ color: "#fb923c", fontWeight: 800, textDecoration: "none" }}>← Lobby</a>
         <div style={{ fontWeight: 800 }}>🔥 BLAZE</div>
         <div style={{ background: "#1c1917", border: "1px solid #44403c", borderRadius: 999, padding: "6px 12px", fontWeight: 800, color: "#fb923c", fontSize: 13.5 }}>
           {balance === null ? "🪙 —" : `🪙 ${balance} pts`}
@@ -175,19 +178,25 @@ export default function StroopRushPage() {
         <p style={{ color: "#d6d3d1", margin: 0 }}>Tap the <b>colour of the ink</b> — not the word. 60 seconds. 100 score = 1 token.</p>
       </div>
 
-      {phase === "intro" && (
+      {!mounted && (
+        <div role="status" style={{ background: "#1c1917", border: "1px solid #292524", borderRadius: 18, padding: 28, marginTop: 20, textAlign: "center", color: "#d6d3d1", fontWeight: 700 }}>
+          Loading game…
+        </div>
+      )}
+
+      {mounted && phase === "intro" && (
         <div style={{ background: "#1c1917", border: "1px solid #292524", borderRadius: 18, padding: 20, marginTop: 20, textAlign: "center" }}>
           <p style={{ color: "#d6d3d1", lineHeight: 1.55, marginTop: 0 }}>
             Correct tap: <b style={{ color: "#fafaf9" }}>+100</b>.
             Wrong tap or timeout: <b style={{ color: "#fafaf9" }}>−30</b> (score never drops below 0). The words speed up as you score.
           </p>
           {best > 0 && <div style={{ color: "#facc15", fontWeight: 800, marginBottom: 12 }}>Your best: {best}</div>}
-          <button onClick={start} style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, fontSize: 18, padding: "14px 42px", borderRadius: 12, cursor: "pointer" }}>▶ Start round</button>
+          <button onClick={start} aria-label="Start round" style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, fontSize: 18, padding: "14px 42px", borderRadius: 12, cursor: "pointer" }}>▶ Start round</button>
           {!signedIn && <p style={{ color: "#a8a29e", fontSize: 13.5, marginBottom: 0 }}>Playing as guest — <a href="/account" style={{ color: "#fb923c", fontWeight: 800 }}>sign in</a> to bank points from your scores.</p>}
         </div>
       )}
 
-      {phase === "playing" && (
+      {mounted && phase === "playing" && (
         <div style={{ marginTop: 20 }}>
           <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 800, fontSize: 15 }}>
             <span>⏱ {timeLeft.toFixed(0)}s</span>
@@ -202,6 +211,10 @@ export default function StroopRushPage() {
             <div style={{ fontSize: 56, fontWeight: 900, letterSpacing: 2, color: COLORS[g.inkIdx].hex }}>
               {COLORS[g.wordIdx].name}
             </div>
+            {/* Correct/wrong feedback is NOT colour alone: a ✓/✗ glyph backs up the green/red flash, so colour-blind players get the same signal. Fixed height — no layout shift. */}
+            <div aria-hidden="true" style={{ height: 28, fontSize: 22, fontWeight: 900, color: g.flash === "good" ? "#4ade80" : g.flash === "bad" ? "#f87171" : "transparent" }}>
+              {g.flash === "good" ? "✓ Correct" : g.flash === "bad" ? "✗ Wrong" : "·"}
+            </div>
             <div style={{ height: 6, background: "#292524", borderRadius: 99, margin: "22px auto 0", width: "70%", overflow: "hidden" }}>
               <div style={{ height: "100%", width: `${wordLeft * 100}%`, background: "#facc15" }} />
             </div>
@@ -209,13 +222,13 @@ export default function StroopRushPage() {
 
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginTop: 16 }}>
             {COLORS.map((c, i) => (
-              <button key={c.name} className="chip-btn" style={{ background: c.hex }} onClick={() => answer(i)}>{c.name}</button>
+              <button key={c.name} className="chip-btn" style={{ background: c.hex }} onClick={() => answer(i)} aria-label={`Answer ${c.name}`}>{c.name}</button>
             ))}
           </div>
         </div>
       )}
 
-      {phase === "done" && (
+      {mounted && phase === "done" && (
         <div style={{ background: "#1c1917", border: "1px solid #292524", borderRadius: 18, padding: 22, marginTop: 20, textAlign: "center" }}>
           <div style={{ fontSize: 15, color: "#a8a29e", fontWeight: 700 }}>FINAL SCORE</div>
           <div style={{ fontSize: 52, fontWeight: 900, color: "#fb923c" }}>{g.score}</div>
@@ -232,8 +245,8 @@ export default function StroopRushPage() {
             {save.status === "error" && <span style={{ color: "#f87171" }}>Score couldn't be saved: {save.message}</span>}
           </div>
           <div style={{ display: "flex", gap: 10, justifyContent: "center", marginTop: 18 }}>
-            <button onClick={start} style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, padding: "12px 26px", borderRadius: 11, cursor: "pointer" }}>Play again</button>
-            <a href="/tournament" style={{ background: "#292524", color: "#fafaf9", fontWeight: 800, padding: "12px 22px", borderRadius: 11, textDecoration: "none" }}>Tournament</a>
+            <button onClick={start} aria-label="Play again" style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, padding: "12px 26px", borderRadius: 11, cursor: "pointer" }}>Play again</button>
+            <a href="/tournament" aria-label="Go to tournament" style={{ background: "#292524", color: "#fafaf9", fontWeight: 800, padding: "12px 22px", borderRadius: 11, textDecoration: "none" }}>Tournament</a>
           </div>
         </div>
       )}
