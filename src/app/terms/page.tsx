@@ -14,7 +14,7 @@ const SECTIONS: [string, string[]][] = [
   ["3. Tokens and points", [
     "Games earn tokens for validated scores. Tokens convert to points automatically once approved. Note: how many points your tokens convert into depends on the quality of your gameplay.",
     "Tokens and points are not money and have no monetary value until they are converted through Blaze into mobile data, naira or USDT. They cannot be sold, transferred or exchanged outside Blaze.",
-    "New points are held as Pending for 7 days before they become Available. Only Available points can be converted or paid out.",
+    "Points are credited as soon as your tokens convert — there is no waiting period. Each game has a maximum you can earn per play. Only credited points can be converted or paid out.",
   ]],
   ["4. Conversion and payouts", [
     "Conversion rates and the data bundles on offer are shown in the app and on the payouts page before you confirm. Rates can change; the rate shown at the moment you confirm a conversion is the rate that applies.",

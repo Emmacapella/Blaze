@@ -37,7 +37,7 @@ export default function AboutPage() {
         <p style={{ fontSize: 22, fontWeight: 900, color: "#FDE68A", margin: "4px 0" }}>
           {conv.points.toLocaleString()} pts = {conv.usdt} USDT = {conv.mb.toLocaleString()} MB
         </p>
-        <p>That rate is read live from Blaze's settings, so what you see here is the rate in your wallet too. Points sit as <b>Pending</b> for a 7-day safety hold, then become <b>Available</b> to convert.</p>
+        <p>That rate is read live from Blaze's settings, so what you see here is the rate in your wallet too. Points are credited as soon as your tokens convert — <b>no waiting period</b> — and are ready to convert straight away.</p>
       </div>
 
       <div className="pub-card">
