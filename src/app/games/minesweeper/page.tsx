@@ -87,6 +87,7 @@ function fmtTime(s: number): string {
 }
 
 export default function MinesweeperPage() {
+  const [mounted, setMounted] = useState(false);
   const [phase, setPhase] = useState<Phase>("intro");
   const [save, setSave] = useState<SaveState>({ status: "idle" });
   const [signedIn, setSignedIn] = useState(false);
@@ -115,6 +116,7 @@ export default function MinesweeperPage() {
   phaseRef.current = phase;
 
   useEffect(() => {
+    setMounted(true);
     setBest(Number(localStorage.getItem(BEST_KEY) ?? 0));
     const token = localStorage.getItem("blaze_token");
     if (token) {
@@ -301,6 +303,27 @@ export default function MinesweeperPage() {
   const minesLeft = MINES - flags;
   const showBoard = phase === "playing" || phase === "done";
 
+  if (!mounted) {
+    return (
+      <main className="shell">
+        <style>{`
+          .shell{width:min(480px,94vw);margin:0 auto;padding:24px 0 48px}
+          @media (min-width:900px){ .shell{width:min(720px,94vw)} }
+          .shell button:focus-visible,.shell a:focus-visible{outline:3px solid #facc15;outline-offset:2px}
+        `}</style>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <a href="/account" style={{ color: "#fb923c", fontWeight: 800, textDecoration: "none" }}>← Lobby</a>
+          <div style={{ fontWeight: 800 }}>🔥 BLAZE</div>
+          <div style={{ background: "#1c1917", border: "1px solid #44403c", borderRadius: 999, padding: "6px 12px", fontWeight: 800, color: "#fb923c", fontSize: 13.5 }}>🪙 —</div>
+        </div>
+        <div role="status" aria-live="polite" style={{ background: "#1c1917", border: "1px solid #292524", borderRadius: 18, padding: 28, marginTop: 20, textAlign: "center", color: "#d6d3d1", fontWeight: 700 }}>
+          <div style={{ fontSize: 40 }} aria-hidden="true">💣</div>
+          Loading game…
+        </div>
+      </main>
+    );
+  }
+
   return (
     <main className="shell">
       <style>{`
@@ -312,8 +335,10 @@ export default function MinesweeperPage() {
         .cell.hidden:active{transform:scale(.94)}
         .cell.open{background:#1c1917;cursor:default}
         .cell.mine{background:#7f1d1d}
-        .cell.boom{background:#dc2626}
+        .cell.boom{background:#dc2626;box-shadow:inset 0 0 0 3px #fff}
         .mode-btn{flex:1;border-radius:11px;padding:11px 0;font-weight:900;font-size:15px;cursor:pointer;border:1px solid #44403c}
+        .shell button:focus-visible,.shell a:focus-visible{outline:3px solid #facc15;outline-offset:2px}
+        .cell:focus-visible{outline:3px solid #facc15;outline-offset:1px;z-index:1}
       `}</style>
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -340,7 +365,7 @@ export default function MinesweeperPage() {
             Hit a mine and the run ends — the score you earned stands. Use Flag mode (or long-press / right-click) to mark mines. You have 5 minutes.
           </p>
           {best > 0 && <div style={{ color: "#facc15", fontWeight: 800, marginBottom: 12 }}>Your best: {best}</div>}
-          <button onClick={start} style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, fontSize: 18, padding: "14px 42px", borderRadius: 12, cursor: "pointer" }}>▶ Start game</button>
+          <button type="button" aria-label="Start game" onClick={start} style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, fontSize: 18, padding: "14px 42px", borderRadius: 12, cursor: "pointer" }}>▶ Start game</button>
           {!signedIn && <p style={{ color: "#a8a29e", fontSize: 13.5, marginBottom: 0 }}>Playing as guest — <a href="/account" style={{ color: "#fb923c", fontWeight: 800 }}>sign in</a> to bank tokens from your scores.</p>}
         </div>
       )}
@@ -348,9 +373,9 @@ export default function MinesweeperPage() {
       {showBoard && (
         <div style={{ marginTop: 20 }}>
           <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 800, fontSize: 15 }}>
-            <span>💣 {minesLeft}</span>
-            <span style={{ color: "#fb923c" }}>Score {score}</span>
-            <span>⏱ {fmtTime(elapsed)}</span>
+            <span aria-label={`${minesLeft} mines remaining`}>💣 {minesLeft}</span>
+            <span aria-label={`Score ${score}`} style={{ color: "#fb923c" }}>Score {score}</span>
+            <span aria-label={`Time elapsed ${fmtTime(elapsed)}`}>⏱ {fmtTime(elapsed)}</span>
           </div>
           <div style={{ height: 8, background: "#292524", borderRadius: 99, marginTop: 8, overflow: "hidden" }}>
             <div style={{ height: "100%", width: `${Math.max(0, (1 - elapsed / MAX_SECONDS)) * 100}%`, background: "#f97316", transition: "width .25s linear" }} />
@@ -358,31 +383,39 @@ export default function MinesweeperPage() {
 
           {phase === "playing" && (
             <div style={{ display: "flex", gap: 10, marginTop: 14 }}>
-              <button type="button" className="mode-btn" onClick={() => setMode("reveal")} style={{ background: mode === "reveal" ? "#f97316" : "#1c1917", color: mode === "reveal" ? "#1c0a00" : "#fafaf9" }}>👆 Reveal</button>
-              <button type="button" className="mode-btn" onClick={() => setMode("flag")} style={{ background: mode === "flag" ? "#f97316" : "#1c1917", color: mode === "flag" ? "#1c0a00" : "#fafaf9" }}>🚩 Flag</button>
+              <button type="button" className="mode-btn" aria-label="Reveal mode — tap a cell to reveal it" aria-pressed={mode === "reveal"} onClick={() => setMode("reveal")} style={{ background: mode === "reveal" ? "#f97316" : "#1c1917", color: mode === "reveal" ? "#1c0a00" : "#fafaf9" }}>👆 Reveal</button>
+              <button type="button" className="mode-btn" aria-label="Flag mode — tap a cell to flag or unflag it" aria-pressed={mode === "flag"} onClick={() => setMode("flag")} style={{ background: mode === "flag" ? "#f97316" : "#1c1917", color: mode === "flag" ? "#1c0a00" : "#fafaf9" }}>🚩 Flag</button>
             </div>
           )}
 
-          <div className="board" style={{ marginTop: 14 }} onContextMenu={(e) => e.preventDefault()}>
+          <div className="board" role="group" aria-label="Minesweeper board, 9 by 9 grid, 10 mines hidden" style={{ marginTop: 14 }} onContextMenu={(e) => e.preventDefault()}>
             {board.map((cell, idx) => {
               const isBoom = idx === explodedIdx;
+              const row = Math.floor(idx / SIZE) + 1;
+              const col = (idx % SIZE) + 1;
               let cls = "cell hidden";
               let content: React.ReactNode = "";
               let fontSize = "clamp(13px,4.2vw,20px)";
+              let stateLabel = "covered";
               if (cell.revealed && cell.mine) {
                 cls = isBoom ? "cell open mine boom" : "cell open mine";
                 content = "💣";
+                stateLabel = isBoom ? "revealed, mine — this mine ended the run" : "revealed, mine";
               } else if (cell.revealed) {
                 cls = "cell open";
                 content = cell.count > 0 ? <span style={{ color: NUM_COLORS[cell.count] }}>{cell.count}</span> : "";
+                stateLabel = cell.count > 0
+                  ? `revealed, ${cell.count} neighbouring mine${cell.count === 1 ? "" : "s"}`
+                  : "revealed, no neighbouring mines";
               } else if (cell.flagged) {
                 content = "🚩";
+                stateLabel = "flagged, covered";
               }
               return (
                 <button
                   key={idx}
                   type="button"
-                  aria-label={`Cell ${idx + 1}${cell.flagged ? " flagged" : ""}${cell.revealed ? " revealed" : ""}`}
+                  aria-label={`Row ${row}, column ${col}, ${stateLabel}`}
                   className={cls}
                   style={{ fontSize }}
                   disabled={phase !== "playing"}
@@ -427,7 +460,7 @@ export default function MinesweeperPage() {
             {save.status === "error" && <span style={{ color: "#f87171" }}>Score couldn't be saved: {save.message}</span>}
           </div>
           <div style={{ display: "flex", gap: 10, justifyContent: "center", marginTop: 18 }}>
-            <button onClick={start} style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, padding: "12px 26px", borderRadius: 11, cursor: "pointer" }}>Play again</button>
+            <button type="button" aria-label="Play again — restart game" onClick={start} style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, padding: "12px 26px", borderRadius: 11, cursor: "pointer" }}>Play again</button>
             <a href="/tournament" style={{ background: "#292524", color: "#fafaf9", fontWeight: 800, padding: "12px 22px", borderRadius: 11, textDecoration: "none" }}>Tournament</a>
           </div>
         </div>
