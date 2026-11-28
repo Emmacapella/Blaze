@@ -86,8 +86,8 @@ export default function StroopRushPage() {
         return;
       }
       if (g.now - g.wordStart > g.limit * 1000) {
-        // timeout counts as a miss
-        g.score = Math.max(0, g.score - 5);
+        // timeout counts as a miss — same −30 penalty as a wrong pick
+        g.score = Math.max(0, g.score - 30);
         g.streak = 0; g.answered++; g.flash = "bad";
         nextWord();
       }
@@ -102,14 +102,14 @@ export default function StroopRushPage() {
     const g = G.current;
     const rt = Date.now() - g.wordStart;
     if (chosen === g.inkIdx) {
-      const bonus = Math.max(0, Math.min(10, Math.round((1 - rt / (g.limit * 1000)) * 10)));
-      let gain = 10 + bonus;
+      // Clean scheme (Emmanuel, 29 Nov 2026): +100 per correct pick.
+      // Speed bonus and the old +25 streak bonus are dropped — they
+      // conflicted with the clean +100/−30 numbers.
       g.streak++;
       g.bestStreak = Math.max(g.bestStreak, g.streak);
-      if (g.streak % 5 === 0) gain += 25;
-      g.score += gain; g.correct++; g.reactions.push(rt); g.flash = "good";
+      g.score += 100; g.correct++; g.reactions.push(rt); g.flash = "good";
     } else {
-      g.score = Math.max(0, g.score - 5);
+      g.score = Math.max(0, g.score - 30);
       g.streak = 0; g.flash = "bad";
     }
     g.answered++;
@@ -172,14 +172,14 @@ export default function StroopRushPage() {
       <div style={{ textAlign: "center", marginTop: 18 }}>
         <div style={{ fontSize: 40 }}>⚡</div>
         <h1 style={{ margin: "4px 0", fontSize: 30 }}>Stroop Rush</h1>
-        <p style={{ color: "#d6d3d1", margin: 0 }}>Tap the <b>colour of the ink</b> — not the word. 60 seconds. 10 score = 1 token.</p>
+        <p style={{ color: "#d6d3d1", margin: 0 }}>Tap the <b>colour of the ink</b> — not the word. 60 seconds. 100 score = 1 token.</p>
       </div>
 
       {phase === "intro" && (
         <div style={{ background: "#1c1917", border: "1px solid #292524", borderRadius: 18, padding: 20, marginTop: 20, textAlign: "center" }}>
           <p style={{ color: "#d6d3d1", lineHeight: 1.55, marginTop: 0 }}>
-            Correct tap: <b style={{ color: "#fafaf9" }}>+10</b> plus a speed bonus. Every 5-streak: <b style={{ color: "#fafaf9" }}>+25</b>.
-            Wrong tap or timeout: <b style={{ color: "#fafaf9" }}>−5</b>. The words speed up as you score.
+            Correct tap: <b style={{ color: "#fafaf9" }}>+100</b>.
+            Wrong tap or timeout: <b style={{ color: "#fafaf9" }}>−30</b> (score never drops below 0). The words speed up as you score.
           </p>
           {best > 0 && <div style={{ color: "#facc15", fontWeight: 800, marginBottom: 12 }}>Your best: {best}</div>}
           <button onClick={start} style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, fontSize: 18, padding: "14px 42px", borderRadius: 12, cursor: "pointer" }}>▶ Start round</button>
