@@ -95,6 +95,10 @@ export default function WalletPage() {
         .wallet-grid{display:grid;grid-template-columns:1fr;gap:16px;margin-top:16px;grid-template-areas:"tokens" "history" "how" "rate"}
         .a-tokens{grid-area:tokens}.a-history{grid-area:history}.a-how{grid-area:how}.a-rate{grid-area:rate}
         .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:16px}
+        .skl{background:linear-gradient(100deg,rgba(255,255,255,.13) 40%,rgba(255,255,255,.27) 50%,rgba(255,255,255,.13) 60%);background-size:200% 100%;animation:sklmove 1.2s ease-in-out infinite;border:1px solid rgba(255,255,255,.25)}
+        @keyframes sklmove{to{background-position:-200% 0}}
+        :focus-visible{outline:3px solid #FBBF24;outline-offset:2px;border-radius:6px}
+        .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
         body{background-color:#134E4A;background-image:linear-gradient(180deg,#0F766E 0%,#155E75 48%,#1E3A8A 100%);background-attachment:fixed}
         @media (min-width:900px){
           .shell{width:min(1140px,94vw);padding-top:36px}
@@ -123,7 +127,19 @@ export default function WalletPage() {
 
       <AdSlot placement="top" />
 
-      {state === "loading" && <div style={{ ...card, color: "#CFFAFE" }}>Loading your wallet…</div>}
+      {state === "loading" && (
+        <div aria-busy="true">
+          <span className="sr-only">Loading your wallet…</span>
+          <div className="skl" style={{ height: 158, borderRadius: 20 }} />
+          <div className="skl" style={{ height: 118, borderRadius: 18, marginTop: 16 }} />
+          <div className="wallet-grid" aria-hidden="true">
+            <div className="skl a-tokens" style={{ height: 210, borderRadius: 18 }} />
+            <div className="skl a-history" style={{ height: 260, borderRadius: 18 }} />
+            <div className="skl a-how" style={{ height: 170, borderRadius: 18 }} />
+            <div className="skl a-rate" style={{ height: 120, borderRadius: 18 }} />
+          </div>
+        </div>
+      )}
 
       {state === "error" && <div style={{ ...card, color: "#fca5a5" }}>{msg}</div>}
 
@@ -183,6 +199,11 @@ export default function WalletPage() {
               </div>
             </div>
             <p style={{ color: "#ffedd5", fontSize: 12.5, margin: "12px 0 0" }}>Points come from your tokens — they land here ready to withdraw. See Tokens below.</p>
+            {balances.total === 0 && (
+              <p style={{ color: "#FFEDD5", fontSize: 13, fontWeight: 700, margin: "8px 0 0" }}>
+                No points yet — <a href="/games/stroop-rush" style={{ color: "#FDE68A" }}>play a game</a> to earn tokens; they land here as points, ready to withdraw.
+              </p>
+            )}
             <div style={{ display: "flex", gap: 10, marginTop: 14 }}>
               <a href="/payouts" style={{ flex: 1, textAlign: "center", background: "#FAFAF9", color: "#9D174D", fontWeight: 900, padding: "12px 6px", borderRadius: 12, textDecoration: "none", fontSize: 13.5 }}>💸 Withdraw</a>
               <a href="/payouts" style={{ flex: 1, textAlign: "center", background: "rgba(255,255,255,.32)", color: "#fff", fontWeight: 900, padding: "12px 6px", borderRadius: 12, textDecoration: "none", fontSize: 13.5, border: "1px solid rgba(255,255,255,.55)" }}>🔄 Convert</a>
@@ -225,7 +246,7 @@ export default function WalletPage() {
               <p style={{ color: "#FFFBEB", fontSize: 13.5, margin: "12px 0 0" }}>
                 Tokens convert to points automatically — and points are available to withdraw as soon as they land. No waiting period.
               </p>
-              <p style={{ color: "#FDE68A", fontSize: 12, opacity: 0.85, margin: "6px 0 0" }}>
+              <p style={{ color: "#FFFBEB", fontSize: 12, margin: "6px 0 0" }}>
                 Note: how many points your tokens convert into depends on the quality of your gameplay.
               </p>
               {recentTokens.length > 0 && (
@@ -263,7 +284,7 @@ export default function WalletPage() {
               <div style={{ display: "flex", gap: 10, marginBottom: 6 }}>
                 <label style={{ flex: 1 }}>
                   <span style={{ display: "block", fontSize: 10.5, fontWeight: 800, letterSpacing: .6, color: "#C7D2FE", marginBottom: 5, textTransform: "uppercase" }}>Type</span>
-                  <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as typeof typeFilter)} style={{ width: "100%", padding: "9px 10px", borderRadius: 10, border: "1px solid rgba(255,255,255,.35)", background: "rgba(255,255,255,.12)", color: "#fff", fontWeight: 700, fontSize: 13 }}>
+                  <select aria-label="Filter history by type" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as typeof typeFilter)} style={{ width: "100%", padding: "9px 10px", borderRadius: 10, border: "1px solid rgba(255,255,255,.35)", background: "rgba(255,255,255,.12)", color: "#fff", fontWeight: 700, fontSize: 13 }}>
                     <option value="all" style={{ color: "#1F2937" }}>All types</option>
                     <option value="tokens" style={{ color: "#1F2937" }}>Tokens</option>
                     <option value="points" style={{ color: "#1F2937" }}>Points</option>
@@ -273,7 +294,7 @@ export default function WalletPage() {
                 </label>
                 <label style={{ flex: 1 }}>
                   <span style={{ display: "block", fontSize: 10.5, fontWeight: 800, letterSpacing: .6, color: "#C7D2FE", marginBottom: 5, textTransform: "uppercase" }}>Period</span>
-                  <select value={period} onChange={(e) => setPeriod(e.target.value as typeof period)} style={{ width: "100%", padding: "9px 10px", borderRadius: 10, border: "1px solid rgba(255,255,255,.35)", background: "rgba(255,255,255,.12)", color: "#fff", fontWeight: 700, fontSize: 13 }}>
+                  <select aria-label="Filter history by period" value={period} onChange={(e) => setPeriod(e.target.value as typeof period)} style={{ width: "100%", padding: "9px 10px", borderRadius: 10, border: "1px solid rgba(255,255,255,.35)", background: "rgba(255,255,255,.12)", color: "#fff", fontWeight: 700, fontSize: 13 }}>
                     <option value="all" style={{ color: "#1F2937" }}>All time</option>
                     <option value="24h" style={{ color: "#1F2937" }}>Past 24 hours</option>
                     <option value="7d" style={{ color: "#1F2937" }}>Past 7 days</option>
@@ -283,7 +304,7 @@ export default function WalletPage() {
               </div>
               {activity.length === 0 && (
                 <div style={{ color: "#C7D2FE", fontSize: 14, padding: "14px 0 8px" }}>
-                  No activity yet — play a game to earn your first tokens. <a href="/games/stroop-rush" style={{ fontWeight: 800 }}>Play a game</a>
+                  Nothing here yet — play a game to earn your first tokens. <a href="/games/stroop-rush" style={{ fontWeight: 800 }}>Play a game</a>
                 </div>
               )}
               {activity.length > 0 && shownActivity.length === 0 && (
