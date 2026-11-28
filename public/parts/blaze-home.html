@@ -272,7 +272,7 @@
     <nav class="nav-links">
       <a href="#games">Games</a><a href="#tournament">Tournament</a><a href="#points">Points</a><a href="/wallet">Wallet</a><a href="#faq">FAQ</a>
     </nav>
-    <a href="/account" class="btn btn-primary btn-sm">Sign up / Log in</a>
+    <a href="/account" class="btn btn-primary btn-sm" id="navCta">Sign up / Log in</a>
   </div>
 </header>
 
@@ -288,7 +288,7 @@
       <h1>Play games.<br><span class="line2">Earn tokens.</span><br><span class="accent">Get data &amp; USDT.</span></h1>
       <p class="lead">Blaze turns quick, skill-based games into real rewards. Play for a few minutes and earn <strong>tokens</strong> — your tokens convert to <strong>points</strong> automatically once approved, and only points convert to <strong>mobile data</strong> or <strong>USDT</strong>. Funded by ads, not by your wallet.</p>
       <div class="hero-cta">
-        <a href="/account" class="btn btn-primary">Start playing — sign up free</a>
+        <a href="/account" class="btn btn-primary" id="heroCta">Start playing — sign up free</a>
         <a href="#games" class="btn btn-ghost">See the games ↓</a>
       </div>
       <div class="hero-meta"><span>No deposit needed</span><span>Works on low-end phones</span><span>No weekly cap — earn as you play</span></div>
@@ -472,7 +472,7 @@
       <h2>Ready to light it up? 🔥</h2>
       <p>Create a free account, pick a game and start earning tokens. No deposit, no entry fee.</p>
       <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:18px">
-        <a href="/account" class="btn btn-primary" style="min-height:50px">Create your free account</a>
+        <a href="/account" class="btn btn-primary" style="min-height:50px" id="joinCta">Create your free account</a>
         <a href="#tournament" class="btn btn-ghost" style="min-height:50px">See tournament prizes</a>
       </div>
     </div>
@@ -582,6 +582,21 @@
       applyRate();
     }).catch(function(){ applyRate(); /* fetch failed — apply the fallback rate */ });
   } else { applyRate(); }
+  // Auth-aware CTAs: a signed-in visitor is never asked to sign up.
+  // Same session check the app uses — the stored blaze_token verified
+  // against GET /api/auth/me. Runs after first paint; guests (no token,
+  // or a 401) keep the sign-up CTAs exactly as they are.
+  (function(){
+    var token=null;
+    try{ token=localStorage.getItem('blaze_token'); }catch(e){}
+    if(!token || !window.fetch) return;
+    fetch('/api/auth/me',{headers:{Authorization:'Bearer '+token}}).then(function(r){
+      if(!r.ok) return; // 401 etc. — guest view stays
+      var nav=document.getElementById('navCta'); if(nav) nav.textContent='🎮 Go to lobby';
+      var hero=document.getElementById('heroCta'); if(hero) hero.textContent='Continue playing →';
+      var join=document.getElementById('joinCta'); if(join) join.textContent='Continue playing →';
+    }).catch(function(){ /* guest view stays */ });
+  })();
   // Countdown to the end of the tournament week. The server defines a week as
   // Monday 00:00 UTC -> next Monday 00:00 UTC (see api/tournament/leaderboard),
   // so this must use UTC too — otherwise visitors in other timezones (e.g.
