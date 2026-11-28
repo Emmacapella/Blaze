@@ -127,7 +127,7 @@ export async function getTokenSettlement(svc: SupabaseClient): Promise<TokenSett
   const v = (data?.value ?? {}) as { mode?: string; auto_after_hours?: number; credit_percent?: number };
   return {
     mode: v.mode === "revenue" ? "revenue" : "timed_auto",
-    autoAfterHours: typeof v.auto_after_hours === "number" ? v.auto_after_hours : 3,
+    autoAfterHours: typeof v.auto_after_hours === "number" ? v.auto_after_hours : 0,
     creditPercent: typeof v.credit_percent === "number" ? v.credit_percent : 20,
   };
 }

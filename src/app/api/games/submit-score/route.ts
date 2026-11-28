@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createServiceSupabase } from "@/lib/supabase";
 import { pointsSummary, userFromToken } from "@/lib/accounts";
-import { GAMES, pointsForScore, type GameKey } from "@/lib/games";
+import { GAMES, tokensForScore, type GameKey } from "@/lib/games";
 
 export const dynamic = "force-dynamic";
 
@@ -52,7 +52,7 @@ export async function POST(req: Request) {
 
   // Games earn TOKENS. Tokens convert into points automatically on
   // approval (see settleTokens in src/lib/accounts.ts).
-  const tokens = pointsForScore(score);
+  const tokens = tokensForScore(game, score);
   const { data: scoreRow, error: scoreErr } = await svc
     .from("game_scores")
     .insert({ user_id: user.id, game, score, points_awarded: tokens, validated: true })
@@ -68,7 +68,7 @@ export async function POST(req: Request) {
     } else {
       const { data: holdSetting } = await svc
         .from("admin_settings").select("value").eq("key", "points_hold_days").maybeSingle();
-      const holdDays = typeof holdSetting?.value === "number" ? holdSetting.value : 7;
+      const holdDays = typeof holdSetting?.value === "number" ? holdSetting.value : 0;
       availableAt = new Date(Date.now() + holdDays * 86400_000).toISOString();
     }
     const { error: ledgerErr } = await svc.from("tokens_ledger").insert({
