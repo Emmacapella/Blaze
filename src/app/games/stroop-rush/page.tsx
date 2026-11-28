@@ -88,8 +88,10 @@ export default function StroopRushPage() {
         return;
       }
       if (g.now - g.wordStart > g.limit * 1000) {
-        // timeout counts as a miss — same −50 penalty as a wrong pick
-        g.score = Math.max(0, g.score - 50);
+        // timeout counts as a miss — same −50 penalty as a wrong pick.
+        // Option A display rule: the in-round score may go negative on
+        // screen (visible sting); only the SUBMITTED score is floored.
+        g.score -= 50;
         g.streak = 0; g.answered++; g.flash = "bad";
         nextWord();
       }
@@ -111,7 +113,7 @@ export default function StroopRushPage() {
       g.bestStreak = Math.max(g.bestStreak, g.streak);
       g.score += 100; g.correct++; g.reactions.push(rt); g.flash = "good";
     } else {
-      g.score = Math.max(0, g.score - 50);
+      g.score -= 50;
       g.streak = 0; g.flash = "bad";
     }
     g.answered++;
@@ -135,7 +137,10 @@ export default function StroopRushPage() {
       const r = await fetch("/api/games/submit-score", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ game: "stroop_rush", score: g.score }),
+        // Option A: a round can never reduce a player's balance — the
+        // submitted score is floored at 0 even when the displayed
+        // in-round score went negative. A negative round earns 0 tokens.
+        body: JSON.stringify({ game: "stroop_rush", score: Math.max(0, g.score) }),
       });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error ?? "Could not save");
@@ -188,7 +193,7 @@ export default function StroopRushPage() {
         <div style={{ background: "#1c1917", border: "1px solid #292524", borderRadius: 18, padding: 20, marginTop: 20, textAlign: "center" }}>
           <p style={{ color: "#d6d3d1", lineHeight: 1.55, marginTop: 0 }}>
             Correct tap: <b style={{ color: "#fafaf9" }}>+100</b>.
-            Wrong tap or timeout: <b style={{ color: "#fafaf9" }}>−50</b> (score never drops below 0). The words speed up as you score.
+            Wrong tap or timeout: <b style={{ color: "#fafaf9" }}>−50</b> — finish below zero and the round earns nothing. The words speed up as you score.
           </p>
           {best > 0 && <div style={{ color: "#facc15", fontWeight: 800, marginBottom: 12 }}>Your best: {best}</div>}
           <button onClick={start} aria-label="Start round" style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, fontSize: 18, padding: "14px 42px", borderRadius: 12, cursor: "pointer" }}>▶ Start round</button>
@@ -200,7 +205,7 @@ export default function StroopRushPage() {
         <div style={{ marginTop: 20 }}>
           <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 800, fontSize: 15 }}>
             <span>⏱ {timeLeft.toFixed(0)}s</span>
-            <span style={{ color: "#fb923c" }}>Score {g.score}</span>
+            <span style={{ color: g.score < 0 ? "#f87171" : "#fb923c" }}>Score {g.score}</span>
             <span>{g.streak >= 2 ? `🔥×${g.streak}` : `Streak ${g.streak}`}</span>
           </div>
           <div style={{ height: 8, background: "#292524", borderRadius: 99, marginTop: 8, overflow: "hidden" }}>
@@ -231,7 +236,7 @@ export default function StroopRushPage() {
       {mounted && phase === "done" && (
         <div style={{ background: "#1c1917", border: "1px solid #292524", borderRadius: 18, padding: 22, marginTop: 20, textAlign: "center" }}>
           <div style={{ fontSize: 15, color: "#a8a29e", fontWeight: 700 }}>FINAL SCORE</div>
-          <div style={{ fontSize: 52, fontWeight: 900, color: "#fb923c" }}>{g.score}</div>
+          <div style={{ fontSize: 52, fontWeight: 900, color: g.score < 0 ? "#f87171" : "#fb923c" }}>{g.score}</div>
           <div style={{ display: "flex", justifyContent: "center", gap: 22, color: "#d6d3d1", fontSize: 14.5, flexWrap: "wrap" }}>
             <span>Accuracy <b style={{ color: "#fafaf9" }}>{accuracy}%</b></span>
             <span>Best streak <b style={{ color: "#fafaf9" }}>×{g.bestStreak}</b></span>
