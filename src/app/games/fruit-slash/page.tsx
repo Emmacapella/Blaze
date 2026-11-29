@@ -2,6 +2,7 @@
 
 import { useEffect, useReducer, useRef, useState } from "react";
 import AdSlot from "@/components/AdSlot";
+import ShareScore from "@/components/ShareScore";
 
 // Fruit Slash — Fruit-Ninja-style canvas slasher.
 // Fruits launch from the bottom with gravity + spin; the player slices by
@@ -563,9 +564,10 @@ export default function FruitSlashPage() {
             {save.status === "guest" && <span style={{ color: "#facc15" }}><a href="/account" aria-label="Sign in to bank your tokens" style={{ color: "#fb923c", fontWeight: 800 }}>Sign in to bank your tokens</a></span>}
             {save.status === "error" && <span style={{ color: "#f87171" }}>⚠ Score couldn't be saved: {save.message}</span>}
           </div>
-          <div style={{ display: "flex", gap: 10, justifyContent: "center", marginTop: 18 }}>
+          <div style={{ display: "flex", gap: 10, justifyContent: "center", marginTop: 18, flexWrap: "wrap", alignItems: "center" }}>
             <button type="button" onClick={start} aria-label="Play Fruit Slash again" style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, padding: "12px 26px", borderRadius: 11, cursor: "pointer" }}>Play again</button>
             <a href="/tournament" aria-label="Go to tournament" style={{ background: "#292524", color: "#fafaf9", fontWeight: 800, padding: "12px 22px", borderRadius: 11, textDecoration: "none" }}>Tournament</a>
+            <ShareScore game="Fruit Slash" score={g.score} />
           </div>
         </div>
       )}
