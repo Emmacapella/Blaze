@@ -219,30 +219,35 @@ async function latestRound(svc: SupabaseClient): Promise<CrashRound | null> {
  * ignored and the loop re-reads the canonical row.
  */
 export async function ensureRounds(svc: SupabaseClient, settings: WagerSettings): Promise<void> {
-  for (let i = 0; i < 8; i++) {
-    const now = Date.now();
-    const latest = await latestRound(svc);
-    if (latest) {
-      const startedMs = Date.parse(latest.started_at);
-      const crashedMs = Date.parse(latest.crashed_at);
-      // Done when the latest round launches in the future AND an earlier
-      // round is still live (betting or flying) ahead of it.
-      if (startedMs > now && crashedMs > now) {
-        const { data: live } = await svc.from("crash_rounds").select("round_number")
-          .gt("crashed_at", new Date(now).toISOString())
-          .lt("round_number", latest.round_number).limit(1);
-        if (live && live.length > 0) return;
-      }
-      const opensMs = crashedMs > now ? crashedMs : now;
-      const row = buildRound(latest.round_number + 1, opensMs, settings.bettingSeconds, settings.crashMaxCents);
-      const { error } = await svc.from("crash_rounds").insert(row);
-      if (error && !String(error.message).includes("duplicate")) throw new Error(error.message);
-    } else {
-      const row = buildRound(1, now, settings.bettingSeconds, settings.crashMaxCents);
-      const { error } = await svc.from("crash_rounds").insert(row);
-      if (error && !String(error.message).includes("duplicate")) throw new Error(error.message);
-    }
+  const now = Date.now();
+  const latest = await latestRound(svc);
+
+  // The chain NEVER restarts at "now": every round opens the moment the
+  // previous round crashes, so if nobody has touched the game for hours,
+  // the missed rounds are generated back-to-back until the chain catches
+  // up with the clock — the record is continuous, exactly as if players
+  // had been watching all along (Emmanuel, 29 Nov 2026). Backfilled rounds
+  // are already crashed by the clock when they appear, so they can never
+  // accept a bet; any round a player CAN bet on was created — and its
+  // seed hash published — before its betting window closed.
+  const rows: CrashRound[] = [];
+  let last: CrashRound;
+  if (latest) {
+    last = latest;
+  } else {
+    last = buildRound(1, now, settings.bettingSeconds, settings.crashMaxCents);
+    rows.push(last);
   }
+  // Append until the newest round launches in the future (so a current
+  // round is live and a next round is always queued behind it).
+  while ((Date.parse(last.crashed_at) <= now || Date.parse(last.started_at) <= now) && rows.length < 2000) {
+    last = buildRound(last.round_number + 1, Date.parse(last.crashed_at), settings.bettingSeconds, settings.crashMaxCents);
+    rows.push(last);
+  }
+  if (rows.length === 0) return;
+  const { error } = await svc.from("crash_rounds")
+    .upsert(rows, { onConflict: "round_number", ignoreDuplicates: true });
+  if (error) throw new Error(error.message);
 }
 
 /** The round currently betting or flying (earliest not-yet-crashed). */

@@ -18,7 +18,11 @@ import { newServerSeed, rForMessage, sha256Hex } from "./fair";
 //   betting window (bettingSeconds) -> flying until crashed_at, where
 //   crashed_at = started_at + ln(crash / 100) / GROWTH_RATE seconds.
 //   The next round's betting opens the moment the previous round
-//   crashes. Phases are pure functions of the clock — no tick process.
+//   crashes — ALWAYS chained, never restarted at the current time, so
+//   the loop's record is continuous even across idle gaps (ensureRounds
+//   backfills the missed rounds; they are already crashed by the clock
+//   and can never accept bets). Phases are pure functions of the clock —
+//   no tick process.
 
 export type CrashRound = {
   round_number: number;
