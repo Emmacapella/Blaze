@@ -62,7 +62,7 @@ const GAME_CARDS = [
   { cat: "Classic", href: "/games/snake", art: "🐍", name: "Snake", tag: "CLASSIC · SURVIVAL", badge: "NEW", grad: "linear-gradient(140deg,#14532d,#84cc16)" },
   { cat: "Quiz", href: "/games/trivia-quiz", art: "❓", name: "Trivia Quiz", tag: "QUIZ · KNOWLEDGE", badge: "NEW", grad: "linear-gradient(140deg,#9333ea,#0891b2)" },
   { cat: "Tournament", href: "/tournament", art: "🏆", name: "Tournament", tag: "WEEKLY · TOP 20", badge: "USDT PRIZES", grad: "linear-gradient(140deg,#b45309,#eab308)" },
-  { cat: "Staking", href: "/games/crash", art: "🚀", name: "Crash", tag: "STAKING · MULTIPLIER", badge: "COMING SOON", grad: "linear-gradient(140deg,#dc2626,#f97316)", sub: "Stake points · cash out before it crashes", soon: true },
+  { cat: "Staking", href: "/games/crash", art: "🚀", name: "Crash", tag: "STAKING · MULTIPLIER", badge: "LIVE", grad: "linear-gradient(140deg,#dc2626,#f97316)", sub: "Stake points · Cash out in time" },
   { cat: "Staking", href: "/games/dice", art: "🎲", name: "Dice", tag: "STAKING · ROLL OVER", badge: "COMING SOON", grad: "linear-gradient(140deg,#b91c1c,#f97316)", sub: "Stake points · roll over to win", soon: true },
   { cat: "Staking", href: "/games/plinko", art: "🎯", name: "Plinko", tag: "STAKING · DROP & BOUNCE", badge: "COMING SOON", grad: "linear-gradient(140deg,#db2777,#9333ea)", sub: "Stake points · drop and bounce to win", soon: true },
   { cat: "Staking", href: "/games/wheel", art: "🎡", name: "Wheel", tag: "STAKING · SPIN", badge: "COMING SOON", grad: "linear-gradient(140deg,#d97706,#fde047)", sub: "Stake points · spin to win", soon: true },
