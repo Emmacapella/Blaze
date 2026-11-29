@@ -121,9 +121,17 @@ export default function AdminPage() {
 
   async function decide(id: string, decision: "approve" | "reject") {
     if (decision === "reject" && !window.confirm("Reject this payout? The points will be refunded to the user's Available balance.")) return;
-    if (decision === "approve" && !window.confirm("Approve this payout as completed? Only approve after you have actually sent it.")) return;
+    if (decision === "approve") {
+      const row = payouts.find((x) => x.id === id);
+      const text = row?.method === "data"
+        ? "Approve this DATA payout? If the RidamSub API is connected, approving SENDS the data automatically — do not send it manually first. If it is not connected, only approve after you have sent it manually."
+        : "Approve this payout as completed? Only approve after you have actually sent it.";
+      if (!window.confirm(text)) return;
+    }
     const { ok, d } = await api(`/api/admin/payouts/${id}/decision`, { method: "POST", body: JSON.stringify({ decision }) });
-    setMsg(ok ? (decision === "approve" ? "Payout approved (completed)." : `Payout rejected — ${d.refundedPoints ?? ""} points refunded.`) : (d.error ?? "Action failed."));
+    setMsg(ok ? (decision === "approve"
+      ? (d.vend?.status === "vended" ? `Payout approved — data sent via RidamSub (ref ${d.vend.ref}${d.vend.transactionId ? `, txn ${d.vend.transactionId}` : ""}).` : "Payout approved (completed).")
+      : `Payout rejected — ${d.refundedPoints ?? ""} points refunded.`) : (d.error ?? "Action failed."));
     if (ok) { loadPayouts(); loadOverview(); }
   }
 

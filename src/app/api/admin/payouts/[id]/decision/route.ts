@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createServiceSupabase } from "@/lib/supabase";
 import { bearerToken, requireAdmin } from "@/lib/admin";
+import { fulfilDataPayout } from "@/lib/ridamsub";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +36,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
 
   const { data: payout } = await svc
     .from("payout_requests")
-    .select("id, user_id, amount_points, status")
+    .select("id, user_id, amount_points, status, method, destination")
     .eq("id", id)
     .maybeSingle();
   if (!payout) return NextResponse.json({ error: "Payout not found" }, { status: 404 });
@@ -45,13 +46,28 @@ export async function POST(req: Request, { params }: { params: { id: string } })
 
   const nowIso = new Date().toISOString();
   if (decision === "approve") {
+    // DATA payouts: when the RidamSub integration applies, approving IS
+    // sending — the vend happens here, server-side, before completion.
+    // A failed vend leaves the payout pending (the error is returned so
+    // the admin sees why); it is never marked completed unsent.
+    let vend: { status: "vended"; ref: string; transactionId: number | null } | { status: "manual" } = { status: "manual" };
+    if (payout.method === "data") {
+      const outcome = await fulfilDataPayout(svc, { id: payout.id, destination: (payout.destination ?? null) as Record<string, unknown> | null });
+      if (outcome.kind === "failed") {
+        return NextResponse.json(
+          { error: `Data not sent: ${outcome.error} — the payout is still pending. Fund the provider wallet or fix the problem, then approve again; or reject to refund the points.` },
+          { status: 502 },
+        );
+      }
+      if (outcome.kind === "vended") vend = { status: "vended", ref: outcome.ref, transactionId: outcome.transactionId };
+    }
     const { error } = await svc
       .from("payout_requests")
       .update({ status: "completed", processed_at: nowIso })
       .eq("id", id)
       .eq("status", "pending");
     if (error) return NextResponse.json({ error: "Could not approve payout" }, { status: 500 });
-    return NextResponse.json({ ok: true, status: "completed" });
+    return NextResponse.json({ ok: true, status: "completed", vend });
   }
 
   // Reject: flip the status first (guarded on still-pending), then refund.
