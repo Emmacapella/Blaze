@@ -3,6 +3,7 @@
 import { useEffect, useReducer, useRef, useState } from "react";
 import AdSlot from "@/components/AdSlot";
 import ShareScore from "@/components/ShareScore";
+import GameLeaderboard from "@/components/GameLeaderboard";
 
 // Odd One Out — 60-second spot-the-difference grid.
 // A grid of near-identical tiles; exactly ONE differs. Correct tap: +100
@@ -593,6 +594,8 @@ export default function OddOneOutPage() {
           </div>
         </div>
       )}
+
+      <GameLeaderboard game="odd_one_out" />
 
       <AdSlot placement="bottom" />
     </main>
