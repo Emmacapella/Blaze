@@ -1,0 +1,55 @@
+import { NextResponse } from "next/server";
+import { wagerGuard } from "@/lib/wager/server";
+
+export const dynamic = "force-dynamic";
+
+// GET /api/wager/crash-bets — the public bet tables under the Crash game
+// (BC.Game arrangement): the all-players History and the High Roller
+// board, plus the single biggest win for the banner. Display names only —
+// the same exposure as the live round feed. Settled bets only.
+type Row = {
+  stake_points: number; payout_points: number; state: string;
+  round_id: number | null; created_at: string;
+  result: { cashedOutAt?: number | null; crashPoint?: number } | null;
+  profiles: { display_name: string } | null;
+};
+
+function view(r: Row) {
+  return {
+    name: r.profiles?.display_name ?? "Player",
+    roundNumber: r.round_id,
+    stake: r.stake_points,
+    payout: r.payout_points,
+    profit: r.payout_points - r.stake_points,
+    state: r.state,
+    multiplier: r.result?.cashedOutAt ?? null,
+    crashPoint: r.result?.crashPoint ?? null,
+    at: r.created_at,
+  };
+}
+
+export async function GET(req: Request) {
+  const guard = await wagerGuard(req, { allowWhenDisabled: true });
+  if (!guard.ok) return guard.res;
+  const { svc } = guard.g;
+
+  const sel = "stake_points, payout_points, state, round_id, created_at, result, profiles(display_name)";
+
+  const { data: recent } = await svc.from("bets").select(sel)
+    .eq("game", "crash").in("state", ["cashed_out", "busted"])
+    .order("created_at", { ascending: false }).limit(40);
+
+  const { data: top } = await svc.from("bets").select(sel)
+    .eq("game", "crash").eq("state", "cashed_out").gt("payout_points", 0)
+    .order("payout_points", { ascending: false }).limit(30);
+
+  const rows = ((recent ?? []) as unknown as Row[]).map(view);
+  const highRollers = ((top ?? []) as unknown as Row[]).map(view);
+
+  return NextResponse.json({
+    history: rows,
+    highRollers,
+    biggestWin: highRollers[0] ?? null,
+    serverNow: Date.now(),
+  });
+}
