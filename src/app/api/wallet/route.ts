@@ -187,12 +187,22 @@ export async function GET(req: Request) {
   const payouts = (payoutData ?? []) as PayoutRow[];
   const payoutIds = new Set(payouts.map((p) => p.id));
 
+  const MISSION_LABELS: Record<string, string> = {
+    play5: "Play 5 games",
+    play3games: "Play 3 different games",
+    score2000: "Score 2,000 in one game",
+  };
   for (const t of (tokenData ?? []) as TokenRow[]) {
     const game = t.source_ref ? gameByScoreId.get(t.source_ref) : undefined;
+    const rewardLabel = t.source_ref?.startsWith("daily:")
+      ? "Daily bonus"
+      : t.source_ref?.startsWith("mission:")
+        ? `Mission: ${MISSION_LABELS[t.source_ref.split(":")[1]] ?? t.source_ref.split(":")[1]}`
+        : null;
     activity.push({
       id: `tok:${t.id}`,
       category: "tokens",
-      label: t.kind === "earn_ad" ? "Ad reward" : game ? `Tokens earned — ${game}` : "Tokens earned",
+      label: rewardLabel ?? (t.kind === "earn_ad" ? "Ad reward" : game ? `Tokens earned — ${game}` : "Tokens earned"),
       amount: t.amount,
       unit: "tokens",
       status: t.status,

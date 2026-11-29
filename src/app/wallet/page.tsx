@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import AdSlot from "@/components/AdSlot";
+import DailyRewards from "@/components/DailyRewards";
 
 type BlazeUser = { id: string; email: string; displayName: string | null; country: string | null; flagged?: boolean };
 type Balances = {
@@ -92,8 +93,8 @@ export default function WalletPage() {
     <main className="shell">
       <style>{`
         .shell{width:min(480px,94vw);margin:0 auto;padding:28px 0 110px}
-        .wallet-grid{display:grid;grid-template-columns:1fr;gap:16px;margin-top:16px;grid-template-areas:"tokens" "history" "how" "rate"}
-        .a-tokens{grid-area:tokens}.a-history{grid-area:history}.a-how{grid-area:how}.a-rate{grid-area:rate}
+        .wallet-grid{display:grid;grid-template-columns:1fr;gap:16px;margin-top:16px;grid-template-areas:"tokens" "rewards" "history" "how" "rate"}
+        .a-tokens{grid-area:tokens}.a-rewards{grid-area:rewards}.a-history{grid-area:history}.a-how{grid-area:how}.a-rate{grid-area:rate}
         .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:16px}
         .skl{background:linear-gradient(100deg,rgba(255,255,255,.13) 40%,rgba(255,255,255,.27) 50%,rgba(255,255,255,.13) 60%);background-size:200% 100%;animation:sklmove 1.2s ease-in-out infinite;border:1px solid rgba(255,255,255,.25)}
         @keyframes sklmove{to{background-position:-200% 0}}
@@ -102,7 +103,7 @@ export default function WalletPage() {
         body{background-color:#134E4A;background-image:linear-gradient(180deg,#0F766E 0%,#155E75 48%,#1E3A8A 100%);background-attachment:fixed}
         @media (min-width:900px){
           .shell{width:min(1140px,94vw);padding-top:36px}
-          .wallet-grid{grid-template-columns:1fr 1fr;gap:20px;align-items:start;grid-template-areas:"tokens history" "how history" "rate history"}
+          .wallet-grid{grid-template-columns:1fr 1fr;gap:20px;align-items:start;grid-template-areas:"tokens history" "rewards history" "how history" "rate history"}
           .bottom-nav{left:50% !important;right:auto !important;transform:translateX(-50%);width:660px;border:1px solid rgba(255,255,255,.35);border-bottom:none;border-radius:20px 20px 0 0}
         }
       `}</style>
@@ -134,6 +135,7 @@ export default function WalletPage() {
           <div className="skl" style={{ height: 118, borderRadius: 18, marginTop: 16 }} />
           <div className="wallet-grid" aria-hidden="true">
             <div className="skl a-tokens" style={{ height: 210, borderRadius: 18 }} />
+            <div className="skl a-rewards" style={{ height: 190, borderRadius: 18 }} />
             <div className="skl a-history" style={{ height: 260, borderRadius: 18 }} />
             <div className="skl a-how" style={{ height: 170, borderRadius: 18 }} />
             <div className="skl a-rate" style={{ height: 120, borderRadius: 18 }} />
@@ -276,6 +278,11 @@ export default function WalletPage() {
                   No tokens yet. <a href="/games/stroop-rush" style={{ fontWeight: 800 }}>Play a game</a> to earn your first tokens.
                 </p>
               )}
+            </div>
+
+            {/* Daily streaks & missions (Part 20) */}
+            <div className="a-rewards">
+              <DailyRewards />
             </div>
 
             {/* History — unified activity feed */}
