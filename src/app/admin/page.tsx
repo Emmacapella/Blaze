@@ -23,6 +23,7 @@ type Payout = {
   method: string; amountPoints: number; amountValue: number;
   destination: Record<string, unknown>; status: string; createdAt: string;
 };
+type SupportMsg = { id: string; name: string; email: string; message: string; createdAt: string };
 type UserRow = { id: string; email: string; displayName: string | null; country: string | null; flagged: boolean; flagReason: string | null; createdAt: string };
 type UserDetail = {
   user: UserRow;
@@ -51,9 +52,10 @@ function fmtDate(s: string) { try { return new Date(s).toLocaleString(); } catch
 export default function AdminPage() {
   const [checking, setChecking] = useState(true);
   const [denied, setDenied] = useState("");
-  const [tab, setTab] = useState<"overview" | "payouts" | "users" | "settings">("overview");
+  const [tab, setTab] = useState<"overview" | "payouts" | "users" | "support" | "settings">("overview");
   const [overview, setOverview] = useState<Overview | null>(null);
   const [payouts, setPayouts] = useState<Payout[]>([]);
+  const [support, setSupport] = useState<SupportMsg[]>([]);
   const [users, setUsers] = useState<UserRow[]>([]);
   const [search, setSearch] = useState("");
   const [detail, setDetail] = useState<UserDetail | null>(null);
@@ -81,6 +83,10 @@ export default function AdminPage() {
     const { ok, d } = await api("/api/admin/payouts");
     if (ok) setPayouts((d as { payouts: Payout[] }).payouts);
   }, [api]);
+  const loadSupport = useCallback(async () => {
+    const { ok, d } = await api("/api/admin/support");
+    if (ok) setSupport((d as { messages: SupportMsg[] }).messages);
+  }, [api]);
   const loadUsers = useCallback(async (q: string) => {
     const { ok, d } = await api(`/api/admin/users${q ? `?q=${encodeURIComponent(q)}` : ""}`);
     if (ok) setUsers((d as { users: UserRow[] }).users);
@@ -106,12 +112,12 @@ export default function AdminPage() {
     // until the server decides — never flash the dashboard or the denied
     // screen while the admin check is unresolved.
     api("/api/admin/overview").then(({ ok, status, d }) => {
-      if (ok) { setOverview(d as Overview); loadPayouts(); loadUsers(""); loadSettings(); }
+      if (ok) { setOverview(d as Overview); loadPayouts(); loadUsers(""); loadSettings(); loadSupport(); }
       else if (status === 401) setDenied("Your session has expired. Sign in again with an admin account.");
       else setDenied("This account does not have admin access.");
       setChecking(false);
     }).catch(() => { setDenied("Couldn't verify admin access — check your connection and refresh."); setChecking(false); });
-  }, [api, loadPayouts, loadUsers, loadSettings]);
+  }, [api, loadPayouts, loadUsers, loadSettings, loadSupport]);
 
   async function decide(id: string, decision: "approve" | "reject") {
     if (decision === "reject" && !window.confirm("Reject this payout? The points will be refunded to the user's Available balance.")) return;
@@ -190,8 +196,8 @@ export default function AdminPage() {
           <div style={{ fontSize: 24, fontWeight: 900, color: "#1C0A00" }}>🔥 BLAZE <span style={{ color: "#EA580C" }}>ADMIN</span></div>
           <div style={{ fontSize: 12, fontWeight: 700, color: "#9A3412", background: "#FFEDD5", border: "1px solid #FDBA74", padding: "4px 10px", borderRadius: 999 }}>INTERNAL — server-verified admins only</div>
           <div style={{ marginLeft: "auto", display: "flex", gap: 8, flexWrap: "wrap" }}>
-            {(["overview", "payouts", "users", "settings"] as const).map((t) => (
-              <button key={t} style={tabBtn(tab === t)} onClick={() => setTab(t)}>{t[0].toUpperCase() + t.slice(1)}{t === "payouts" && payouts.length ? ` (${payouts.length})` : ""}</button>
+            {(["overview", "payouts", "users", "support", "settings"] as const).map((t) => (
+              <button key={t} style={tabBtn(tab === t)} onClick={() => setTab(t)}>{t[0].toUpperCase() + t.slice(1)}{t === "payouts" && payouts.length ? ` (${payouts.length})` : ""}{t === "support" && support.length ? ` (${support.length})` : ""}</button>
             ))}
           </div>
         </header>
@@ -315,6 +321,36 @@ export default function AdminPage() {
                   </div>
                   <div style={{ fontSize: 12, color: "#991B1B", marginTop: 8 }}>Reverses current balances with adjustment entries and flags the account. Never deletes ledger rows.</div>
                 </div>
+              </div>
+            )}
+          </section>
+        )}
+
+        {tab === "support" && (
+          <section style={{ ...card }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <div style={label}>Support inbox — messages from the /contact form</div>
+              <button style={{ ...btn, marginLeft: "auto" }} onClick={loadSupport}>Refresh</button>
+            </div>
+            <div style={{ fontSize: 12, color: "#78716C", marginTop: 4 }}>Read-only for now — reply to people from your own email using the address shown.</div>
+            {support.length === 0 ? (
+              <div style={{ textAlign: "center", padding: "28px 0", color: "#78716C" }}>
+                <div style={{ fontSize: 30 }}>📭</div>
+                <div style={{ fontWeight: 700, marginTop: 6 }}>No messages yet</div>
+                <div style={{ fontSize: 13 }}>When someone writes in through the contact form, their message will appear here.</div>
+              </div>
+            ) : (
+              <div style={{ display: "grid", gap: 10, marginTop: 12 }}>
+                {support.map((m) => (
+                  <div key={m.id} style={{ border: "1px solid #FED7AA", borderRadius: 12, padding: "12px 14px", background: "#FFFBEB" }}>
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "baseline" }}>
+                      <span style={{ fontWeight: 800 }}>{m.name}</span>
+                      <a href={`mailto:${m.email}`} style={{ color: "#C2410C", fontWeight: 600, fontSize: 13 }}>{m.email}</a>
+                      <span style={{ marginLeft: "auto", fontSize: 12, color: "#78716C" }}>{fmtDate(m.createdAt)}</span>
+                    </div>
+                    <div style={{ marginTop: 8, fontSize: 14, lineHeight: 1.55, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{m.message}</div>
+                  </div>
+                ))}
               </div>
             )}
           </section>
