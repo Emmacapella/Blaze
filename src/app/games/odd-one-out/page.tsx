@@ -2,6 +2,7 @@
 
 import { useEffect, useReducer, useRef, useState } from "react";
 import AdSlot from "@/components/AdSlot";
+import ShareScore from "@/components/ShareScore";
 
 // Odd One Out — 60-second spot-the-difference grid.
 // A grid of near-identical tiles; exactly ONE differs. Correct tap: +100
@@ -558,7 +559,7 @@ export default function OddOneOutPage() {
               <span style={{ color: "#f87171" }}>Score couldn&apos;t be saved: {save.message}</span>
             )}
           </div>
-          <div style={{ display: "flex", gap: 10, justifyContent: "center", marginTop: 18 }}>
+          <div style={{ display: "flex", gap: 10, justifyContent: "center", marginTop: 18, flexWrap: "wrap", alignItems: "center" }}>
             <button
               onClick={start}
               aria-label="Play again"
@@ -588,6 +589,7 @@ export default function OddOneOutPage() {
             >
               Tournament
             </a>
+            <ShareScore game="Odd One Out" score={g.score} />
           </div>
         </div>
       )}
