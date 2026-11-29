@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import AdSlot from "@/components/AdSlot";
 import ShareScore from "@/components/ShareScore";
+import GameLeaderboard from "@/components/GameLeaderboard";
 
 // Snake — classic grid snake. Eat the apple (+100), grow, speed creeps up.
 // Hitting a wall or yourself ends the round. No round timer — a round
@@ -572,6 +573,8 @@ export default function SnakePage() {
           </div>
         </div>
       )}
+
+      {mounted && <GameLeaderboard game="snake" />}
 
       <AdSlot placement="bottom" />
     </main>
