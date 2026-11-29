@@ -8,6 +8,10 @@ export const GAMES = {
   minesweeper: { label: "Minesweeper", maxScore: 1500, minSecondsBetweenPlays: 30, tokenDivisor: 15 },
   fruit_slash: { label: "Fruit Slash", maxScore: 4000, minSecondsBetweenPlays: 50, tokenDivisor: 40 },
   maze_chase: { label: "Maze Chase", maxScore: 10000, minSecondsBetweenPlays: 60, tokenDivisor: 100 },
+  math_sprint: { label: "Math Sprint", maxScore: 6000, minSecondsBetweenPlays: 50, tokenDivisor: 40 },
+  odd_one_out: { label: "Odd One Out", maxScore: 8000, minSecondsBetweenPlays: 50, tokenDivisor: 40 },
+  snake: { label: "Snake", maxScore: 10000, minSecondsBetweenPlays: 20, tokenDivisor: 30 },
+  trivia_quiz: { label: "Trivia Quiz", maxScore: 1500, minSecondsBetweenPlays: 60, tokenDivisor: 15 },
 } as const;
 
 export type GameKey = keyof typeof GAMES;
