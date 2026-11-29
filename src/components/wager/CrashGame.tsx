@@ -2,41 +2,88 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-// Crash screen. DISPLAY ONLY: every number that matters (stake accepted,
-// outcome, payout, balance, timing) comes from the server. The curve below is
-// cosmetic — it animates from the server's start time, and the moment the
-// server reports the round over, it snaps to the server's result. The client
-// never knows the crash point of a live round.
+// Crash screen — SHARED ROUNDS (BC.Game model). DISPLAY ONLY: rounds run
+// on a permanent server-side schedule whether anyone bets or not. Every
+// number that matters (round timing, stakes accepted, outcomes, payouts,
+// balances) comes from the server. The client never knows a live round's
+// crash point or seed; both are revealed only after the round crashes,
+// and the history section below lets anyone recompute a finished round.
 
 type Bet = {
-  id: string; game: string; stake: number; payout: number; state: "placed" | "settled" | "cashed_out" | "busted";
-  nonce: number; clientSeed: string; serverSeedHash: string; revealedServerSeed: string | null;
-  params: { autoCashoutCents?: number }; result: { crashPoint?: number; cashedOutAt?: number | null; reason?: string } | null;
+  id: string; game: string; stake: number; payout: number;
+  state: "placed" | "settled" | "cashed_out" | "busted";
+  roundNumber: number | null;
+  params: { autoCashoutCents?: number };
+  result: { crashPoint?: number; cashedOutAt?: number | null; reason?: string; round?: number } | null;
+  serverSeedHash: string;
+  round: { crashPoint: number; revealedServerSeed: string | null } | null;
   createdAt: string; settledAt: string | null;
 };
-type Limits = { minStake: number; maxStake: number; maxPayout: number };
-type Seeds = { serverSeedHash: string; clientSeed: string; nextNonce: number; lastRevealed: { serverSeed: string | null; serverSeedHash: string; clientSeed: string; bets: number } | null };
+type RoundView = {
+  number: number; phase: "betting" | "flying" | "crashed";
+  bettingOpensAt: string; startedAt: string; crashedAt: string; serverSeedHash: string;
+};
+type FeedRow = { name: string; stake: number; payout: number; state: string; cashedOutAt: number | null };
+type StateData = {
+  round: RoundView; bettable: { number: number; startedAt: string };
+  recentCrashes: { number: number; crashPoint: number }[];
+  myBets: Bet[]; feed: FeedRow[]; balance: number;
+  limits: { minStake: number; maxStake: number; maxPayout: number }; serverNow: number;
+};
+type HistRound = {
+  number: number; crashPoint: number; serverSeedHash: string;
+  revealedServerSeed: string; startedAt: string; crashedAt: string;
+};
 
 const GROWTH = 0.12;
 const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `k${Date.now()}${Math.random().toString(16).slice(2)}`).replace(/[^A-Za-z0-9_-]/g, "");
 
+// ----- in-browser verification (decides nothing; recomputes a REVEALED seed) -----
+const hexOf = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map((x) => x.toString(16).padStart(2, "0")).join("");
+async function sha256HexStr(s: string): Promise<string> {
+  return hexOf(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
+}
+async function crashFromSeed(seed: string, round: number): Promise<number> {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(seed), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`crash:${round}`));
+  const digest = hexOf(sig);
+  const r = parseInt(digest.slice(0, 13), 16) / 2 ** 52;
+  return Math.min(1000, Math.max(1, Math.floor((0.97 / (1 - r)) * 100) / 100));
+}
+
+type AutoCfg = { stake: string; cashout: string; count: string; stopBelow: string; stopAbove: string };
+type AutoSession = {
+  id: string; placedRounds: Set<number>; betIds: Map<string, { stake: number; counted: boolean }>;
+  placedCount: number; profit: number;
+};
+
 export default function CrashGame({ onBalance }: { onBalance: (n: number) => void }) {
   const [token, setToken] = useState<string | null>(null);
-  const [limits, setLimits] = useState<Limits>({ minStake: 10, maxStake: 1000, maxPayout: 10000 });
-  const [balance, setBalance] = useState<number | null>(null);
+  const [st, setSt] = useState<StateData | null>(null);
+  const [rounds, setRounds] = useState<HistRound[]>([]);
+  const [history, setHistory] = useState<Bet[]>([]);
   const [stake, setStake] = useState("50");
   const [auto, setAuto] = useState("");
-  const [bet, setBet] = useState<Bet | null>(null);
-  const [last, setLast] = useState<Bet | null>(null);
+  const [mode, setMode] = useState<"manual" | "auto">("manual");
+  const [autoCfg, setAutoCfg] = useState<AutoCfg>({ stake: "50", cashout: "2.00", count: "", stopBelow: "", stopAbove: "" });
+  const [autoOn, setAutoOn] = useState(false);
+  const [autoMsg, setAutoMsg] = useState("");
+  const [autoStats, setAutoStats] = useState({ placed: 0, profit: 0 });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [now, setNow] = useState(Date.now());
-  const [history, setHistory] = useState<Bet[]>([]);
-  const [seeds, setSeeds] = useState<Seeds | null>(null);
-  const [clientSeedInput, setClientSeedInput] = useState("");
-  const [open, setOpen] = useState<string | null>(null);
+  const [flash, setFlash] = useState<{ number: number; crashPoint: number } | null>(null);
+  const [openRound, setOpenRound] = useState<number | null>(null);
+  const [openBet, setOpenBet] = useState<string | null>(null);
+  const [verifyOut, setVerifyOut] = useState<Record<string, string>>({});
+  const [vSeed, setVSeed] = useState("");
+  const [vRound, setVRound] = useState("");
+  const [vResult, setVResult] = useState("");
   const offset = useRef(0); // serverNow - clientNow
   const idemKey = useRef<string | null>(null);
+  const lastCrashNum = useRef(0);
+  const session = useRef<AutoSession | null>(null);
+  const placing = useRef(false);
 
   const api = useCallback(async (path: string, init?: RequestInit) => {
     const res = await fetch(path, { ...init, cache: "no-store", headers: { ...(init?.headers ?? {}), Authorization: `Bearer ${token}`, "Content-Type": "application/json" } });
@@ -45,7 +92,7 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
   }, [token]);
 
   const applyBalance = useCallback((n: unknown) => {
-    if (typeof n === "number") { setBalance(n); onBalance(n); }
+    if (typeof n === "number") onBalance(n);
   }, [onBalance]);
 
   const syncClock = (serverNow: unknown) => { if (typeof serverNow === "number") offset.current = serverNow - Date.now(); };
@@ -54,44 +101,116 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
     const { res, data } = await api("/api/wager/history");
     if (res.ok) setHistory((data.bets as Bet[]).filter((b) => b.game === "crash"));
   }, [api]);
-  const loadSeeds = useCallback(async () => {
-    const { res, data } = await api("/api/wager/seeds");
-    if (res.ok) { setSeeds(data); setClientSeedInput((v) => v || data.clientSeed); }
-  }, [api]);
+
+  const loadRounds = useCallback(async () => {
+    try {
+      const res = await fetch("/api/wager/crash-rounds", { cache: "no-store" });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) setRounds(data.rounds as HistRound[]);
+    } catch { /* history is best-effort */ }
+  }, []);
 
   useEffect(() => { setToken(localStorage.getItem("blaze_token")); }, []);
 
+  // ----- auto-bet engine (client-orchestrated over the normal bet endpoint) -----
+  const stopAuto = useCallback((msg: string) => {
+    session.current = null;
+    setAutoOn(false);
+    setAutoMsg(msg);
+  }, []);
+
+  const reconcileAuto = useCallback((hist: Bet[], balance: number) => {
+    const s = session.current;
+    if (!s) return;
+    let changed = false;
+    for (const b of hist) {
+      const rec = s.betIds.get(b.id);
+      if (rec && !rec.counted && b.state !== "placed") {
+        rec.counted = true;
+        s.profit += b.payout - rec.stake;
+        changed = true;
+      }
+    }
+    if (changed) setAutoStats({ placed: s.placedCount, profit: s.profit });
+    const stopAbove = Number(autoCfg.stopAbove);
+    if (autoCfg.stopAbove.trim() && Number.isFinite(stopAbove) && s.profit >= stopAbove) {
+      stopAuto(`Stopped — session profit reached ${s.profit} pts.`);
+      return;
+    }
+    const stopBelow = Number(autoCfg.stopBelow);
+    if (autoCfg.stopBelow.trim() && Number.isFinite(stopBelow) && balance <= stopBelow) {
+      stopAuto(`Stopped — balance fell to ${balance} pts.`);
+    }
+  }, [autoCfg.stopAbove, autoCfg.stopBelow, stopAuto]);
+
+  const tryAutoBet = useCallback(async (data: StateData) => {
+    const s = session.current;
+    if (!s || placing.current) return;
+    const target = data.bettable.number;
+    if (s.placedRounds.has(target)) return;
+    const count = Number(autoCfg.count);
+    if (autoCfg.count.trim() && Number.isFinite(count) && count > 0 && s.placedCount >= count) {
+      stopAuto(`Done — placed ${s.placedCount} auto bets.`);
+      return;
+    }
+    const stakeN = Number(autoCfg.stake);
+    const cashN = Number(autoCfg.cashout);
+    if (!Number.isInteger(stakeN) || stakeN < data.limits.minStake || stakeN > data.limits.maxStake || !Number.isFinite(cashN) || cashN < 1.01) {
+      stopAuto("Stopped — check the auto-bet settings.");
+      return;
+    }
+    placing.current = true;
+    try {
+      const { res, data: out } = await api("/api/wager/bet", {
+        method: "POST",
+        body: JSON.stringify({ game: "crash", stake: stakeN, idempotencyKey: `auto-${s.id}-${target}`.slice(0, 64), params: { autoCashout: cashN } }),
+      });
+      if (out.balance !== undefined) applyBalance(out.balance);
+      if (res.ok && out.bet) {
+        s.placedRounds.add(target);
+        s.betIds.set(out.bet.id, { stake: stakeN, counted: false });
+        s.placedCount += 1;
+        setAutoStats({ placed: s.placedCount, profit: s.profit });
+      } else if (res.status === 409 && out.bet) {
+        s.placedRounds.add(target); // already on that round — never double-bet
+        if (!s.betIds.has(out.bet.id)) { s.betIds.set(out.bet.id, { stake: stakeN, counted: false }); s.placedCount += 1; }
+      } else {
+        stopAuto(`Stopped — ${out.error || "bet rejected"}.`);
+      }
+    } catch {
+      // network hiccup: the idempotency key makes the next poll's retry safe
+    }
+    placing.current = false;
+  }, [api, applyBalance, autoCfg, stopAuto]);
+
+  const poll = useCallback(async () => {
+    const { res, data } = await api("/api/wager/state?game=crash");
+    if (!res.ok) { if (res.status === 503) setError(data.error || "Wagering is temporarily unavailable"); return; }
+    syncClock(data.serverNow);
+    applyBalance(data.balance);
+    setSt(data as StateData);
+    const top = (data.recentCrashes as { number: number; crashPoint: number }[])[0];
+    if (top && lastCrashNum.current && top.number > lastCrashNum.current) setFlash(top);
+    if (top) lastCrashNum.current = Math.max(lastCrashNum.current, top.number);
+    if (session.current) { void tryAutoBet(data as StateData); }
+  }, [api, applyBalance, tryAutoBet]);
+
   useEffect(() => {
     if (!token) return;
-    (async () => {
-      const { res, data } = await api("/api/wager/state?game=crash");
-      if (res.status === 503) { setError(data.error || "Wagering is temporarily unavailable"); return; }
-      if (!res.ok) { setError(data.error || "Could not load the game"); return; }
-      syncClock(data.serverNow); applyBalance(data.balance); setLimits(data.limits); setBet(data.bet);
-      loadSeeds(); loadHistory();
-    })();
-  }, [token, api, applyBalance, loadSeeds, loadHistory]);
+    void poll(); void loadRounds(); void loadHistory();
+    const p = setInterval(() => { void poll(); }, 1000);
+    const r = setInterval(() => { void loadRounds(); void loadHistory(); }, 5000);
+    const t = setInterval(() => setNow(Date.now()), 50);
+    return () => { clearInterval(p); clearInterval(r); clearInterval(t); };
+  }, [token, poll, loadRounds, loadHistory]);
 
-  const running = bet?.state === "placed";
+  useEffect(() => { if (session.current) reconcileAuto(history, st?.balance ?? Number.POSITIVE_INFINITY); }, [history, st?.balance, reconcileAuto]);
 
-  // Poll the server while a round is open; tick the cosmetic clock.
-  useEffect(() => {
-    if (!running) return;
-    const tick = setInterval(() => setNow(Date.now()), 50);
-    const poll = setInterval(async () => {
-      const { res, data } = await api("/api/wager/state?game=crash");
-      if (!res.ok) return;
-      syncClock(data.serverNow); applyBalance(data.balance);
-      if (!data.bet) { setLast((l) => l); setBet(null); loadHistory(); return; }
-      setBet(data.bet);
-      if (data.bet.state !== "placed") { setLast(data.bet); loadHistory(); }
-    }, 500);
-    return () => { clearInterval(tick); clearInterval(poll); };
-  }, [running, api, applyBalance, loadHistory]);
-
+  // ----- actions -----
   async function place() {
+    if (!st) return;
     setError(""); setBusy(true);
-    if (!idemKey.current) idemKey.current = newKey(); // reused if this submission is retried
+    if (!idemKey.current) idemKey.current = newKey();
     try {
       const params: Record<string, unknown> = {};
       if (auto.trim()) params.autoCashout = Number(auto);
@@ -99,72 +218,92 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
       if (res.ok || res.status === 409 || res.status === 400 || res.status === 403) idemKey.current = null;
       if (data.balance !== undefined) applyBalance(data.balance);
       syncClock(data.serverNow);
-      if (data.bet) { setBet(data.bet); if (data.bet.state !== "placed") { setLast(data.bet); loadHistory(); } else setLast(null); }
       if (!res.ok) setError(data.error || "Could not place bet");
-      loadSeeds();
+      void poll();
     } catch { setError("Network problem — tap again to retry safely"); }
     setBusy(false);
   }
 
-  async function cashOut() {
-    if (!bet) return;
+  async function cashOut(betId: string) {
     setBusy(true); setError("");
     try {
-      const { res, data } = await api("/api/wager/cashout", { method: "POST", body: JSON.stringify({ betId: bet.id }) });
+      const { res, data } = await api("/api/wager/cashout", { method: "POST", body: JSON.stringify({ betId }) });
       if (data.balance !== undefined) applyBalance(data.balance);
       syncClock(data.serverNow);
-      if (data.bet) { setBet(data.bet); if (data.bet.state !== "placed") { setLast(data.bet); loadHistory(); } }
       if (!res.ok) setError(data.error || "Cash-out failed");
+      void poll(); void loadHistory();
     } catch { setError("Network problem — try again"); }
     setBusy(false);
   }
 
-  async function saveClientSeed() {
-    setError("");
-    const { res, data } = await api("/api/wager/client-seed", { method: "POST", body: JSON.stringify({ clientSeed: clientSeedInput }) });
-    if (!res.ok) { setError(data.error || "Could not change client seed"); return; }
-    loadSeeds(); loadHistory();
-  }
-  async function rotate() {
-    setError("");
-    const { res, data } = await api("/api/wager/seeds/rotate", { method: "POST", body: "{}" });
-    if (!res.ok) { setError(data.error || "Could not rotate seeds"); return; }
-    loadSeeds(); loadHistory();
+  function startAuto() {
+    setAutoMsg("");
+    const cashN = Number(autoCfg.cashout);
+    if (!Number.isFinite(cashN) || cashN < 1.01) { setAutoMsg("Auto mode needs an auto cash-out of at least 1.01×."); return; }
+    session.current = { id: newKey().slice(0, 24), placedRounds: new Set(), betIds: new Map(), placedCount: 0, profit: 0 };
+    setAutoStats({ placed: 0, profit: 0 });
+    setAutoOn(true);
+    if (st) void tryAutoBet(st);
   }
 
-  // ----- cosmetic display -----
-  const startMs = bet ? Date.parse(bet.createdAt) : 0;
-  const elapsed = running ? Math.max(0, (now + offset.current - startMs) / 1000) : 0;
-  const settled = bet && bet.state !== "placed" ? bet : last;
-  const shownMult = running ? Math.exp(GROWTH * elapsed)
-    : settled ? (settled.state === "busted" ? settled.result?.crashPoint ?? 1 : settled.result?.cashedOutAt ?? 1) : 1;
-  const crashed = !running && settled?.state === "busted";
-  const won = !running && settled?.state === "cashed_out";
-  const color = crashed ? "#ef4444" : won ? "#22c55e" : "#f97316";
+  async function verifyRound(r: HistRound) {
+    setVerifyOut((v) => ({ ...v, [r.number]: "Checking…" }));
+    try {
+      const [hash, crash] = await Promise.all([sha256HexStr(r.revealedServerSeed), crashFromSeed(r.revealedServerSeed, r.number)]);
+      const ok = hash === r.serverSeedHash && Math.abs(crash - r.crashPoint) < 0.001;
+      setVerifyOut((v) => ({ ...v, [r.number]: ok ? `✓ Verified — recomputed crash ${crash.toFixed(2)}× and the seed hashes to the value published before the round.` : `✗ Mismatch — recomputed ${crash.toFixed(2)}×, hash ${hash === r.serverSeedHash ? "matches" : "DIFFERS"}.` }));
+    } catch { setVerifyOut((v) => ({ ...v, [r.number]: "Verification needs a modern browser (WebCrypto)." })); }
+  }
+
+  async function verifyCustom() {
+    const n = Number(vRound);
+    if (!vSeed.trim() || !Number.isInteger(n) || n <= 0) { setVResult("Enter a revealed server seed and a round number."); return; }
+    try {
+      const [hash, crash] = await Promise.all([sha256HexStr(vSeed.trim()), crashFromSeed(vSeed.trim(), n)]);
+      setVResult(`Round #${n}: crash point ${crash.toFixed(2)}× · sha256(seed) = ${hash}`);
+    } catch { setVResult("Verification needs a modern browser (WebCrypto)."); }
+  }
+
+  // ----- display derivation -----
+  const serverNow = now + offset.current;
+  const round = st?.round ?? null;
+  const phase = round?.phase ?? "betting";
+  const startedMs = round ? Date.parse(round.startedAt) : 0;
+  const elapsed = phase === "flying" ? Math.max(0, (serverNow - startedMs) / 1000) : 0;
+  const mult = phase === "flying" ? Math.exp(GROWTH * elapsed) : 1;
+  const countdown = phase === "betting" ? Math.max(0, Math.ceil((startedMs - serverNow) / 1000)) : 0;
+  const flyingNow = phase === "flying" && (!flash || flash.number !== (round?.number ?? 0) - 1);
+  const showCrash = phase === "betting" && flash && st && flash.number === (st.recentCrashes[0]?.number ?? -1);
+  const stageMult = phase === "flying" ? mult : showCrash ? flash!.crashPoint : 1;
+  const stageColor = phase === "flying" ? "#f97316" : showCrash ? "#ef4444" : "#a8a29e";
+
+  const myLiveBet = st?.myBets.find((b) => b.state === "placed" && b.roundNumber === round?.number) ?? null;
+  const myNextBet = st?.myBets.find((b) => b.state === "placed" && b.roundNumber === st?.bettable.number) ?? null;
+  const limits = st?.limits ?? { minStake: 10, maxStake: 1000, maxPayout: 10000 };
+  const stakeNum = Number(stake);
+  const stakeOk = Number.isInteger(stakeNum) && stakeNum >= limits.minStake && stakeNum <= limits.maxStake;
 
   const curve = (() => {
-    const tEnd = running ? elapsed : settled ? Math.log(Math.max(1, shownMult)) / GROWTH : 0;
+    const tEnd = phase === "flying" ? elapsed : showCrash ? Math.log(Math.max(1, stageMult)) / GROWTH : 0;
     const W = 600, H = 240, tMax = Math.max(8, tEnd * 1.1), mMax = Math.max(2, Math.exp(GROWTH * tEnd) * 1.15);
     const pts: string[] = [];
-    const steps = 60;
-    for (let i = 0; i <= steps; i++) {
-      const t = (tEnd * i) / steps;
-      const x = (t / tMax) * W, y = H - (Math.log(Math.exp(GROWTH * t)) / Math.log(mMax)) * H;
-      pts.push(`${x.toFixed(1)},${y.toFixed(1)}`);
+    for (let i = 0; i <= 60; i++) {
+      const t = (tEnd * i) / 60;
+      pts.push(`${((t / tMax) * W).toFixed(1)},${(H - (Math.log(Math.exp(GROWTH * t)) / Math.log(mMax)) * H).toFixed(1)}`);
     }
     return { W, H, d: pts.join(" ") };
   })();
 
-  const stakeNum = Number(stake);
-  const stakeOk = Number.isInteger(stakeNum) && stakeNum >= limits.minStake && stakeNum <= limits.maxStake;
   const card: React.CSSProperties = { background: "#1c1917", border: "1px solid #292524", borderRadius: 18, padding: 18 };
   const input: React.CSSProperties = { width: "100%", boxSizing: "border-box", background: "#0c0a09", color: "#fafaf9", border: "2px solid #44403c", borderRadius: 10, padding: "11px 12px", fontSize: 16, fontWeight: 700 };
+  const chip = (cp: number): React.CSSProperties => ({ background: cp < 2 ? "#3f1d1d" : "#14532d", color: cp < 2 ? "#fca5a5" : "#86efac", borderRadius: 999, padding: "4px 10px", fontWeight: 800, fontSize: 12.5, whiteSpace: "nowrap" });
+  const tabBtn = (active: boolean): React.CSSProperties => ({ flex: 1, background: active ? "#f97316" : "#292524", color: active ? "#1c0a00" : "#fafaf9", border: 0, borderRadius: 10, padding: "10px 0", fontWeight: 900, cursor: "pointer" });
 
   if (!token) {
     return (
       <div style={{ ...card, marginTop: 20, textAlign: "center" }}>
         <h2 style={{ margin: "0 0 8px" }}>Sign in to play</h2>
-        <p style={{ color: "#d6d3d1" }}>Crash uses your Available points.</p>
+        <p style={{ color: "#d6d3d1" }}>Crash uses your Available points. Rounds run non-stop — sign in to join one.</p>
         <a href="/account" style={{ display: "inline-block", background: "#f97316", color: "#1c0a00", fontWeight: 900, padding: "12px 26px", borderRadius: 11, textDecoration: "none" }}>Go to sign in</a>
       </div>
     );
@@ -172,89 +311,175 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
 
   return (
     <div style={{ marginTop: 20, display: "grid", gap: 16 }}>
-      <style>{`.crash-grid{display:grid;gap:16px}@media(min-width:900px){.crash-grid{grid-template-columns:320px 1fr}}
-        .crash-row{display:grid;grid-template-columns:1fr;gap:6px}`}</style>
+      <style>{`.crash-grid{display:grid;gap:16px}@media(min-width:900px){.crash-grid{grid-template-columns:320px 1fr}}`}</style>
+
+      {/* recent crashes strip */}
+      <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 2 }} aria-label="Recent crash points">
+        {(st?.recentCrashes ?? []).map((r) => <span key={r.number} style={chip(r.crashPoint)} title={`Round #${r.number}`}>{r.crashPoint.toFixed(2)}×</span>)}
+        {(st?.recentCrashes ?? []).length === 0 && <span style={{ color: "#a8a29e", fontSize: 13 }}>Rounds are running — results will appear here.</span>}
+      </div>
+
       <div className="crash-grid">
+        {/* ----- bet panel ----- */}
         <div style={card}>
           <div style={{ fontSize: 13, color: "#a8a29e", fontWeight: 700, marginBottom: 4 }}>Available</div>
-          <div style={{ fontSize: 24, fontWeight: 900, color: "#facc15", marginBottom: 14 }}>{balance === null ? "—" : `${balance} pts`}</div>
+          <div style={{ fontSize: 24, fontWeight: 900, color: "#facc15", marginBottom: 14 }}>{st === null ? "—" : `${st.balance} pts`}</div>
 
-          <label style={{ fontSize: 13, fontWeight: 800 }}>Stake (points)</label>
-          <input style={input} inputMode="numeric" value={stake} disabled={running || busy} onChange={(e) => setStake(e.target.value.replace(/[^0-9]/g, ""))} aria-label="Stake in points" />
-          <div style={{ display: "flex", gap: 6, margin: "8px 0 12px", flexWrap: "wrap" }}>
-            {[limits.minStake, 50, 100, 500, limits.maxStake].filter((v, i, a) => a.indexOf(v) === i).map((v) => (
-              <button key={v} type="button" disabled={running || busy} onClick={() => setStake(String(v))} style={{ background: "#292524", color: "#fafaf9", border: 0, borderRadius: 8, padding: "6px 10px", fontWeight: 800, cursor: "pointer" }}>{v}</button>
-            ))}
+          <div style={{ display: "flex", gap: 8, marginBottom: 14 }} role="tablist" aria-label="Bet mode">
+            <button type="button" role="tab" aria-selected={mode === "manual"} style={tabBtn(mode === "manual")} onClick={() => setMode("manual")}>Manual</button>
+            <button type="button" role="tab" aria-selected={mode === "auto"} style={tabBtn(mode === "auto")} onClick={() => setMode("auto")}>Auto</button>
           </div>
-          <label style={{ fontSize: 13, fontWeight: 800 }}>Auto cash-out at (optional, ×)</label>
-          <input style={input} inputMode="decimal" placeholder="e.g. 2.00" value={auto} disabled={running || busy} onChange={(e) => setAuto(e.target.value.replace(/[^0-9.]/g, ""))} aria-label="Auto cash-out multiplier" />
-          <div style={{ color: "#a8a29e", fontSize: 12, margin: "6px 0 14px" }}>Stake {limits.minStake}–{limits.maxStake} pts. Max win per round {limits.maxPayout} pts.</div>
 
-          {!running ? (
-            <button type="button" onClick={place} disabled={busy || !stakeOk} style={{ width: "100%", background: stakeOk ? "#22c55e" : "#44403c", color: "#052e16", border: 0, borderRadius: 12, padding: 15, fontSize: 18, fontWeight: 900, cursor: stakeOk ? "pointer" : "not-allowed" }}>
-              {busy ? "Placing…" : "Place bet"}
-            </button>
-          ) : (
-            <button type="button" onClick={cashOut} disabled={busy} style={{ width: "100%", background: "#facc15", color: "#1c1400", border: 0, borderRadius: 12, padding: 15, fontSize: 18, fontWeight: 900, cursor: "pointer" }}>
-              {busy ? "…" : `Cash out ≈ ${Math.floor(bet!.stake * Math.floor(shownMult * 100) / 100)} pts`}
-            </button>
+          {mode === "manual" && (
+            <>
+              <label style={{ fontSize: 13, fontWeight: 800 }}>Stake (points)</label>
+              <input style={input} inputMode="numeric" value={stake} disabled={busy} onChange={(e) => setStake(e.target.value.replace(/[^0-9]/g, ""))} aria-label="Stake in points" />
+              <div style={{ display: "flex", gap: 6, margin: "8px 0 12px", flexWrap: "wrap" }}>
+                {[limits.minStake, 50, 100, 500, limits.maxStake].filter((v, i, a) => a.indexOf(v) === i).map((v) => (
+                  <button key={v} type="button" disabled={busy} onClick={() => setStake(String(v))} style={{ background: "#292524", color: "#fafaf9", border: 0, borderRadius: 8, padding: "6px 10px", fontWeight: 800, cursor: "pointer" }}>{v}</button>
+                ))}
+              </div>
+              <label style={{ fontSize: 13, fontWeight: 800 }}>Auto cash-out at (optional, ×)</label>
+              <input style={input} inputMode="decimal" placeholder="e.g. 2.00" value={auto} disabled={busy} onChange={(e) => setAuto(e.target.value.replace(/[^0-9.]/g, ""))} aria-label="Auto cash-out multiplier" />
+              <div style={{ color: "#a8a29e", fontSize: 12, margin: "6px 0 14px" }}>Stake {limits.minStake}–{limits.maxStake} pts. Max win per bet {limits.maxPayout} pts.</div>
+
+              {phase === "flying" && myLiveBet ? (
+                <button type="button" onClick={() => cashOut(myLiveBet.id)} disabled={busy} style={{ width: "100%", background: "#facc15", color: "#1c1400", border: 0, borderRadius: 12, padding: 15, fontSize: 18, fontWeight: 900, cursor: "pointer", marginBottom: 10 }}>
+                  {busy ? "…" : `Cash out ≈ ${Math.floor(myLiveBet.stake * Math.floor(mult * 100) / 100)} pts`}
+                </button>
+              ) : null}
+
+              {myNextBet ? (
+                <div style={{ background: "#14532d", color: "#bbf7d0", borderRadius: 12, padding: 13, fontWeight: 800, textAlign: "center" }}>
+                  ✓ Bet placed — {myNextBet.stake} pts on Round #{myNextBet.roundNumber}
+                  {myNextBet.params.autoCashoutCents ? ` · auto @ ${(myNextBet.params.autoCashoutCents / 100).toFixed(2)}×` : ""}
+                </div>
+              ) : (
+                <button type="button" onClick={place} disabled={busy || !stakeOk || !st} style={{ width: "100%", background: stakeOk ? "#22c55e" : "#44403c", color: "#052e16", border: 0, borderRadius: 12, padding: 15, fontSize: 17, fontWeight: 900, cursor: stakeOk ? "pointer" : "not-allowed" }}>
+                  {busy ? "Placing…" : phase === "flying" ? `Bet (Next Round #${st?.bettable.number ?? ""})` : `Place bet — Round #${st?.bettable.number ?? ""}`}
+                </button>
+              )}
+              {phase === "flying" && !myLiveBet && !myNextBet && <div style={{ color: "#a8a29e", fontSize: 12, marginTop: 8, textAlign: "center" }}>This round is flying — your bet joins the next one.</div>}
+            </>
+          )}
+
+          {mode === "auto" && (
+            <>
+              <label style={{ fontSize: 13, fontWeight: 800 }}>Stake (points)</label>
+              <input style={{ ...input, marginBottom: 10 }} inputMode="numeric" value={autoCfg.stake} disabled={autoOn} onChange={(e) => setAutoCfg({ ...autoCfg, stake: e.target.value.replace(/[^0-9]/g, "") })} aria-label="Auto stake in points" />
+              <label style={{ fontSize: 13, fontWeight: 800 }}>Auto cash-out at (×, required)</label>
+              <input style={{ ...input, marginBottom: 10 }} inputMode="decimal" value={autoCfg.cashout} disabled={autoOn} onChange={(e) => setAutoCfg({ ...autoCfg, cashout: e.target.value.replace(/[^0-9.]/g, "") })} aria-label="Auto cash-out multiplier" />
+              <label style={{ fontSize: 13, fontWeight: 800 }}>Number of bets (blank = until stopped)</label>
+              <input style={{ ...input, marginBottom: 10 }} inputMode="numeric" value={autoCfg.count} disabled={autoOn} onChange={(e) => setAutoCfg({ ...autoCfg, count: e.target.value.replace(/[^0-9]/g, "") })} aria-label="Number of auto bets" />
+              <label style={{ fontSize: 13, fontWeight: 800 }}>Stop if balance drops to (optional)</label>
+              <input style={{ ...input, marginBottom: 10 }} inputMode="numeric" value={autoCfg.stopBelow} disabled={autoOn} onChange={(e) => setAutoCfg({ ...autoCfg, stopBelow: e.target.value.replace(/[^0-9]/g, "") })} aria-label="Stop if balance drops to" />
+              <label style={{ fontSize: 13, fontWeight: 800 }}>Stop if session profit reaches (optional)</label>
+              <input style={{ ...input, marginBottom: 14 }} inputMode="numeric" value={autoCfg.stopAbove} disabled={autoOn} onChange={(e) => setAutoCfg({ ...autoCfg, stopAbove: e.target.value.replace(/[^0-9]/g, "") })} aria-label="Stop if session profit reaches" />
+              {!autoOn ? (
+                <button type="button" onClick={startAuto} disabled={!st} style={{ width: "100%", background: "#22c55e", color: "#052e16", border: 0, borderRadius: 12, padding: 15, fontSize: 17, fontWeight: 900, cursor: "pointer" }}>Start auto bet</button>
+              ) : (
+                <button type="button" onClick={() => stopAuto("Auto bet stopped.")} style={{ width: "100%", background: "#ef4444", color: "#450a0a", border: 0, borderRadius: 12, padding: 15, fontSize: 17, fontWeight: 900, cursor: "pointer" }}>Stop auto bet</button>
+              )}
+              <div style={{ color: "#a8a29e", fontSize: 12, marginTop: 10 }}>
+                {autoOn ? <>Running — bets placed: <b style={{ color: "#fafaf9" }}>{autoStats.placed}</b> · session P/L: <b style={{ color: autoStats.profit >= 0 ? "#22c55e" : "#ef4444" }}>{autoStats.profit >= 0 ? "+" : ""}{autoStats.profit} pts</b></> : "Auto bet runs while this page is open. Closing the page stops it."}
+              </div>
+              {autoMsg && <div style={{ color: "#facc15", fontWeight: 700, fontSize: 13, marginTop: 8 }}>{autoMsg}</div>}
+            </>
           )}
           {error && <div role="alert" style={{ color: "#fca5a5", fontWeight: 700, marginTop: 10 }}>{error}</div>}
         </div>
 
+        {/* ----- stage ----- */}
         <div style={{ ...card, textAlign: "center" }}>
           <svg viewBox={`0 0 ${curve.W} ${curve.H}`} width="100%" role="img" aria-label="Multiplier curve" style={{ background: "#0c0a09", borderRadius: 12 }}>
-            {curve.d && <polyline points={curve.d} fill="none" stroke={color} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />}
+            {curve.d && <polyline points={curve.d} fill="none" stroke={stageColor} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />}
           </svg>
-          <div style={{ fontSize: 44, fontWeight: 900, color, marginTop: 8 }} aria-live="polite">{shownMult.toFixed(2)}×</div>
+          <div style={{ fontSize: 44, fontWeight: 900, color: stageColor, marginTop: 8 }} aria-live="polite">
+            {phase === "betting" && !showCrash ? `${countdown}` : `${stageMult.toFixed(2)}×`}
+          </div>
           <div style={{ minHeight: 24, fontWeight: 800 }}>
-            {running && "Round in progress…"}
-            {crashed && `Crashed at ${shownMult.toFixed(2)}× — stake lost`}
-            {won && settled && `Cashed out at ${shownMult.toFixed(2)}× — won ${settled.payout} pts`}
-            {!running && !settled && "Place a bet to start a round"}
+            {phase === "betting" && !showCrash && `Round #${round?.number} starts in ${countdown}s — place your bet`}
+            {phase === "betting" && showCrash && `💥 Round #${flash!.number} crashed at ${flash!.crashPoint.toFixed(2)}× — next round in ${countdown}s`}
+            {phase === "flying" && flyingNow && `🚀 Round #${round?.number} is flying…`}
+            {phase === "flying" && !flyingNow && `🚀 Round #${round?.number} is flying…`}
+          </div>
+          <div style={{ color: "#a8a29e", fontSize: 12, marginTop: 6, wordBreak: "break-all" }}>
+            Round #{round?.number} fairness hash: <code>{round?.serverSeedHash ?? "…"}</code>
+          </div>
+
+          {/* live feed */}
+          <div style={{ textAlign: "left", marginTop: 16 }}>
+            <h3 style={{ margin: "0 0 8px", fontSize: 15 }}>Live bets — Round #{round?.number}</h3>
+            {(st?.feed ?? []).length === 0 && <div style={{ color: "#a8a29e", fontSize: 13 }}>No bets on this round yet.</div>}
+            <div style={{ display: "grid", gap: 5 }}>
+              {(st?.feed ?? []).map((f, i) => (
+                <div key={i} style={{ display: "flex", justifyContent: "space-between", background: "#0c0a09", borderRadius: 9, padding: "6px 11px", fontSize: 13.5, fontWeight: 700 }}>
+                  <span>{f.name}</span>
+                  <span style={{ color: "#a8a29e" }}>{f.stake} pts</span>
+                  <span style={{ color: f.state === "cashed_out" ? "#22c55e" : f.state === "busted" ? "#ef4444" : "#facc15" }}>
+                    {f.state === "cashed_out" ? `✅ ${f.payout} pts @ ${f.cashedOutAt?.toFixed(2)}×` : f.state === "busted" ? "💥 busted" : "⏳ riding"}
+                  </span>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       </div>
 
+      {/* ----- round history + verification ----- */}
       <div style={card}>
-        <h3 style={{ margin: "0 0 10px" }}>Fairness</h3>
-        {seeds ? (
-          <div style={{ display: "grid", gap: 8, fontSize: 13, wordBreak: "break-all" }}>
-            <div><b>Server seed hash (SHA-256):</b> <code>{seeds.serverSeedHash}</code></div>
-            <div><b>Next nonce:</b> {seeds.nextNonce}</div>
-            <div>
-              <b>Client seed:</b>
-              <div style={{ display: "flex", gap: 8, marginTop: 4, flexWrap: "wrap" }}>
-                <input style={{ ...input, flex: "1 1 200px", width: "auto" }} value={clientSeedInput} maxLength={64} disabled={running} onChange={(e) => setClientSeedInput(e.target.value)} aria-label="Client seed" />
-                <button type="button" disabled={running || !clientSeedInput.trim()} onClick={saveClientSeed} style={{ background: "#f97316", color: "#1c0a00", border: 0, borderRadius: 10, padding: "0 16px", fontWeight: 900, cursor: "pointer" }}>Set</button>
-                <button type="button" disabled={running} onClick={rotate} style={{ background: "#292524", color: "#fafaf9", border: 0, borderRadius: 10, padding: "10px 16px", fontWeight: 800, cursor: "pointer" }}>Rotate server seed</button>
-              </div>
+        <h3 style={{ margin: "0 0 6px" }}>Round history — provably fair</h3>
+        <p style={{ color: "#a8a29e", fontSize: 13, margin: "0 0 12px" }}>
+          Every round&apos;s crash point is fixed before betting opens: the round&apos;s seed hash is published in advance,
+          the seed is revealed when the round crashes, and the crash point is HMAC-SHA256(seed, &quot;crash:&quot; + round number) → max(1, floor(0.97 ÷ (1 − r) × 100) ÷ 100), capped at 1000×. Expand any round and tap Verify to recompute it here in your browser.
+        </p>
+        {rounds.length === 0 && <div style={{ color: "#a8a29e" }}>No finished rounds yet.</div>}
+        <div style={{ display: "grid", gap: 6 }}>
+          {rounds.map((r) => (
+            <div key={r.number} style={{ background: "#0c0a09", borderRadius: 10, padding: "8px 12px" }}>
+              <button type="button" onClick={() => setOpenRound(openRound === r.number ? null : r.number)} aria-expanded={openRound === r.number} style={{ all: "unset", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", fontWeight: 800 }}>
+                <span>Round #{r.number}</span>
+                <span style={chip(r.crashPoint)}>{r.crashPoint.toFixed(2)}×</span>
+              </button>
+              {openRound === r.number && (
+                <div style={{ fontSize: 12, color: "#d6d3d1", marginTop: 8, display: "grid", gap: 4, wordBreak: "break-all" }}>
+                  <div>Seed hash (published before the round): <code>{r.serverSeedHash}</code></div>
+                  <div>Revealed seed: <code>{r.revealedServerSeed}</code></div>
+                  <button type="button" onClick={() => verifyRound(r)} style={{ justifySelf: "start", background: "#f97316", color: "#1c0a00", border: 0, borderRadius: 9, padding: "7px 14px", fontWeight: 900, cursor: "pointer", marginTop: 2 }}>Verify this round</button>
+                  {verifyOut[r.number] && <div style={{ fontWeight: 700 }}>{verifyOut[r.number]}</div>}
+                </div>
+              )}
             </div>
-            {seeds.lastRevealed?.serverSeed && (
-              <div><b>Last revealed server seed:</b> <code>{seeds.lastRevealed.serverSeed}</code> (client seed <code>{seeds.lastRevealed.clientSeed}</code>, {seeds.lastRevealed.bets} bets)</div>
-            )}
-            <div style={{ color: "#a8a29e" }}>Result check: HMAC-SHA256(server seed, client seed + &quot;:&quot; + nonce); r = first 13 hex digits ÷ 2^52; crash point = max(1, floor(0.97 ÷ (1 − r) × 100) ÷ 100). The server seed is revealed when you rotate it.</div>
+          ))}
+        </div>
+        <div style={{ marginTop: 16, borderTop: "1px solid #292524", paddingTop: 14 }}>
+          <div style={{ fontWeight: 800, marginBottom: 8 }}>Verify any round yourself</div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <input style={{ ...input, flex: "2 1 220px", width: "auto" }} placeholder="Revealed server seed" value={vSeed} onChange={(e) => setVSeed(e.target.value)} aria-label="Revealed server seed" />
+            <input style={{ ...input, flex: "1 1 110px", width: "auto" }} placeholder="Round #" inputMode="numeric" value={vRound} onChange={(e) => setVRound(e.target.value.replace(/[^0-9]/g, ""))} aria-label="Round number" />
+            <button type="button" onClick={verifyCustom} style={{ background: "#292524", color: "#fafaf9", border: 0, borderRadius: 10, padding: "0 18px", fontWeight: 900, cursor: "pointer" }}>Compute</button>
           </div>
-        ) : <div style={{ color: "#a8a29e" }}>Loading…</div>}
+          {vResult && <div style={{ fontSize: 12.5, marginTop: 8, wordBreak: "break-all", fontWeight: 700 }}>{vResult}</div>}
+        </div>
       </div>
 
+      {/* ----- my bets ----- */}
       <div style={card}>
         <h3 style={{ margin: "0 0 10px" }}>Your recent Crash bets</h3>
         {history.length === 0 && <div style={{ color: "#a8a29e" }}>No bets yet.</div>}
         <div style={{ display: "grid", gap: 6 }}>
           {history.map((b) => (
             <div key={b.id} style={{ background: "#0c0a09", borderRadius: 10, padding: "8px 12px" }}>
-              <button type="button" onClick={() => setOpen(open === b.id ? null : b.id)} aria-expanded={open === b.id} style={{ all: "unset", cursor: "pointer", display: "flex", justifyContent: "space-between", width: "100%", fontWeight: 800 }}>
-                <span>{b.state === "busted" ? "💥" : b.state === "placed" ? "⏳" : "✅"} {b.stake} pts</span>
+              <button type="button" onClick={() => setOpenBet(openBet === b.id ? null : b.id)} aria-expanded={openBet === b.id} style={{ all: "unset", cursor: "pointer", display: "flex", justifyContent: "space-between", width: "100%", fontWeight: 800 }}>
+                <span>{b.state === "busted" ? "💥" : b.state === "placed" ? "⏳" : "✅"} {b.stake} pts{b.roundNumber ? ` · Round #${b.roundNumber}` : ""}</span>
                 <span style={{ color: b.payout > 0 ? "#22c55e" : "#ef4444" }}>{b.state === "placed" ? "open" : b.payout > 0 ? `+${b.payout - b.stake}` : `-${b.stake}`}</span>
               </button>
-              {open === b.id && (
+              {openBet === b.id && (
                 <div style={{ fontSize: 12, color: "#d6d3d1", marginTop: 8, display: "grid", gap: 3, wordBreak: "break-all" }}>
-                  <div>Payout: {b.payout} pts · Nonce: {b.nonce}</div>
-                  <div>Client seed: <code>{b.clientSeed}</code></div>
-                  <div>Server seed hash: <code>{b.serverSeedHash}</code></div>
-                  <div>Server seed: {b.revealedServerSeed ? <code>{b.revealedServerSeed}</code> : "revealed after you rotate your seed"}</div>
-                  {b.result && <div>Crash point: {b.result.crashPoint?.toFixed(2)}× · Cashed out at: {b.result.cashedOutAt ? `${b.result.cashedOutAt.toFixed(2)}×` : "—"}</div>}
+                  <div>Payout: {b.payout} pts</div>
+                  {b.result && <div>Crashed at: {b.result.crashPoint?.toFixed(2)}× · Cashed out at: {b.result.cashedOutAt ? `${b.result.cashedOutAt.toFixed(2)}×` : "—"}</div>}
+                  <div>Round seed hash: <code>{b.serverSeedHash}</code></div>
+                  <div>Round seed: {b.round?.revealedServerSeed ? <code>{b.round.revealedServerSeed}</code> : "revealed when the round crashes"}</div>
                 </div>
               )}
             </div>

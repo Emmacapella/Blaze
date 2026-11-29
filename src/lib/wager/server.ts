@@ -3,7 +3,8 @@ import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { createServiceSupabase } from "@/lib/supabase";
 import { pointsSummary, userFromToken } from "@/lib/accounts";
 import { newDefaultClientSeed, newServerSeed, rFor, sha256Hex } from "./fair";
-import { payoutFor, planCrash, resolveCrash } from "./crash";
+import { payoutFor, planCrash, planFromCrashCents, resolveCrash } from "./crash";
+import { buildRound, phaseAt, type CrashRound } from "./rounds";
 
 // Server-side wagering helpers shared by every /api/wager/* route.
 // SERVER ONLY (uses the service-role client and the active server seed).
@@ -13,7 +14,10 @@ export type WagerGame = (typeof WAGER_GAMES)[number];
 /** Games whose engines are live. Add each game here only when it passes its test gates. */
 export const LIVE_GAMES: WagerGame[] = ["crash"];
 
-export type WagerSettings = { enabled: boolean; minStake: number; maxStake: number; maxPayoutPoints: number };
+export type WagerSettings = {
+  enabled: boolean; minStake: number; maxStake: number; maxPayoutPoints: number;
+  bettingSeconds: number; crashMaxCents: number;
+};
 
 function posInt(v: unknown, fallback: number): number {
   return typeof v === "number" && Number.isInteger(v) && v > 0 ? v : fallback;
@@ -28,6 +32,8 @@ export async function getWagerSettings(svc: SupabaseClient): Promise<WagerSettin
     minStake: posInt(v.min_stake, 10),
     maxStake: posInt(v.max_stake, 1000),
     maxPayoutPoints: posInt(v.max_payout_points, 10000),
+    bettingSeconds: posInt(v.betting_seconds, 6),
+    crashMaxCents: posInt(v.crash_max_cents, 100000),
   };
 }
 
@@ -75,6 +81,7 @@ export function rpcError(message: string | undefined): NextResponse {
   if (m.includes("wager_disabled")) return NextResponse.json({ error: "Wagering is temporarily unavailable" }, { status: 503 });
   if (m.includes("wager_key_conflict")) return NextResponse.json({ error: "Invalid idempotency key" }, { status: 409 });
   if (m.includes("wager_round_active")) return NextResponse.json({ error: "Finish your active round first" }, { status: 409 });
+  if (m.includes("wager_no_round")) return NextResponse.json({ error: "Rounds unavailable, try again" }, { status: 503 });
   return NextResponse.json({ error: "Could not complete the request" }, { status: 500 });
 }
 
@@ -109,8 +116,9 @@ export function freshSeedPair(): { seed: string; hash: string } {
 export type BetRow = {
   id: string; user_id: string; game: string; stake_points: number; payout_points: number;
   state: "placed" | "settled" | "cashed_out" | "busted"; idempotency_key: string;
-  seed_id: string; client_seed: string; nonce: number; server_seed_hash: string;
+  seed_id: string | null; client_seed: string | null; nonce: number | null; server_seed_hash: string;
   params: Record<string, unknown>; result: Record<string, unknown> | null;
+  round_id: number | null;
   created_at: string; settled_at: string | null;
 };
 
@@ -132,7 +140,9 @@ async function settle(svc: SupabaseClient, betId: string, state: "cashed_out" | 
  */
 export async function advanceBet(svc: SupabaseClient, bet: BetRow, settings: WagerSettings, opts: { cashout?: boolean; nowMs: number }): Promise<BetRow> {
   if (bet.state !== "placed") return bet;
+  if (bet.round_id != null) return advanceRoundBet(svc, bet, settings, opts);
   if (bet.game !== "crash") return bet; // other engines arrive in later change-sets
+  if (bet.seed_id == null || bet.client_seed == null || bet.nonce == null) return bet; // solo bets always carry seed fields
   const { data: seedRow } = await svc.from("user_seeds").select("server_seed").eq("id", bet.seed_id).maybeSingle();
   if (!seedRow) throw new Error("seed missing");
   const r = rFor(seedRow.server_seed, bet.client_seed, bet.nonce);
@@ -151,18 +161,24 @@ export async function advanceBet(svc: SupabaseClient, bet: BetRow, settings: Wag
 }
 
 export type BetView = {
-  id: string; game: string; stake: number; payout: number; state: string; nonce: number;
-  clientSeed: string; serverSeedHash: string; revealedServerSeed: string | null;
+  id: string; game: string; stake: number; payout: number; state: string; nonce: number | null;
+  clientSeed: string | null; serverSeedHash: string; revealedServerSeed: string | null;
+  roundNumber: number | null;
+  round: { crashPoint: number; revealedServerSeed: string | null } | null;
   params: Record<string, unknown>; result: Record<string, unknown> | null;
   createdAt: string; settledAt: string | null;
 };
 
-/** Client-safe view. A live round's result is NEVER included. */
-export function betView(bet: BetRow, revealedServerSeed: string | null = null): BetView {
+/** Client-safe view. A live round's result is NEVER included. For shared-round
+ *  bets, `roundInfo` carries the round's crash point + revealed seed and is
+ *  only supplied once that round has crashed. */
+export function betView(bet: BetRow, revealedServerSeed: string | null = null, roundInfo: { crashPoint: number; revealedServerSeed: string | null } | null = null): BetView {
   return {
     id: bet.id, game: bet.game, stake: bet.stake_points, payout: bet.payout_points, state: bet.state,
     nonce: bet.nonce, clientSeed: bet.client_seed, serverSeedHash: bet.server_seed_hash,
     revealedServerSeed: bet.state === "placed" ? null : revealedServerSeed,
+    roundNumber: bet.round_id ?? null,
+    round: bet.state === "placed" ? null : roundInfo,
     params: bet.params ?? {}, result: bet.state === "placed" ? null : bet.result,
     createdAt: bet.created_at, settledAt: bet.settled_at,
   };
@@ -170,4 +186,102 @@ export function betView(bet: BetRow, revealedServerSeed: string | null = null): 
 
 export async function availableBalance(svc: SupabaseClient, userId: string): Promise<number> {
   return (await pointsSummary(svc, userId)).available;
+}
+
+// ---------- Shared Crash rounds ----------
+
+export type RoundView = {
+  number: number; phase: "betting" | "flying" | "crashed";
+  bettingOpensAt: string; startedAt: string; crashedAt: string;
+  serverSeedHash: string;
+};
+
+/** Client-safe round view: the seed and crash point are NEVER included. */
+export function roundView(round: CrashRound, nowMs: number): RoundView {
+  return {
+    number: round.round_number, phase: phaseAt(round, nowMs),
+    bettingOpensAt: round.betting_opens_at, startedAt: round.started_at, crashedAt: round.crashed_at,
+    serverSeedHash: round.server_seed_hash,
+  };
+}
+
+async function latestRound(svc: SupabaseClient): Promise<CrashRound | null> {
+  const { data } = await svc.from("crash_rounds").select("*")
+    .order("round_number", { ascending: false }).limit(1).maybeSingle();
+  return (data as CrashRound | null) ?? null;
+}
+
+/**
+ * Top up the round schedule so a current round and a bettable next round
+ * always exist. Rounds chain off the previous round's crash moment; after
+ * an idle gap the chain restarts at "now" (round numbers keep climbing).
+ * Safe under concurrency: round_number is the PK, a losing insert is
+ * ignored and the loop re-reads the canonical row.
+ */
+export async function ensureRounds(svc: SupabaseClient, settings: WagerSettings): Promise<void> {
+  for (let i = 0; i < 8; i++) {
+    const now = Date.now();
+    const latest = await latestRound(svc);
+    if (latest) {
+      const startedMs = Date.parse(latest.started_at);
+      const crashedMs = Date.parse(latest.crashed_at);
+      // Done when the latest round launches in the future AND an earlier
+      // round is still live (betting or flying) ahead of it.
+      if (startedMs > now && crashedMs > now) {
+        const { data: live } = await svc.from("crash_rounds").select("round_number")
+          .gt("crashed_at", new Date(now).toISOString())
+          .lt("round_number", latest.round_number).limit(1);
+        if (live && live.length > 0) return;
+      }
+      const opensMs = crashedMs > now ? crashedMs : now;
+      const row = buildRound(latest.round_number + 1, opensMs, settings.bettingSeconds, settings.crashMaxCents);
+      const { error } = await svc.from("crash_rounds").insert(row);
+      if (error && !String(error.message).includes("duplicate")) throw new Error(error.message);
+    } else {
+      const row = buildRound(1, now, settings.bettingSeconds, settings.crashMaxCents);
+      const { error } = await svc.from("crash_rounds").insert(row);
+      if (error && !String(error.message).includes("duplicate")) throw new Error(error.message);
+    }
+  }
+}
+
+/** The round currently betting or flying (earliest not-yet-crashed). */
+export async function currentRound(svc: SupabaseClient, nowMs: number): Promise<CrashRound | null> {
+  const { data } = await svc.from("crash_rounds").select("*")
+    .gt("crashed_at", new Date(nowMs).toISOString())
+    .order("round_number", { ascending: true }).limit(1).maybeSingle();
+  return (data as CrashRound | null) ?? null;
+}
+
+/** The round a new bet lands on (earliest not-yet-launched). */
+export async function bettableRound(svc: SupabaseClient, nowMs: number): Promise<CrashRound | null> {
+  const { data } = await svc.from("crash_rounds").select("*")
+    .gt("started_at", new Date(nowMs).toISOString())
+    .order("round_number", { ascending: true }).limit(1).maybeSingle();
+  return (data as CrashRound | null) ?? null;
+}
+
+/** Advance a shared-round bet using the round's own timeline. The crash
+ *  point comes from the round row (server-side only); the resolution rules
+ *  are exactly the solo game's (auto/cap ceiling beats the crash because
+ *  the curve crossed it first; a manual click after the crash busts). */
+export async function advanceRoundBet(svc: SupabaseClient, bet: BetRow, settings: WagerSettings, opts: { cashout?: boolean; nowMs: number }): Promise<BetRow> {
+  if (bet.state !== "placed" || bet.round_id == null) return bet;
+  const { data: round } = await svc.from("crash_rounds").select("*").eq("round_number", bet.round_id).maybeSingle();
+  if (!round) throw new Error("round missing");
+  const r = round as CrashRound;
+  const startedMs = Date.parse(r.started_at);
+  if (opts.nowMs < startedMs) return bet; // still queued for its round
+  const autoCents = typeof bet.params?.autoCashoutCents === "number" ? (bet.params.autoCashoutCents as number) : null;
+  const plan = planFromCrashCents(r.crash_cents, bet.stake_points, autoCents, settings.maxPayoutPoints);
+  const tSec = (opts.nowMs - startedMs) / 1000;
+  const res = resolveCrash(plan, tSec, !!opts.cashout);
+  if (res.status === "running") return bet;
+  if (res.status === "busted") {
+    return settle(svc, bet.id, "busted", 0, { crashPoint: r.crash_cents / 100, cashedOutAt: null, reason: "crash", round: r.round_number });
+  }
+  const payout = payoutFor(bet.stake_points, res.cents, settings.maxPayoutPoints);
+  return settle(svc, bet.id, "cashed_out", payout, {
+    crashPoint: r.crash_cents / 100, cashedOutAt: res.cents / 100, reason: res.reason, round: r.round_number,
+  });
 }

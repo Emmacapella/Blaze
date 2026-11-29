@@ -61,6 +61,17 @@ export function rFromDigest(digest: string): number {
   return parseInt(digest.slice(0, 13), 16) / TWO_52;
 }
 
+/** HMAC_SHA256(serverSeed, message) for callers that build their own message
+ *  (shared Crash rounds use the message "crash:" + round_number). */
+export function hmacDigestForMessage(serverSeed: string, message: string): string {
+  return createHmac("sha256", serverSeed).update(message, "utf8").digest("hex");
+}
+
+/** The single uniform for a free-form message. */
+export function rForMessage(serverSeed: string, message: string): number {
+  return rFromDigest(hmacDigestForMessage(serverSeed, message));
+}
+
 /** The single uniform most games need. */
 export function rFor(serverSeed: string, clientSeed: string, nonce: number): number {
   return rFromDigest(hmacDigest(serverSeed, clientSeed, nonce));
