@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import AdSlot from "@/components/AdSlot";
 import ShareScore from "@/components/ShareScore";
+import GameLeaderboard from "@/components/GameLeaderboard";
 
 type Category = "Football" | "Music" | "Nigeria" | "World" | "Science" | "Movies";
 interface Q { c: Category; q: string; a: string; w: [string, string, string]; }
@@ -406,6 +407,8 @@ export default function TriviaQuizPage() {
           </div>
         </div>
       )}
+
+      <GameLeaderboard game="trivia_quiz" />
 
       <AdSlot placement="bottom" />
     </main>
