@@ -260,6 +260,12 @@
   a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #FBBF24;outline-offset:2px;border-radius:6px}
   section#faq a:focus-visible,section#faq summary:focus-visible,section#faq button:focus-visible{outline-color:#B45309}
   @media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
+  /* real payouts wall */
+  .payouts-sec{background:linear-gradient(120deg,#065F46,#0D9488 60%,#0891B2);padding:56px 0}
+  .payout-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;margin-top:22px}
+  .payout-card{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.4);border-radius:14px;padding:14px 16px}
+  .payout-label{font-weight:900;font-size:17px}
+  .payout-meta{display:flex;justify-content:space-between;gap:8px;color:rgba(255,255,255,.9);font-size:13px;font-weight:700;margin-top:6px}
   .toast{position:fixed;left:50%;transform:translateX(-50%) translateY(20px);bottom:18px;background:#fff;color:#111;padding:12px 18px;border-radius:999px;font-weight:800;font-size:14px;opacity:0;pointer-events:none;transition:.25s;z-index:50;box-shadow:0 12px 30px rgba(0,0,0,.4);max-width:92vw;text-align:center}
   .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 </style>
@@ -331,6 +337,15 @@
 </div></div>
 
 <!-- HOW IT WORKS -->
+<section id="payouts" class="payouts-sec" hidden>
+  <div class="wrap">
+    <div class="kicker">Real payouts</div>
+    <h2>Players are cashing out. 💸</h2>
+    <p class="sub">The latest completed payouts on Blaze — real players, real data and USDT, updated as they land.</p>
+    <div class="payout-grid" id="payoutGrid"></div>
+  </div>
+</section>
+
 <section id="how">
   <div class="wrap">
     <div class="kicker">How it works</div>
@@ -597,6 +612,39 @@
       var join=document.getElementById('joinCta'); if(join) join.textContent='Continue playing →';
     }).catch(function(){ /* guest view stays */ });
   })();
+  // Real payouts wall — latest completed payouts from /api/public-payouts.
+  // Honest by design: no entries yet (or any load failure) and the section
+  // simply stays hidden. Nothing is ever invented or padded.
+  if(window.fetch){
+    fetch('/api/public-payouts').then(function(r){
+      if(!r.ok) throw new Error('public-payouts '+r.status);
+      return r.json();
+    }).then(function(d){
+      var list=(d && Array.isArray(d.payouts)) ? d.payouts.slice(0,8) : [];
+      if(!list.length) return;
+      var grid=document.getElementById('payoutGrid'); if(!grid) return;
+      function ago(iso){
+        var t=Date.parse(iso); if(!isFinite(t)) return '';
+        var sec=Math.max(0,(Date.now()-t)/1000);
+        if(sec<3600) return Math.max(1,Math.floor(sec/60))+'m ago';
+        if(sec<86400) return Math.floor(sec/3600)+'h ago';
+        return Math.floor(sec/86400)+'d ago';
+      }
+      list.forEach(function(p){
+        if(!p || typeof p.label!=='string') return;
+        var card=document.createElement('div'); card.className='payout-card';
+        var label=document.createElement('div'); label.className='payout-label'; label.textContent='✅ '+p.label;
+        var meta=document.createElement('div'); meta.className='payout-meta';
+        var who=document.createElement('span'); who.textContent='👤 '+((typeof p.who==='string' && p.who) ? p.who : 'Blaze player');
+        var when=document.createElement('span'); when.textContent=ago(p.at);
+        meta.appendChild(who); meta.appendChild(when);
+        card.appendChild(label); card.appendChild(meta);
+        grid.appendChild(card);
+      });
+      if(!grid.children.length) return;
+      var secEl=document.getElementById('payouts'); if(secEl) secEl.hidden=false;
+    }).catch(function(){ /* section stays hidden */ });
+  }
   // Countdown to the end of the tournament week. The server defines a week as
   // Monday 00:00 UTC -> next Monday 00:00 UTC (see api/tournament/leaderboard),
   // so this must use UTC too — otherwise visitors in other timezones (e.g.
