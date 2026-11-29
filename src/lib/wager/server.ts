@@ -1,0 +1,167 @@
+import { NextResponse } from "next/server";
+import type { SupabaseClient, User } from "@supabase/supabase-js";
+import { createServiceSupabase } from "@/lib/supabase";
+import { pointsSummary, userFromToken } from "@/lib/accounts";
+import { newDefaultClientSeed, newServerSeed, rFor, sha256Hex } from "./fair";
+import { payoutFor, planCrash, resolveCrash } from "./crash";
+
+// Server-side wagering helpers shared by every /api/wager/* route.
+// SERVER ONLY (uses the service-role client and the active server seed).
+
+export const WAGER_GAMES = ["crash", "dice", "limbo", "plinko", "wheel", "coin_flip", "hi_lo"] as const;
+export type WagerGame = (typeof WAGER_GAMES)[number];
+/** Games whose engines are live. Add each game here only when it passes its test gates. */
+export const LIVE_GAMES: WagerGame[] = ["crash"];
+
+export type WagerSettings = { enabled: boolean; minStake: number; maxStake: number; maxPayoutPoints: number };
+
+function posInt(v: unknown, fallback: number): number {
+  return typeof v === "number" && Number.isInteger(v) && v > 0 ? v : fallback;
+}
+
+/** admin_settings key 'wager', with code fallbacks. */
+export async function getWagerSettings(svc: SupabaseClient): Promise<WagerSettings> {
+  const { data } = await svc.from("admin_settings").select("value").eq("key", "wager").maybeSingle();
+  const v = (data?.value ?? {}) as Record<string, unknown>;
+  return {
+    enabled: v.enabled === false ? false : true,
+    minStake: posInt(v.min_stake, 10),
+    maxStake: posInt(v.max_stake, 1000),
+    maxPayoutPoints: posInt(v.max_payout_points, 10000),
+  };
+}
+
+export type Guarded = { svc: SupabaseClient; user: User; settings: WagerSettings };
+
+/**
+ * Identity + flagged + kill-switch check for EVERY wagering endpoint.
+ * Identity comes only from the verified Bearer token.
+ */
+export async function wagerGuard(req: Request): Promise<{ ok: true; g: Guarded } | { ok: false; res: NextResponse }> {
+  const fail = (error: string, status: number) => ({ ok: false as const, res: NextResponse.json({ error }, { status }) });
+  const svc = createServiceSupabase();
+  if (!svc) return fail("Not configured", 503);
+  const auth = req.headers.get("authorization") ?? "";
+  const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
+  const user = await userFromToken(svc, token);
+  if (!user) return fail("Not signed in", 401);
+  const { data: profile } = await svc.from("profiles").select("flagged").eq("id", user.id).maybeSingle();
+  if (!profile) return fail("Profile not found", 404);
+  if (profile.flagged) return fail("Account flagged for review", 403);
+  const settings = await getWagerSettings(svc);
+  if (!settings.enabled) return fail("Wagering is temporarily unavailable", 503);
+  return { ok: true, g: { svc, user, settings } };
+}
+
+export async function readJson(req: Request): Promise<Record<string, unknown> | null> {
+  try {
+    const b = await req.json();
+    return b && typeof b === "object" && !Array.isArray(b) ? (b as Record<string, unknown>) : null;
+  } catch { return null; }
+}
+
+/** Map a Postgres RPC error to a safe client response (never leak internals). */
+export function rpcError(message: string | undefined): NextResponse {
+  const m = message ?? "";
+  if (m.includes("wager_insufficient")) return NextResponse.json({ error: "Not enough available points" }, { status: 400 });
+  if (m.includes("wager_stake_range")) return NextResponse.json({ error: "Stake is outside the allowed range" }, { status: 400 });
+  if (m.includes("wager_flagged")) return NextResponse.json({ error: "Account flagged for review" }, { status: 403 });
+  if (m.includes("wager_disabled")) return NextResponse.json({ error: "Wagering is temporarily unavailable" }, { status: 503 });
+  if (m.includes("wager_key_conflict")) return NextResponse.json({ error: "Invalid idempotency key" }, { status: 409 });
+  if (m.includes("wager_round_active")) return NextResponse.json({ error: "Finish your active round first" }, { status: 409 });
+  return NextResponse.json({ error: "Could not complete the request" }, { status: 500 });
+}
+
+// ---------- Seeds ----------
+
+export type ActiveSeedPublic = { id: string; server_seed_hash: string; client_seed: string; next_nonce: number };
+
+/** Active seed row WITHOUT the secret server seed — safe to shape into responses. */
+export async function ensureSeeds(svc: SupabaseClient, userId: string): Promise<ActiveSeedPublic> {
+  const read = () =>
+    svc.from("user_seeds").select("id, server_seed_hash, client_seed, next_nonce")
+      .eq("user_id", userId).eq("active", true).maybeSingle();
+  const first = await read();
+  if (first.data) return first.data as ActiveSeedPublic;
+  const seed = newServerSeed();
+  // A concurrent first request may win the unique-active index; re-read below.
+  await svc.from("user_seeds").insert({
+    user_id: userId, server_seed: seed, server_seed_hash: sha256Hex(seed), client_seed: newDefaultClientSeed(),
+  });
+  const again = await read();
+  if (!again.data) throw new Error("seed unavailable");
+  return again.data as ActiveSeedPublic;
+}
+
+export function freshSeedPair(): { seed: string; hash: string } {
+  const seed = newServerSeed();
+  return { seed, hash: sha256Hex(seed) };
+}
+
+// ---------- Bets ----------
+
+export type BetRow = {
+  id: string; user_id: string; game: string; stake_points: number; payout_points: number;
+  state: "placed" | "settled" | "cashed_out" | "busted"; idempotency_key: string;
+  seed_id: string; client_seed: string; nonce: number; server_seed_hash: string;
+  params: Record<string, unknown>; result: Record<string, unknown> | null;
+  created_at: string; settled_at: string | null;
+};
+
+async function settle(svc: SupabaseClient, betId: string, state: "cashed_out" | "busted", payout: number, result: Record<string, unknown>): Promise<BetRow> {
+  const { data, error } = await svc.rpc("settle_bet", { p_bet: betId, p_state: state, p_payout: payout, p_result: result });
+  if (error || !data) throw new Error(error?.message ?? "settle failed");
+  return (data as { bet: BetRow }).bet;
+}
+
+/**
+ * Move a placed bet forward using SERVER time. Outcomes are re-derived from
+ * the stored seed + nonce every time (never from the client), so a player who
+ * disconnects settles exactly as the precomputed result dictates, finalised
+ * lazily by whichever request touches the bet next.
+ *
+ * Clock note: the round starts at bets.created_at (database clock) and is
+ * measured against this server's clock; both are NTP-synced, so skew is
+ * milliseconds. `nowMs` should be captured when the request ARRIVED.
+ */
+export async function advanceBet(svc: SupabaseClient, bet: BetRow, settings: WagerSettings, opts: { cashout?: boolean; nowMs: number }): Promise<BetRow> {
+  if (bet.state !== "placed") return bet;
+  if (bet.game !== "crash") return bet; // other engines arrive in later change-sets
+  const { data: seedRow } = await svc.from("user_seeds").select("server_seed").eq("id", bet.seed_id).maybeSingle();
+  if (!seedRow) throw new Error("seed missing");
+  const r = rFor(seedRow.server_seed, bet.client_seed, bet.nonce);
+  const autoCents = typeof bet.params?.autoCashoutCents === "number" ? (bet.params.autoCashoutCents as number) : null;
+  const plan = planCrash(r, bet.stake_points, autoCents, settings.maxPayoutPoints);
+  const tSec = (opts.nowMs - Date.parse(bet.created_at)) / 1000;
+  const res = resolveCrash(plan, tSec, !!opts.cashout);
+  if (res.status === "running") return bet;
+  if (res.status === "busted") {
+    return settle(svc, bet.id, "busted", 0, { crashPoint: plan.rawCrashCents / 100, cashedOutAt: null, reason: "crash" });
+  }
+  const payout = payoutFor(bet.stake_points, res.cents, settings.maxPayoutPoints);
+  return settle(svc, bet.id, "cashed_out", payout, {
+    crashPoint: plan.rawCrashCents / 100, cashedOutAt: res.cents / 100, reason: res.reason,
+  });
+}
+
+export type BetView = {
+  id: string; game: string; stake: number; payout: number; state: string; nonce: number;
+  clientSeed: string; serverSeedHash: string; revealedServerSeed: string | null;
+  params: Record<string, unknown>; result: Record<string, unknown> | null;
+  createdAt: string; settledAt: string | null;
+};
+
+/** Client-safe view. A live round's result is NEVER included. */
+export function betView(bet: BetRow, revealedServerSeed: string | null = null): BetView {
+  return {
+    id: bet.id, game: bet.game, stake: bet.stake_points, payout: bet.payout_points, state: bet.state,
+    nonce: bet.nonce, clientSeed: bet.client_seed, serverSeedHash: bet.server_seed_hash,
+    revealedServerSeed: bet.state === "placed" ? null : revealedServerSeed,
+    params: bet.params ?? {}, result: bet.state === "placed" ? null : bet.result,
+    createdAt: bet.created_at, settledAt: bet.settled_at,
+  };
+}
+
+export async function availableBalance(svc: SupabaseClient, userId: string): Promise<number> {
+  return (await pointsSummary(svc, userId)).available;
+}
