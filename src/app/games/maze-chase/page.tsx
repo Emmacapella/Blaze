@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import AdSlot from "@/components/AdSlot";
 import ShareScore from "@/components/ShareScore";
+import GameLeaderboard from "@/components/GameLeaderboard";
 
 // Maze Chase — an ORIGINAL maze-chase game inspired by the classic genre.
 // Original maze layout, original characters: the hero is a small Blaze
@@ -798,6 +799,8 @@ export default function MazeChasePage() {
           </div>
         </div>
       )}
+
+      <GameLeaderboard game="maze_chase" />
 
       <AdSlot placement="bottom" />
     </main>
