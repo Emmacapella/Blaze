@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import AdSlot from "@/components/AdSlot";
 import ShareScore from "@/components/ShareScore";
+import GameLeaderboard from "@/components/GameLeaderboard";
 
 // Minesweeper — Part 12. Classic 9×9 board, 10 mines.
 // Board is generated AFTER the first tap so the first tap is never a mine.
@@ -467,6 +468,8 @@ export default function MinesweeperPage() {
           </div>
         </div>
       )}
+
+      <GameLeaderboard game="minesweeper" />
 
       <AdSlot placement="bottom" />
     </main>
