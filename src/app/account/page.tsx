@@ -55,7 +55,7 @@ const GAME_CARDS = [
   { cat: "Precision", href: "/games/perfect-timing", art: "🎯", name: "Perfect Timing", tag: "PRECISION · 1 TAP", badge: "BONUS ×4", grad: "linear-gradient(140deg,#ea580c,#dc2626)" },
   { cat: "Arcade", href: "/games/bubble-shooter", art: "🫧", name: "Bubble Shooter", tag: "ARCADE · AIM & POP", badge: "NEW", grad: "linear-gradient(140deg,#2563eb,#06b6d4,#ec4899)" },
   { cat: "Logic", href: "/games/minesweeper", art: "💣", name: "Minesweeper", tag: "LOGIC · DODGE & CLEAR", badge: "NEW", grad: "linear-gradient(140deg,#334155,#ef4444)" },
-  { cat: "Action", href: "/games/fruit-slash", art: "🍉", name: "Fruit Slash", tag: "ARCADE · SLICE & COMBO", badge: "NEW", grad: "linear-gradient(140deg,#16a34a,#f97316)" },
+  { cat: "Action", href: "/games/fruit-slash", art: "🍉", name: "Fruit Slash", tag: "ACTION · SLICE & COMBO", badge: "NEW", grad: "linear-gradient(140deg,#16a34a,#f97316)" },
   { cat: "Arcade", href: "/games/maze-chase", art: "👾", name: "Maze Chase", tag: "ARCADE · MAZE RUN", badge: "NEW", grad: "linear-gradient(140deg,#312e81,#7c3aed,#eab308)" },
   { cat: "Arithmetic", href: "/games/math-sprint", art: "➗", name: "Math Sprint", tag: "ARITHMETIC · SPEED", badge: "NEW", grad: "linear-gradient(140deg,#2563eb,#7c3aed)" },
   { cat: "Spot It", href: "/games/odd-one-out", art: "🔍", name: "Odd One Out", tag: "SPOT IT · FOCUS", badge: "NEW", grad: "linear-gradient(140deg,#0d9488,#84cc16)" },
