@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { createServiceSupabase } from "@/lib/supabase";
 import { userFromToken } from "@/lib/accounts";
 
@@ -15,16 +16,13 @@ function currentWeek(now = new Date()) {
   return { start, end };
 }
 
-// The leaderboard is computed entirely on the server from validated
-// game_scores. The client never supplies scores, totals, or a user id.
-// Identity for "your rank" comes ONLY from the Bearer token.
-export async function GET(req: Request) {
-  const svc = createServiceSupabase();
-  if (!svc) return NextResponse.json({ error: "Not configured" }, { status: 503 });
+// Established top-20 prize split — % of the weekly pool, sums to 100%.
+const SPLIT = [22, 14, 11, 9, 7, 6, 5, 4, 3.5, 3, 2.5, 2.2, 2, 1.8, 1.6, 1.4, 1.2, 1.1, 0.9, 0.8];
 
-  const { start, end } = currentWeek();
+type Ranked = { userId: string; totalScore: number; gamesPlayed: number };
 
-  // Fetch this week's validated scores (paged, in case a week gets busy).
+/** Aggregate one week's validated scores: total score + games per user, ranked. */
+async function aggregateWeek(svc: SupabaseClient, start: Date, end: Date): Promise<Ranked[] | null> {
   type ScoreRow = { user_id: string; score: number };
   const rows: ScoreRow[] = [];
   const PAGE = 1000;
@@ -37,12 +35,10 @@ export async function GET(req: Request) {
       .lt("created_at", end.toISOString())
       .order("created_at", { ascending: true })
       .range(from, from + PAGE - 1);
-    if (error) return NextResponse.json({ error: "Could not load leaderboard" }, { status: 500 });
+    if (error) return null;
     rows.push(...((data ?? []) as ScoreRow[]));
     if (!data || data.length < PAGE) break;
   }
-
-  // Aggregate: total score + games played per user, across all games.
   const byUser = new Map<string, { totalScore: number; gamesPlayed: number }>();
   for (const r of rows) {
     const cur = byUser.get(r.user_id) ?? { totalScore: 0, gamesPlayed: 0 };
@@ -50,10 +46,30 @@ export async function GET(req: Request) {
     cur.gamesPlayed += 1;
     byUser.set(r.user_id, cur);
   }
-  const ranked = [...byUser.entries()]
+  return [...byUser.entries()]
     .map(([userId, v]) => ({ userId, ...v }))
     .sort((a, b) => b.totalScore - a.totalScore || b.gamesPlayed - a.gamesPlayed || a.userId.localeCompare(b.userId));
+}
 
+async function profilesFor(svc: SupabaseClient, ids: string[]) {
+  const profiles = new Map<string, { display_name: string | null; country: string | null }>();
+  if (ids.length === 0) return profiles;
+  const { data } = await svc.from("profiles").select("id, display_name, country").in("id", ids);
+  for (const p of data ?? []) profiles.set(p.id, { display_name: p.display_name, country: p.country });
+  return profiles;
+}
+
+// The leaderboard is computed entirely on the server from validated
+// game_scores. The client never supplies scores, totals, or a user id.
+// Identity for "your rank" comes ONLY from the Bearer token.
+export async function GET(req: Request) {
+  const svc = createServiceSupabase();
+  if (!svc) return NextResponse.json({ error: "Not configured" }, { status: 503 });
+
+  const { start, end } = currentWeek();
+
+  const ranked = await aggregateWeek(svc, start, end);
+  if (!ranked) return NextResponse.json({ error: "Could not load leaderboard" }, { status: 500 });
   const top = ranked.slice(0, 20);
 
   // Optional caller identity — only from the verified Bearer token.
@@ -65,11 +81,7 @@ export async function GET(req: Request) {
   // Profiles for everyone we are about to name: top 20 + caller if outside.
   const ids = new Set(top.map(r => r.userId));
   if (caller && callerIdx >= 20) ids.add(caller.id);
-  const profiles = new Map<string, { display_name: string | null; country: string | null }>();
-  if (ids.size > 0) {
-    const { data } = await svc.from("profiles").select("id, display_name, country").in("id", [...ids]);
-    for (const p of data ?? []) profiles.set(p.id, { display_name: p.display_name, country: p.country });
-  }
+  const profiles = await profilesFor(svc, [...ids]);
 
   const leaderboard = top.map((r, i) => ({
     rank: i + 1,
@@ -90,11 +102,39 @@ export async function GET(req: Request) {
       }
     : null;
 
+  // ---- Previous completed week (Past Winners) ----
+  const prevStart = new Date(start); prevStart.setUTCDate(prevStart.getUTCDate() - 7);
+  const prevRanked = (await aggregateWeek(svc, prevStart, start)) ?? [];
+  const prevTop = prevRanked.slice(0, 20);
+  const prevProfiles = await profilesFor(svc, prevTop.map(r => r.userId));
+
+  // Prize amounts only when the owner has set a pool — never invent a figure.
+  let poolUsdt: number | null = null;
+  const { data: poolSetting } = await svc
+    .from("admin_settings").select("value").eq("key", "tournament_pool_usdt").maybeSingle();
+  if (typeof poolSetting?.value === "number" && poolSetting.value > 0) poolUsdt = poolSetting.value;
+
+  const pastWeek = {
+    weekStart: prevStart.toISOString(),
+    weekEnd: start.toISOString(),
+    poolUsdt,
+    winners: prevTop.map((r, i) => ({
+      rank: i + 1,
+      displayName: prevProfiles.get(r.userId)?.display_name || "Player",
+      country: prevProfiles.get(r.userId)?.country ?? null,
+      totalScore: r.totalScore,
+      gamesPlayed: r.gamesPlayed,
+      // % of the set pool, rounded to 2dp — null when no pool is set.
+      prizeUsdt: poolUsdt ? Math.round(poolUsdt * (SPLIT[i] / 100) * 100) / 100 : null,
+    })),
+  };
+
   return NextResponse.json({
     weekStart: start.toISOString(),
     weekEnd: end.toISOString(),
     leaderboard,
     you,
     signedIn: !!caller,
+    pastWeek,
   });
 }

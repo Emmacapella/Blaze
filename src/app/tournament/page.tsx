@@ -4,7 +4,9 @@ import AdSlot from "@/components/AdSlot";
 
 type Row = { rank: number; displayName: string; country: string | null; totalScore: number; gamesPlayed: number; isYou?: boolean };
 type You = { rank: number; totalScore: number; gamesPlayed: number; displayName: string; country: string | null } | null;
-type Data = { weekStart: string; weekEnd: string; leaderboard: Row[]; you: You; signedIn: boolean };
+type PastWinner = { rank: number; displayName: string; country: string | null; totalScore: number; gamesPlayed: number; prizeUsdt: number | null };
+type PastWeek = { weekStart: string; weekEnd: string; poolUsdt: number | null; winners: PastWinner[] };
+type Data = { weekStart: string; weekEnd: string; leaderboard: Row[]; you: You; signedIn: boolean; pastWeek?: PastWeek };
 
 // Prototype prize split — % of the weekly pool, top 20 only. Sums to 100%.
 const SPLIT = [22, 14, 11, 9, 7, 6, 5, 4, 3.5, 3, 2.5, 2.2, 2, 1.8, 1.6, 1.4, 1.2, 1.1, 0.9, 0.8];
@@ -249,6 +251,44 @@ export default function TournamentPage() {
             </div>
           )}
         </>
+      )}
+
+      {/* Past winners — previous completed week */}
+      {data?.pastWeek && (
+        <section aria-labelledby="past-winners-heading" style={{ marginTop: 22, background: "#1c1917", border: "1px solid #292524", borderRadius: 16, padding: "16px" }}>
+          <h2 id="past-winners-heading" style={{ fontSize: 17, margin: "0 0 4px" }}>🏆 Past winners</h2>
+          <p style={{ color: "#a8a29e", fontSize: 13, margin: "0 0 10px" }}>
+            Week of {new Date(data.pastWeek.weekStart).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" })} – {new Date(new Date(data.pastWeek.weekEnd).getTime() - 86400000).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" })} (UTC)
+            {data.pastWeek.poolUsdt ? <> · Prize pool: <b style={{ color: "#fb923c" }}>{data.pastWeek.poolUsdt.toLocaleString()} USDT</b></> : null}
+          </p>
+          {data.pastWeek.winners.length === 0 ? (
+            <p style={{ color: "#d6d3d1", fontSize: 14, margin: 0 }}>First tournament week — winners appear here next Monday.</p>
+          ) : (
+            <div role="table" aria-label="Last week's tournament winners, ranks 1 to 20">
+              <div role="row" className="sr-only">
+                <span role="columnheader">Rank</span>
+                <span role="columnheader">Player</span>
+                <span role="columnheader">Total score</span>
+                {data.pastWeek.poolUsdt ? <span role="columnheader">Prize</span> : null}
+              </div>
+              {data.pastWeek.winners.map(w => (
+                <div key={w.rank} role="row" style={{ display: "flex", alignItems: "center", gap: 12, padding: "8px 4px", borderTop: "1px solid #292524" }}>
+                  <div role="cell" style={{ width: 34, fontWeight: 900, color: "#d6d3d1", fontSize: 14 }}>
+                    {w.rank === 1 ? "🥇" : w.rank === 2 ? "🥈" : w.rank === 3 ? "🥉" : w.rank}
+                  </div>
+                  <div role="cell" style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontWeight: 800, fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{w.displayName}</div>
+                    <div style={{ color: "#a8a29e", fontSize: 11.5 }}>{w.country ?? ""} · {w.gamesPlayed} game{w.gamesPlayed === 1 ? "" : "s"}</div>
+                  </div>
+                  <div role="cell" style={{ textAlign: "right" }}>
+                    <div style={{ fontWeight: 900, color: "#fb923c", fontSize: 14 }}>{w.totalScore.toLocaleString()}</div>
+                    {w.prizeUsdt !== null && <div style={{ color: "#4ade80", fontSize: 12, fontWeight: 800 }}>{Number.isInteger(w.prizeUsdt) ? w.prizeUsdt.toLocaleString() : w.prizeUsdt.toFixed(2)} USDT</div>}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
       )}
 
       {/* How scoring works */}
