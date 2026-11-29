@@ -34,6 +34,11 @@ type HistRound = {
   number: number; crashPoint: number; serverSeedHash: string;
   revealedServerSeed: string; startedAt: string; crashedAt: string;
 };
+type TableRow = {
+  name: string; roundNumber: number | null; stake: number; payout: number;
+  profit: number; state: string; multiplier: number | null; crashPoint: number | null; at: string;
+};
+type Tables = { history: TableRow[]; highRollers: TableRow[]; biggestWin: TableRow | null };
 
 const GROWTH = 0.12;
 const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `k${Date.now()}${Math.random().toString(16).slice(2)}`).replace(/[^A-Za-z0-9_-]/g, "");
@@ -62,6 +67,8 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
   const [st, setSt] = useState<StateData | null>(null);
   const [rounds, setRounds] = useState<HistRound[]>([]);
   const [history, setHistory] = useState<Bet[]>([]);
+  const [tab, setTab] = useState<"mine" | "all" | "top">("mine");
+  const [tables, setTables] = useState<Tables>({ history: [], highRollers: [], biggestWin: null });
   const [stake, setStake] = useState("50");
   const [auto, setAuto] = useState("");
   const [mode, setMode] = useState<"manual" | "auto">("manual");
@@ -100,6 +107,11 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
   const loadHistory = useCallback(async () => {
     const { res, data } = await api("/api/wager/history");
     if (res.ok) setHistory((data.bets as Bet[]).filter((b) => b.game === "crash"));
+  }, [api]);
+
+  const loadTables = useCallback(async () => {
+    const { res, data } = await api("/api/wager/crash-bets");
+    if (res.ok) setTables(data as Tables);
   }, [api]);
 
   const loadRounds = useCallback(async () => {
@@ -197,12 +209,12 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
 
   useEffect(() => {
     if (!token) return;
-    void poll(); void loadRounds(); void loadHistory();
+    void poll(); void loadRounds(); void loadHistory(); void loadTables();
     const p = setInterval(() => { void poll(); }, 1000);
-    const r = setInterval(() => { void loadRounds(); void loadHistory(); }, 5000);
+    const r = setInterval(() => { void loadRounds(); void loadHistory(); void loadTables(); }, 5000);
     const t = setInterval(() => setNow(Date.now()), 50);
     return () => { clearInterval(p); clearInterval(r); clearInterval(t); };
-  }, [token, poll, loadRounds, loadHistory]);
+  }, [token, poll, loadRounds, loadHistory, loadTables]);
 
   useEffect(() => { if (session.current) reconcileAuto(history, st?.balance ?? Number.POSITIVE_INFINITY); }, [history, st?.balance, reconcileAuto]);
 
@@ -463,28 +475,77 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
         </div>
       </div>
 
-      {/* ----- my bets ----- */}
+      {/* ----- bet tables: My bets / History / High Roller (BC.Game arrangement) ----- */}
       <div style={card}>
-        <h3 style={{ margin: "0 0 10px" }}>Your recent Crash bets</h3>
-        {history.length === 0 && <div style={{ color: "#a8a29e" }}>No bets yet.</div>}
-        <div style={{ display: "grid", gap: 6 }}>
-          {history.map((b) => (
-            <div key={b.id} style={{ background: "#0c0a09", borderRadius: 10, padding: "8px 12px" }}>
-              <button type="button" onClick={() => setOpenBet(openBet === b.id ? null : b.id)} aria-expanded={openBet === b.id} style={{ all: "unset", cursor: "pointer", display: "flex", justifyContent: "space-between", width: "100%", fontWeight: 800 }}>
-                <span>{b.state === "busted" ? "💥" : b.state === "placed" ? "⏳" : "✅"} {b.stake} pts{b.roundNumber ? ` · Round #${b.roundNumber}` : ""}</span>
-                <span style={{ color: b.payout > 0 ? "#22c55e" : "#ef4444" }}>{b.state === "placed" ? "open" : b.payout > 0 ? `+${b.payout - b.stake}` : `-${b.stake}`}</span>
-              </button>
-              {openBet === b.id && (
-                <div style={{ fontSize: 12, color: "#d6d3d1", marginTop: 8, display: "grid", gap: 3, wordBreak: "break-all" }}>
-                  <div>Payout: {b.payout} pts</div>
-                  {b.result && <div>Crashed at: {b.result.crashPoint?.toFixed(2)}× · Cashed out at: {b.result.cashedOutAt ? `${b.result.cashedOutAt.toFixed(2)}×` : "—"}</div>}
-                  <div>Round seed hash: <code>{b.serverSeedHash}</code></div>
-                  <div>Round seed: {b.round?.revealedServerSeed ? <code>{b.round.revealedServerSeed}</code> : "revealed when the round crashes"}</div>
-                </div>
-              )}
-            </div>
-          ))}
+        {tables.biggestWin && (
+          <div style={{ display: "flex", alignItems: "center", gap: 10, background: "#292524", borderRadius: 12, padding: "10px 14px", marginBottom: 14, fontWeight: 800 }}>
+            <span aria-hidden="true" style={{ fontSize: 20 }}>🏆</span>
+            <span style={{ color: "#facc15" }}>{tables.biggestWin.multiplier ? `${tables.biggestWin.multiplier.toFixed(2)}×` : `${tables.biggestWin.payout} pts`}</span>
+            <span style={{ color: "#e7e5e4" }}>{tables.biggestWin.name} won {tables.biggestWin.payout.toLocaleString()} pts</span>
+            <span style={{ marginLeft: "auto", color: "#a8a29e", fontSize: 12 }}>Max win per bet: {limits.maxPayout.toLocaleString()} pts</span>
+          </div>
+        )}
+        <div style={{ display: "flex", gap: 8, marginBottom: 14 }} role="tablist" aria-label="Bet tables">
+          <button type="button" role="tab" aria-selected={tab === "mine"} style={tabBtn(tab === "mine")} onClick={() => setTab("mine")}>My bets</button>
+          <button type="button" role="tab" aria-selected={tab === "all"} style={tabBtn(tab === "all")} onClick={() => setTab("all")}>History</button>
+          <button type="button" role="tab" aria-selected={tab === "top"} style={tabBtn(tab === "top")} onClick={() => setTab("top")}>High Roller</button>
         </div>
+
+        {tab === "mine" && (
+          <>
+            {history.length === 0 && <div style={{ color: "#a8a29e" }}>No bets yet.</div>}
+            <div style={{ display: "grid", gap: 6 }}>
+              {history.map((b) => (
+                <div key={b.id} style={{ background: "#0c0a09", borderRadius: 10, padding: "8px 12px" }}>
+                  <button type="button" onClick={() => setOpenBet(openBet === b.id ? null : b.id)} aria-expanded={openBet === b.id} style={{ all: "unset", cursor: "pointer", display: "flex", justifyContent: "space-between", width: "100%", fontWeight: 800 }}>
+                    <span>{b.state === "busted" ? "💥" : b.state === "placed" ? "⏳" : "✅"} {b.stake} pts{b.roundNumber ? ` · Round #${b.roundNumber}` : ""}</span>
+                    <span style={{ color: b.payout > 0 ? "#22c55e" : "#ef4444" }}>{b.state === "placed" ? "open" : b.payout > 0 ? `+${b.payout - b.stake}` : `-${b.stake}`}</span>
+                  </button>
+                  {openBet === b.id && (
+                    <div style={{ fontSize: 12, color: "#d6d3d1", marginTop: 8, display: "grid", gap: 3, wordBreak: "break-all" }}>
+                      <div>Payout: {b.payout} pts</div>
+                      {b.result && <div>Crashed at: {b.result.crashPoint?.toFixed(2)}× · Cashed out at: {b.result.cashedOutAt ? `${b.result.cashedOutAt.toFixed(2)}×` : "—"}</div>}
+                      <div>Round seed hash: <code>{b.serverSeedHash}</code></div>
+                      <div>Round seed: {b.round?.revealedServerSeed ? <code>{b.round.revealedServerSeed}</code> : "revealed when the round crashes"}</div>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+
+        {tab === "all" && (
+          <>
+            {tables.history.length === 0 && <div style={{ color: "#a8a29e" }}>No settled bets yet — be the first.</div>}
+            <div style={{ display: "grid", gap: 5 }}>
+              {tables.history.map((r, i) => (
+                <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "#0c0a09", borderRadius: 9, padding: "7px 11px", fontSize: 13.5, fontWeight: 700, gap: 8 }}>
+                  <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.name} <span style={{ color: "#a8a29e", fontWeight: 600 }}>· #{r.roundNumber}</span></span>
+                  <span style={{ color: "#a8a29e" }}>{r.stake} pts</span>
+                  <span>{r.state === "cashed_out" ? `${r.multiplier?.toFixed(2)}×` : `💥 ${r.crashPoint?.toFixed(2)}×`}</span>
+                  <span style={{ color: r.profit >= 0 ? "#22c55e" : "#ef4444" }}>{r.profit >= 0 ? "+" : ""}{r.profit}</span>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+
+        {tab === "top" && (
+          <>
+            {tables.highRollers.length === 0 && <div style={{ color: "#a8a29e" }}>No big wins yet — the board is waiting.</div>}
+            <div style={{ display: "grid", gap: 5 }}>
+              {tables.highRollers.map((r, i) => (
+                <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "#0c0a09", borderRadius: 9, padding: "7px 11px", fontSize: 13.5, fontWeight: 700, gap: 8 }}>
+                  <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `#${i + 1}`} {r.name} <span style={{ color: "#a8a29e", fontWeight: 600 }}>· #{r.roundNumber}</span></span>
+                  <span style={{ color: "#a8a29e" }}>{r.stake} pts</span>
+                  <span>{r.multiplier?.toFixed(2)}×</span>
+                  <span style={{ color: "#22c55e" }}>+{r.profit} <span style={{ color: "#a8a29e", fontWeight: 600 }}>({r.payout} pts)</span></span>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
       </div>
     </div>
   );
