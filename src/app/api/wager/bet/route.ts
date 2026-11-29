@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { rateLimit } from "@/lib/rateLimit";
 import { MAX_AUTO_CASHOUT_CENTS, MIN_AUTO_CASHOUT_CENTS } from "@/lib/wager/crash";
 import {
-  LIVE_GAMES, WAGER_GAMES, advanceBet, availableBalance, betView, ensureSeeds, readJson, rpcError, wagerGuard,
+  LIVE_GAMES, WAGER_GAMES, advanceBet, availableBalance, betView, ensureRounds, ensureSeeds, readJson, rpcError, wagerGuard,
   type BetRow, type WagerGame,
 } from "@/lib/wager/server";
 
@@ -52,6 +52,34 @@ export async function POST(req: Request) {
   }
 
   await ensureSeeds(svc, user.id);
+
+  // Crash bets land on the SHARED round schedule: the place_crash_bet()
+  // function resolves the bettable round, debits and inserts atomically.
+  // A player may hold the flying round's bet AND the next round's bet.
+  if (game === "crash") {
+    await ensureRounds(svc, settings);
+    const { data, error } = await svc.rpc("place_crash_bet", {
+      p_user: user.id, p_stake: stake, p_idem: idem, p_params: params,
+    });
+    if (error || !data) return rpcError(error?.message);
+    const out = data as { status: "created" | "replayed" | "active_exists"; bet: BetRow; round: number | null };
+    if (out.status === "active_exists") {
+      return NextResponse.json(
+        { error: "You already have a bet on that round", bet: betView(out.bet), round: out.round, balance: await availableBalance(svc, user.id) },
+        { status: 409 },
+      );
+    }
+    // A replayed bet may belong to a round whose time has come: finalise it.
+    const settledBet = out.status === "replayed"
+      ? await advanceBet(svc, out.bet, settings, { nowMs: arrivedAt })
+      : out.bet;
+    return NextResponse.json({
+      bet: betView(settledBet),
+      round: out.round,
+      balance: await availableBalance(svc, user.id),
+      serverNow: Date.now(),
+    });
+  }
 
   let bet: BetRow | null = null;
   for (let attempt = 0; attempt < 2 && !bet; attempt++) {

@@ -39,7 +39,11 @@ export type CrashPlan = {
 };
 
 export function planCrash(r: number, stake: number, autoCents: number | null, maxPayout: number): CrashPlan {
-  const rawCrashCents = crashPointCents(r);
+  return planFromCrashCents(crashPointCents(r), stake, autoCents, maxPayout);
+}
+
+/** Same plan when the crash point is already known (shared rounds store it). */
+export function planFromCrashCents(rawCrashCents: number, stake: number, autoCents: number | null, maxPayout: number): CrashPlan {
   const capCents = Math.max(100, Math.floor((maxPayout * 100) / stake));
   const ceil = autoCents !== null ? Math.min(autoCents, capCents) : capCents;
   const kind: "auto" | "cap" = autoCents !== null && autoCents <= capCents ? "auto" : "cap";
