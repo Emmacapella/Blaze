@@ -56,6 +56,106 @@ async function crashFromSeed(seed: string, round: number): Promise<number> {
   return Math.min(1000, Math.max(1, Math.floor((0.97 / (1 - r)) * 100) / 100));
 }
 
+// ----- smooth display clock -----
+// The state poll lands about once a second and its server timestamp is
+// stale by the network latency, which swings wildly on mobile data. The
+// old code recomputed the clock offset from every poll, so the displayed
+// multiplier TELEPORTED whenever latency changed (Emmanuel, 29 Nov 2026:
+// "it is skipping… suddenly you just see that it is already over 2 odds").
+// This clock anchors to each poll but only SLEWS toward new estimates —
+// it advances at real-time rate, speeds up or slows down by at most ~35%
+// to correct, and never jumps or runs backwards.
+type Clock = { anchorServer: number; anchorPerf: number; display: number; lastPerf: number };
+const newClock = (): Clock => ({ anchorServer: 0, anchorPerf: 0, display: 0, lastPerf: 0 });
+function anchorClock(c: Clock, serverNow: number) {
+  c.anchorServer = serverNow;
+  c.anchorPerf = performance.now();
+  if (!c.display) { c.display = serverNow; c.lastPerf = c.anchorPerf; }
+}
+function tickClock(c: Clock): number {
+  if (!c.anchorServer) return Date.now();
+  const perf = performance.now();
+  const raw = c.anchorServer + (perf - c.anchorPerf);
+  if (!c.display) { c.display = raw; c.lastPerf = perf; return raw; }
+  const dt = Math.max(0, perf - c.lastPerf);
+  c.lastPerf = perf;
+  let next = c.display + dt;
+  if (raw > next) next = Math.min(raw, next + dt * 0.35 + 2);
+  else if (raw < next) next = Math.max(raw, next - dt * 0.35);
+  if (next < c.display) next = c.display;
+  c.display = next;
+  return next;
+}
+/** Instant (unslewed) server-time estimate for panel logic at poll rate. */
+function peekClock(c: Clock): number {
+  if (!c.anchorServer) return Date.now();
+  return c.anchorServer + (performance.now() - c.anchorPerf);
+}
+
+// The stage (curve, big multiplier, countdown, status) as its own small
+// component driven by requestAnimationFrame, so the heavy page around it
+// never re-renders at frame rate and the flight climbs smoothly.
+function StageDisplay({ round, flash, topCrash, clock }: {
+  round: RoundView | null;
+  flash: { number: number; crashPoint: number } | null;
+  topCrash: { number: number; crashPoint: number } | null;
+  clock: React.RefObject<Clock>;
+}) {
+  const [, setFrame] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    let raf = 0;
+    const loop = () => { if (!alive) return; setFrame((f) => f + 1); raf = requestAnimationFrame(loop); };
+    raf = requestAnimationFrame(loop);
+    return () => { alive = false; cancelAnimationFrame(raf); };
+  }, []);
+
+  const t = clock.current ? tickClock(clock.current) : Date.now();
+  const startedMs = round ? Date.parse(round.startedAt) : 0;
+  const crashedMs = round ? Date.parse(round.crashedAt) : 0;
+  const phase: "betting" | "flying" | "crashed" = !round ? "betting" : t < startedMs ? "betting" : t < crashedMs ? "flying" : "crashed";
+  const flightSec = round ? Math.max(0, (crashedMs - startedMs) / 1000) : 0;
+  const elapsed = phase === "flying" || phase === "crashed" ? Math.min(Math.max(0, (t - startedMs) / 1000), flightSec) : 0;
+  const mult = Math.exp(GROWTH * elapsed);
+  const countdown = phase === "betting" && round ? Math.max(0, Math.ceil((startedMs - t) / 1000)) : 0;
+  const justCrashed = phase === "betting" && !!flash && !!topCrash && flash.number === topCrash.number && round !== null && flash.number === round.number - 1 ? flash : null;
+  const stageColor = phase === "flying" ? "#f97316" : phase === "crashed" ? "#ef4444" : "#a8a29e";
+
+  const curve = (() => {
+    const tEnd = phase === "betting" ? 0 : elapsed;
+    const W = 600, H = 240, tMax = Math.max(8, tEnd * 1.1), mMax = Math.max(2, Math.exp(GROWTH * tEnd) * 1.15);
+    const pts: string[] = [];
+    for (let i = 0; i <= 60; i++) {
+      const tt = (tEnd * i) / 60;
+      pts.push(`${((tt / tMax) * W).toFixed(1)},${(H - (Math.log(Math.exp(GROWTH * tt)) / Math.log(mMax)) * H).toFixed(1)}`);
+    }
+    return { W, H, d: pts.join(" ") };
+  })();
+
+  return (
+    <>
+      <svg viewBox={`0 0 ${curve.W} ${curve.H}`} width="100%" role="img" aria-label="Multiplier curve" style={{ background: "#0c0a09", borderRadius: 12 }}>
+        {curve.d && <polyline points={curve.d} fill="none" stroke={stageColor} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />}
+      </svg>
+      <div style={{ fontSize: 44, fontWeight: 900, color: stageColor, marginTop: 8 }} aria-live="polite">
+        {phase === "betting" ? `${countdown}` : `${mult.toFixed(2)}×`}
+      </div>
+      <div style={{ minHeight: 24, fontWeight: 800 }}>
+        {phase === "betting" && (round
+          ? justCrashed
+            ? `💥 Round #${justCrashed.number} crashed at ${justCrashed.crashPoint.toFixed(2)}× — Round #${round.number} starts in ${countdown}s`
+            : `Round #${round.number} starts in ${countdown}s — place your bet`
+          : "Loading rounds…")}
+        {phase === "flying" && `🚀 Round #${round?.number} is flying…`}
+        {phase === "crashed" && `💥 Round #${round?.number} crashed at ${mult.toFixed(2)}×`}
+      </div>
+      <div style={{ color: "#a8a29e", fontSize: 12, marginTop: 6, wordBreak: "break-all" }}>
+        Round #{round?.number} fairness hash: <code>{round?.serverSeedHash ?? "…"}</code>
+      </div>
+    </>
+  );
+}
+
 type AutoCfg = {
   stake: string; cashout: string; count: string;
   onWinMode: "reset" | "inc"; onWinPct: string;
@@ -85,7 +185,6 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
   const [showFair, setShowFair] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [now, setNow] = useState(Date.now());
   const [flash, setFlash] = useState<{ number: number; crashPoint: number } | null>(null);
   const [openRound, setOpenRound] = useState<number | null>(null);
   const [openBet, setOpenBet] = useState<string | null>(null);
@@ -93,7 +192,7 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
   const [vSeed, setVSeed] = useState("");
   const [vRound, setVRound] = useState("");
   const [vResult, setVResult] = useState("");
-  const offset = useRef(0); // serverNow - clientNow
+  const clock = useRef<Clock>(newClock());
   const idemKey = useRef<string | null>(null);
   const lastCrashNum = useRef(0);
   const session = useRef<AutoSession | null>(null);
@@ -109,7 +208,7 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
     if (typeof n === "number") onBalance(n);
   }, [onBalance]);
 
-  const syncClock = (serverNow: unknown) => { if (typeof serverNow === "number") offset.current = serverNow - Date.now(); };
+  const syncClock = (serverNow: unknown) => { if (typeof serverNow === "number") anchorClock(clock.current, serverNow); };
 
   const loadHistory = useCallback(async () => {
     const { res, data } = await api("/api/wager/history");
@@ -233,8 +332,7 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
     void poll(); void loadRounds(); void loadHistory(); void loadTables();
     const p = setInterval(() => { void poll(); }, 1000);
     const r = setInterval(() => { void loadRounds(); void loadHistory(); void loadTables(); }, 5000);
-    const t = setInterval(() => setNow(Date.now()), 50);
-    return () => { clearInterval(p); clearInterval(r); clearInterval(t); };
+    return () => { clearInterval(p); clearInterval(r); };
   }, [token, poll, loadRounds, loadHistory, loadTables]);
 
   useEffect(() => { if (session.current) reconcileAuto(history, st?.limits ?? { minStake: 10, maxStake: 1000 }); }, [history, st?.limits, reconcileAuto]);
@@ -300,35 +398,22 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
     } catch { setVResult("Verification needs a modern browser (WebCrypto)."); }
   }
 
-  // ----- display derivation -----
-  const serverNow = now + offset.current;
+  // ----- display derivation (panel logic at poll rate; the animated
+  // stage lives in StageDisplay on its own smooth clock) -----
   const round = st?.round ?? null;
   const phase = round?.phase ?? "betting";
   const startedMs = round ? Date.parse(round.startedAt) : 0;
-  const elapsed = phase === "flying" ? Math.max(0, (serverNow - startedMs) / 1000) : 0;
-  const mult = phase === "flying" ? Math.exp(GROWTH * elapsed) : 1;
-  const countdown = phase === "betting" ? Math.max(0, Math.ceil((startedMs - serverNow) / 1000)) : 0;
-  const flyingNow = phase === "flying" && (!flash || flash.number !== (round?.number ?? 0) - 1);
-  const showCrash = phase === "betting" && flash && st && flash.number === (st.recentCrashes[0]?.number ?? -1);
-  const stageMult = phase === "flying" ? mult : showCrash ? flash!.crashPoint : 1;
-  const stageColor = phase === "flying" ? "#f97316" : showCrash ? "#ef4444" : "#a8a29e";
+  const crashedMsPanel = round ? Date.parse(round.crashedAt) : 0;
+  const elapsedEst = phase === "flying"
+    ? Math.min(Math.max(0, (peekClock(clock.current) - startedMs) / 1000), Math.max(0, (crashedMsPanel - startedMs) / 1000))
+    : 0;
+  const mult = phase === "flying" ? Math.exp(GROWTH * elapsedEst) : 1;
 
   const myLiveBet = st?.myBets.find((b) => b.state === "placed" && b.roundNumber === round?.number) ?? null;
   const myNextBet = st?.myBets.find((b) => b.state === "placed" && b.roundNumber === st?.bettable.number) ?? null;
   const limits = st?.limits ?? { minStake: 10, maxStake: 1000, maxPayout: 10000 };
   const stakeNum = Number(stake);
   const stakeOk = Number.isInteger(stakeNum) && stakeNum >= limits.minStake && stakeNum <= limits.maxStake;
-
-  const curve = (() => {
-    const tEnd = phase === "flying" ? elapsed : showCrash ? Math.log(Math.max(1, stageMult)) / GROWTH : 0;
-    const W = 600, H = 240, tMax = Math.max(8, tEnd * 1.1), mMax = Math.max(2, Math.exp(GROWTH * tEnd) * 1.15);
-    const pts: string[] = [];
-    for (let i = 0; i <= 60; i++) {
-      const t = (tEnd * i) / 60;
-      pts.push(`${((t / tMax) * W).toFixed(1)},${(H - (Math.log(Math.exp(GROWTH * t)) / Math.log(mMax)) * H).toFixed(1)}`);
-    }
-    return { W, H, d: pts.join(" ") };
-  })();
 
   const card: React.CSSProperties = { background: "#1c1917", border: "1px solid #292524", borderRadius: 18, padding: 18 };
   const input: React.CSSProperties = { width: "100%", boxSizing: "border-box", background: "#0c0a09", color: "#fafaf9", border: "2px solid #44403c", borderRadius: 10, padding: "11px 12px", fontSize: 16, fontWeight: 700 };
@@ -520,21 +605,7 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
 
         {/* ----- stage ----- */}
         <div style={{ ...card, textAlign: "center" }}>
-          <svg viewBox={`0 0 ${curve.W} ${curve.H}`} width="100%" role="img" aria-label="Multiplier curve" style={{ background: "#0c0a09", borderRadius: 12 }}>
-            {curve.d && <polyline points={curve.d} fill="none" stroke={stageColor} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />}
-          </svg>
-          <div style={{ fontSize: 44, fontWeight: 900, color: stageColor, marginTop: 8 }} aria-live="polite">
-            {phase === "betting" && !showCrash ? `${countdown}` : `${stageMult.toFixed(2)}×`}
-          </div>
-          <div style={{ minHeight: 24, fontWeight: 800 }}>
-            {phase === "betting" && !showCrash && `Round #${round?.number} starts in ${countdown}s — place your bet`}
-            {phase === "betting" && showCrash && `💥 Round #${flash!.number} crashed at ${flash!.crashPoint.toFixed(2)}× — next round in ${countdown}s`}
-            {phase === "flying" && flyingNow && `🚀 Round #${round?.number} is flying…`}
-            {phase === "flying" && !flyingNow && `🚀 Round #${round?.number} is flying…`}
-          </div>
-          <div style={{ color: "#a8a29e", fontSize: 12, marginTop: 6, wordBreak: "break-all" }}>
-            Round #{round?.number} fairness hash: <code>{round?.serverSeedHash ?? "…"}</code>
-          </div>
+          <StageDisplay round={round} flash={flash} topCrash={st?.recentCrashes[0] ?? null} clock={clock} />
 
           {/* live feed */}
           <div style={{ textAlign: "left", marginTop: 16 }}>
