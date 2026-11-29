@@ -3,6 +3,7 @@
 import { useEffect, useReducer, useRef, useState } from "react";
 import AdSlot from "@/components/AdSlot";
 import ShareScore from "@/components/ShareScore";
+import GameLeaderboard from "@/components/GameLeaderboard";
 
 const ROUND_SECONDS = 60;
 
@@ -399,6 +400,8 @@ export default function MathSprintPage() {
           </div>
         </div>
       )}
+
+      <GameLeaderboard game="math_sprint" />
 
       <AdSlot placement="bottom" />
     </main>
