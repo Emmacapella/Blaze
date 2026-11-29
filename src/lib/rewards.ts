@@ -62,10 +62,12 @@ function addUtcDays(dateStr: string, days: number): string {
 // count), in GAMES key order. The challenge is to reach a target score in
 // that game TODAY; the target is the game's tokenDivisor x 30 (a score
 // worth 30 tokens — half the per-play max), computed from games.ts, never
-// hardcoded per game. Reward: 30 tokens, claimed through the normal
-// mission claim flow with marker "mission:challenge:<UTC date>".
+// hardcoded per game. Reward: 60 tokens (Emmanuel, 29 Nov 2026 — raised
+// from 30 so the incentive matches the effort: a full maxed game's
+// worth), claimed through the normal mission claim flow with marker
+// "mission:challenge:<UTC date>".
 export const CHALLENGE_ID = "challenge";
-export const CHALLENGE_REWARD = 30;
+export const CHALLENGE_REWARD = 60;
 export const CHALLENGE_TARGET_TOKENS = 30;
 
 export type ChallengeDef = { game: GameKey; label: string; target: number };
