@@ -31,11 +31,20 @@ export async function POST(req: Request) {
     .eq("id", user.id)
     .maybeSingle();
   if (profile?.flagged) {
-    return NextResponse.json({ error: "This account is flagged for review. Please contact support." }, { status: 403 });
+    return NextResponse.json({ error: "This account has been suspended." }, { status: 403 });
   }
   if (await deviceConflict(svc, fingerprint, user.id)) {
+    // Emmanuel's rule (29 Nov 2026): one device, one account. Signing an
+    // account in on a device already linked to a DIFFERENT account bans
+    // the account being signed into (flagged for admin review, same
+    // machinery as the registration-time rule). The device's original
+    // account is NOT touched — its owner may be innocent.
+    await svc
+      .from("profiles")
+      .update({ flagged: true, flag_reason: "Signed in on a device linked to another account" })
+      .eq("id", user.id);
     return NextResponse.json(
-      { error: "This device is already linked to another Blaze account." },
+      { error: "This device is already linked to another Blaze account. Your account has been flagged for review." },
       { status: 403 },
     );
   }

@@ -9,7 +9,6 @@ type BlazeUser = {
   flagged?: boolean;
   createdAt?: string | null;
 };
-type BlazeDevice = { userAgent: string | null; firstSeenAt: string | null; lastSeenAt: string | null } | null;
 
 const input: React.CSSProperties = {
   width: "100%", boxSizing: "border-box", padding: "12px 14px", marginBottom: 12,
@@ -30,19 +29,10 @@ function fmtDate(iso?: string | null) {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? "—" : d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 }
-function fmtDateTime(iso?: string | null) {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime())
-    ? "—"
-    : d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) +
-        " · " + d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-}
 
 export default function ProfilePage() {
   const [checking, setChecking] = useState(true);
   const [user, setUser] = useState<BlazeUser | null>(null);
-  const [device, setDevice] = useState<BlazeDevice>(null);
   const [guestMsg, setGuestMsg] = useState("");
 
   const [name, setName] = useState("");
@@ -66,7 +56,6 @@ export default function ProfilePage() {
         if (r.ok && d.user) {
           setUser(d.user);
           setName(d.user.displayName ?? "");
-          setDevice(d.device ?? null);
           localStorage.setItem("blaze_user", JSON.stringify(d.user));
         } else {
           localStorage.removeItem("blaze_user");
@@ -148,14 +137,14 @@ export default function ProfilePage() {
         <a href="/account" style={{ color: "#DDD6FE", fontWeight: 700, fontSize: 13, textDecoration: "none" }}>← Games lobby</a>
       </div>
       <h1 style={{ fontSize: 28, margin: "10px 0 4px" }}>👤 My Account</h1>
-      <p style={{ color: "#EDE9FE", marginTop: 0, fontSize: 14 }}>Your profile, security and device.</p>
+      <p style={{ color: "#EDE9FE", marginTop: 0, fontSize: 14 }}>Your profile and security settings.</p>
 
       {!user && (
         <div style={{ ...card, background: "linear-gradient(135deg,#0F766E,#0EA5E9)", textAlign: "center", padding: "26px 18px" }}>
           <div style={{ fontSize: 34, marginBottom: 8 }}>🔐</div>
           <div style={{ fontWeight: 800, fontSize: 17, marginBottom: 6 }}>Sign in to see your account</div>
           <p style={{ color: "#ECFDF5", fontSize: 13.5, margin: "0 0 16px" }}>
-            {guestMsg || "Your profile, security settings and registered device live here once you're signed in."}
+            {guestMsg || "Your profile and security settings live here once you're signed in."}
           </p>
           <a href="/account" style={{ background: "#fafaf9", color: "#134E4A", fontWeight: 900, padding: "11px 22px", borderRadius: 10, textDecoration: "none", fontSize: 14, display: "inline-block" }}>
             Sign in
@@ -210,27 +199,6 @@ export default function ProfilePage() {
             <button style={{ ...saveBtn, opacity: pwBusy || !currentPw || newPw.length < 8 || !confirmPw ? 0.55 : 1 }} disabled={pwBusy || !currentPw || newPw.length < 8 || !confirmPw} onClick={changePassword}>
               {pwBusy ? "Changing…" : "Change password"}
             </button>
-          </div>
-
-          {/* My device */}
-          <div style={{ ...card, background: "linear-gradient(135deg,#1E40AF,#6366F1)" }}>
-            <div style={{ fontWeight: 900, fontSize: 16, marginBottom: 4 }}>📱 My device</div>
-            {device ? (
-              <>
-                <div style={{ color: "#E0E7FF", fontSize: 12.5, wordBreak: "break-word", background: "rgba(255,255,255,.12)", borderRadius: 10, padding: "10px 12px", marginBottom: 10 }}>
-                  {device.userAgent ?? "Unknown device"}
-                </div>
-                <div style={{ display: "flex", gap: 18, flexWrap: "wrap", fontSize: 13, color: "#E0E7FF" }}>
-                  <span>First seen {fmtDate(device.firstSeenAt)}</span>
-                  <span>Last seen {fmtDateTime(device.lastSeenAt)}</span>
-                </div>
-              </>
-            ) : (
-              <p style={{ color: "#E0E7FF", fontSize: 13, margin: 0 }}>No device registered yet. Log in from your usual device and it will appear here.</p>
-            )}
-            <p style={{ color: "#C7D2FE", fontSize: 12.5, margin: "10px 0 0" }}>
-              Blaze allows one account per device to keep play fair for everyone.
-            </p>
           </div>
 
           {/* Quick links — BC.Game-style grouped tappable rows */}
