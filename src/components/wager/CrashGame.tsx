@@ -56,10 +56,15 @@ async function crashFromSeed(seed: string, round: number): Promise<number> {
   return Math.min(1000, Math.max(1, Math.floor((0.97 / (1 - r)) * 100) / 100));
 }
 
-type AutoCfg = { stake: string; cashout: string; count: string; stopBelow: string; stopAbove: string };
+type AutoCfg = {
+  stake: string; cashout: string; count: string;
+  onWinMode: "reset" | "inc"; onWinPct: string;
+  onLossMode: "reset" | "inc"; onLossPct: string;
+  stopWin: string; stopLoss: string;
+};
 type AutoSession = {
   id: string; placedRounds: Set<number>; betIds: Map<string, { stake: number; counted: boolean }>;
-  placedCount: number; profit: number;
+  placedCount: number; profit: number; baseStake: number; nextStake: number;
 };
 
 export default function CrashGame({ onBalance }: { onBalance: (n: number) => void }) {
@@ -72,10 +77,12 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
   const [stake, setStake] = useState("50");
   const [auto, setAuto] = useState("");
   const [mode, setMode] = useState<"manual" | "auto">("manual");
-  const [autoCfg, setAutoCfg] = useState<AutoCfg>({ stake: "50", cashout: "2.00", count: "", stopBelow: "", stopAbove: "" });
+  const [autoCfg, setAutoCfg] = useState<AutoCfg>({ stake: "50", cashout: "2.00", count: "", onWinMode: "reset", onWinPct: "0", onLossMode: "reset", onLossPct: "0", stopWin: "", stopLoss: "" });
   const [autoOn, setAutoOn] = useState(false);
   const [autoMsg, setAutoMsg] = useState("");
-  const [autoStats, setAutoStats] = useState({ placed: 0, profit: 0 });
+  const [autoStats, setAutoStats] = useState({ placed: 0, profit: 0, nextStake: 0 });
+  const [showAdv, setShowAdv] = useState(false);
+  const [showFair, setShowFair] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [now, setNow] = useState(Date.now());
@@ -131,7 +138,7 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
     setAutoMsg(msg);
   }, []);
 
-  const reconcileAuto = useCallback((hist: Bet[], balance: number) => {
+  const reconcileAuto = useCallback((hist: Bet[], lim: { minStake: number; maxStake: number }) => {
     const s = session.current;
     if (!s) return;
     let changed = false;
@@ -140,20 +147,30 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
       if (rec && !rec.counted && b.state !== "placed") {
         rec.counted = true;
         s.profit += b.payout - rec.stake;
+        // BC.Game progression: after a win/loss, the next stake either
+        // resets to the base amount or increases by the configured %.
+        const won = b.payout > rec.stake;
+        const mode = won ? autoCfg.onWinMode : autoCfg.onLossMode;
+        const pct = Number(won ? autoCfg.onWinPct : autoCfg.onLossPct);
+        let next = mode === "inc" && Number.isFinite(pct) && pct > 0
+          ? Math.round(rec.stake * (1 + pct / 100))
+          : s.baseStake;
+        next = Math.min(lim.maxStake, Math.max(lim.minStake, next));
+        s.nextStake = next;
         changed = true;
       }
     }
-    if (changed) setAutoStats({ placed: s.placedCount, profit: s.profit });
-    const stopAbove = Number(autoCfg.stopAbove);
-    if (autoCfg.stopAbove.trim() && Number.isFinite(stopAbove) && s.profit >= stopAbove) {
-      stopAuto(`Stopped — session profit reached ${s.profit} pts.`);
+    if (changed) setAutoStats({ placed: s.placedCount, profit: s.profit, nextStake: s.nextStake });
+    const sw = Number(autoCfg.stopWin);
+    if (autoCfg.stopWin.trim() && Number.isFinite(sw) && sw > 0 && s.profit >= sw) {
+      stopAuto(`Stopped — session profit reached ${s.profit} pts (stop-on-win ${sw}).`);
       return;
     }
-    const stopBelow = Number(autoCfg.stopBelow);
-    if (autoCfg.stopBelow.trim() && Number.isFinite(stopBelow) && balance <= stopBelow) {
-      stopAuto(`Stopped — balance fell to ${balance} pts.`);
+    const sl = Number(autoCfg.stopLoss);
+    if (autoCfg.stopLoss.trim() && Number.isFinite(sl) && sl > 0 && -s.profit >= sl) {
+      stopAuto(`Stopped — session loss reached ${-s.profit} pts (stop-on-loss ${sl}).`);
     }
-  }, [autoCfg.stopAbove, autoCfg.stopBelow, stopAuto]);
+  }, [autoCfg, stopAuto]);
 
   const tryAutoBet = useCallback(async (data: StateData) => {
     const s = session.current;
@@ -165,10 +182,14 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
       stopAuto(`Done — placed ${s.placedCount} auto bets.`);
       return;
     }
-    const stakeN = Number(autoCfg.stake);
+    const stakeN = s.nextStake;
     const cashN = Number(autoCfg.cashout);
     if (!Number.isInteger(stakeN) || stakeN < data.limits.minStake || stakeN > data.limits.maxStake || !Number.isFinite(cashN) || cashN < 1.01) {
       stopAuto("Stopped — check the auto-bet settings.");
+      return;
+    }
+    if (typeof data.balance === "number" && stakeN > data.balance) {
+      stopAuto(`Stopped — the next stake (${stakeN} pts) is more than your balance.`);
       return;
     }
     placing.current = true;
@@ -182,7 +203,7 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
         s.placedRounds.add(target);
         s.betIds.set(out.bet.id, { stake: stakeN, counted: false });
         s.placedCount += 1;
-        setAutoStats({ placed: s.placedCount, profit: s.profit });
+        setAutoStats({ placed: s.placedCount, profit: s.profit, nextStake: s.nextStake });
       } else if (res.status === 409 && out.bet) {
         s.placedRounds.add(target); // already on that round — never double-bet
         if (!s.betIds.has(out.bet.id)) { s.betIds.set(out.bet.id, { stake: stakeN, counted: false }); s.placedCount += 1; }
@@ -216,7 +237,7 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
     return () => { clearInterval(p); clearInterval(r); clearInterval(t); };
   }, [token, poll, loadRounds, loadHistory, loadTables]);
 
-  useEffect(() => { if (session.current) reconcileAuto(history, st?.balance ?? Number.POSITIVE_INFINITY); }, [history, st?.balance, reconcileAuto]);
+  useEffect(() => { if (session.current) reconcileAuto(history, st?.limits ?? { minStake: 10, maxStake: 1000 }); }, [history, st?.limits, reconcileAuto]);
 
   // ----- actions -----
   async function place() {
@@ -252,8 +273,11 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
     setAutoMsg("");
     const cashN = Number(autoCfg.cashout);
     if (!Number.isFinite(cashN) || cashN < 1.01) { setAutoMsg("Auto mode needs an auto cash-out of at least 1.01×."); return; }
-    session.current = { id: newKey().slice(0, 24), placedRounds: new Set(), betIds: new Map(), placedCount: 0, profit: 0 };
-    setAutoStats({ placed: 0, profit: 0 });
+    const stakeN = Number(autoCfg.stake);
+    const lim = st?.limits ?? { minStake: 10, maxStake: 1000 };
+    if (!Number.isInteger(stakeN) || stakeN < lim.minStake || stakeN > lim.maxStake) { setAutoMsg(`Stake must be a whole number between ${lim.minStake} and ${lim.maxStake} pts.`); return; }
+    session.current = { id: newKey().slice(0, 24), placedRounds: new Set(), betIds: new Map(), placedCount: 0, profit: 0, baseStake: stakeN, nextStake: stakeN };
+    setAutoStats({ placed: 0, profit: 0, nextStake: stakeN });
     setAutoOn(true);
     if (st) void tryAutoBet(st);
   }
@@ -311,12 +335,53 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
   const chip = (cp: number): React.CSSProperties => ({ background: cp < 2 ? "#3f1d1d" : "#14532d", color: cp < 2 ? "#fca5a5" : "#86efac", borderRadius: 999, padding: "4px 10px", fontWeight: 800, fontSize: 12.5, whiteSpace: "nowrap" });
   const tabBtn = (active: boolean): React.CSSProperties => ({ flex: 1, background: active ? "#f97316" : "#292524", color: active ? "#1c0a00" : "#fafaf9", border: 0, borderRadius: 10, padding: "10px 0", fontWeight: 900, cursor: "pointer" });
 
+  const fairnessCard = (
+    <div style={card}>
+      <button type="button" onClick={() => setShowFair(!showFair)} aria-expanded={showFair} style={{ all: "unset", cursor: "pointer", display: "flex", justifyContent: "space-between", width: "100%", fontWeight: 900, fontSize: 17 }}>
+        <span>🛡️ Fairness — is this game fair?</span><span aria-hidden="true">{showFair ? "▾" : "▸"}</span>
+      </button>
+      {showFair && (
+        <div style={{ color: "#d6d3d1", fontSize: 14, lineHeight: 1.65, marginTop: 12, display: "grid", gap: 12 }}>
+          <p style={{ margin: 0 }}>
+            Yes. Every round&apos;s crash point is decided <b style={{ color: "#fafaf9" }}>before the round starts</b> and cannot be
+            changed after bets are placed. Blaze cannot move a crash point to make a player lose, and no result is
+            calculated after the game begins — it already exists, locked to a hash you can see in advance.
+          </p>
+          <div>
+            <b style={{ color: "#fafaf9" }}>How it works</b>
+            <ol style={{ margin: "6px 0 0", paddingLeft: 20, display: "grid", gap: 6 }}>
+              <li>Before a round is created, the server generates a secret seed for it and publishes the seed&apos;s SHA-256 hash immediately — you can see it under the stage while the round runs, before it crashes.</li>
+              <li>The crash point comes from that seed by a public formula: HMAC-SHA256(seed, &quot;crash:&quot; + round number), take the first 13 hex digits ÷ 2<sup>52</sup> to get r, then crash = floor(0.97 ÷ (1 − r) × 100) ÷ 100 — never below 1.00×, never above 1000×. The 0.97 is the house edge: about 3 in 100 rounds bust instantly at 1.00×.</li>
+              <li>When the round crashes, the seed is revealed in Round History above. Check that SHA-256(revealed seed) equals the hash that was published before the round — then recompute the crash point yourself with the Verify button, the form above, or any HMAC tool.</li>
+            </ol>
+          </div>
+          <div style={{ background: "#0c0a09", borderRadius: 12, padding: "12px 14px", fontSize: 12.5, wordBreak: "break-all", display: "grid", gap: 4 }}>
+            <b style={{ color: "#fafaf9", fontSize: 13 }}>Worked example — Round #70 (crashed at 1.89×)</b>
+            <div>Hash published before the round: <code>dfdab1dd1c9f69cffb514a5a18a3bc1952055d989de7d9f3ba852b705439dca6</code></div>
+            <div>Seed revealed after the crash: <code>8f27cab263f2da970c3d1af529929b091c937a6efa7c299688ef405c6dcbc4d6</code> — its SHA-256 is exactly the hash above.</div>
+            <div>HMAC-SHA256(seed, &quot;crash:70&quot;) = <code>7d3c05c35db90c853abbf627371dff1ec055a73f1947f023dce3587c37197134</code></div>
+            <div>First 13 hex digits: <code>7d3c05c35db90</code> = 2,203,147,971,189,648 → r = 2,203,147,971,189,648 ÷ 2<sup>52</sup> ≈ 0.4892</div>
+            <div>0.97 ÷ (1 − 0.4892) ≈ 1.899 → rounded down → <b style={{ color: "#fafaf9" }}>1.89×</b> — the exact crash point of Round #70.</div>
+          </div>
+          <p style={{ margin: 0 }}>
+            <b style={{ color: "#fafaf9" }}>Can the platform manipulate a round?</b> No. Changing the seed after its hash is
+            published would break the SHA-256 check, and the crash point follows from the seed by the public formula —
+            there is nothing left to adjust. That is what &quot;provably fair&quot; means here: don&apos;t trust us, verify.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+
   if (!token) {
     return (
-      <div style={{ ...card, marginTop: 20, textAlign: "center" }}>
-        <h2 style={{ margin: "0 0 8px" }}>Sign in to play</h2>
-        <p style={{ color: "#d6d3d1" }}>Crash uses your Available points. Rounds run non-stop — sign in to join one.</p>
-        <a href="/account" style={{ display: "inline-block", background: "#f97316", color: "#1c0a00", fontWeight: 900, padding: "12px 26px", borderRadius: 11, textDecoration: "none" }}>Go to sign in</a>
+      <div style={{ marginTop: 20, display: "grid", gap: 16 }}>
+        <div style={{ ...card, textAlign: "center" }}>
+          <h2 style={{ margin: "0 0 8px" }}>Sign in to play</h2>
+          <p style={{ color: "#d6d3d1" }}>Crash uses your Available points. Rounds run non-stop — sign in to join one.</p>
+          <a href="/account" style={{ display: "inline-block", background: "#f97316", color: "#1c0a00", fontWeight: 900, padding: "12px 26px", borderRadius: 11, textDecoration: "none" }}>Go to sign in</a>
+        </div>
+        {fairnessCard}
       </div>
     );
   }
@@ -377,23 +442,75 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
 
           {mode === "auto" && (
             <>
-              <label style={{ fontSize: 13, fontWeight: 800 }}>Stake (points)</label>
-              <input style={{ ...input, marginBottom: 10 }} inputMode="numeric" value={autoCfg.stake} disabled={autoOn} onChange={(e) => setAutoCfg({ ...autoCfg, stake: e.target.value.replace(/[^0-9]/g, "") })} aria-label="Auto stake in points" />
-              <label style={{ fontSize: 13, fontWeight: 800 }}>Auto cash-out at (×, required)</label>
-              <input style={{ ...input, marginBottom: 10 }} inputMode="decimal" value={autoCfg.cashout} disabled={autoOn} onChange={(e) => setAutoCfg({ ...autoCfg, cashout: e.target.value.replace(/[^0-9.]/g, "") })} aria-label="Auto cash-out multiplier" />
-              <label style={{ fontSize: 13, fontWeight: 800 }}>Number of bets (blank = until stopped)</label>
-              <input style={{ ...input, marginBottom: 10 }} inputMode="numeric" value={autoCfg.count} disabled={autoOn} onChange={(e) => setAutoCfg({ ...autoCfg, count: e.target.value.replace(/[^0-9]/g, "") })} aria-label="Number of auto bets" />
-              <label style={{ fontSize: 13, fontWeight: 800 }}>Stop if balance drops to (optional)</label>
-              <input style={{ ...input, marginBottom: 10 }} inputMode="numeric" value={autoCfg.stopBelow} disabled={autoOn} onChange={(e) => setAutoCfg({ ...autoCfg, stopBelow: e.target.value.replace(/[^0-9]/g, "") })} aria-label="Stop if balance drops to" />
-              <label style={{ fontSize: 13, fontWeight: 800 }}>Stop if session profit reaches (optional)</label>
-              <input style={{ ...input, marginBottom: 14 }} inputMode="numeric" value={autoCfg.stopAbove} disabled={autoOn} onChange={(e) => setAutoCfg({ ...autoCfg, stopAbove: e.target.value.replace(/[^0-9]/g, "") })} aria-label="Stop if session profit reaches" />
+              <label style={{ fontSize: 13, fontWeight: 800 }}>Amount (points)</label>
+              <div style={{ display: "flex", gap: 6, marginBottom: 12 }}>
+                <input style={{ ...input, flex: 1 }} inputMode="numeric" value={autoCfg.stake} disabled={autoOn} onChange={(e) => setAutoCfg({ ...autoCfg, stake: e.target.value.replace(/[^0-9]/g, "") })} aria-label="Auto bet amount in points" />
+                <button type="button" disabled={autoOn} onClick={() => setAutoCfg({ ...autoCfg, stake: String(Math.max(limits.minStake, Math.floor((Number(autoCfg.stake) || 0) / 2))) })} style={{ background: "#292524", color: "#fafaf9", border: 0, borderRadius: 10, padding: "0 14px", fontWeight: 900, cursor: "pointer" }}>½</button>
+                <button type="button" disabled={autoOn} onClick={() => setAutoCfg({ ...autoCfg, stake: String(Math.min(limits.maxStake, (Number(autoCfg.stake) || 0) * 2)) })} style={{ background: "#292524", color: "#fafaf9", border: 0, borderRadius: 10, padding: "0 14px", fontWeight: 900, cursor: "pointer" }}>2×</button>
+              </div>
+
+              <label style={{ fontSize: 13, fontWeight: 800 }}>Cash out at (×)</label>
+              <input style={{ ...input, marginBottom: 4 }} inputMode="decimal" value={autoCfg.cashout} disabled={autoOn} onChange={(e) => setAutoCfg({ ...autoCfg, cashout: e.target.value.replace(/[^0-9.]/g, "") })} aria-label="Auto cash-out multiplier" />
+              <div style={{ color: "#a8a29e", fontSize: 12, marginBottom: 12 }}>
+                {Number(autoCfg.cashout) >= 1.01 ? <>Chance of reaching {Number(autoCfg.cashout).toFixed(2)}× ≈ <b style={{ color: "#fafaf9" }}>{Math.min(99, 97 / Number(autoCfg.cashout)).toFixed(1)}%</b></> : "Every auto bet cashes out at this multiplier."}
+              </div>
+
+              <label style={{ fontSize: 13, fontWeight: 800 }}>Number of bets</label>
+              <div style={{ display: "flex", gap: 6, marginBottom: 12 }}>
+                <input style={{ ...input, flex: 1 }} inputMode="numeric" placeholder="∞" value={autoCfg.count} disabled={autoOn} onChange={(e) => setAutoCfg({ ...autoCfg, count: e.target.value.replace(/[^0-9]/g, "") })} aria-label="Number of auto bets" />
+                <button type="button" disabled={autoOn} onClick={() => setAutoCfg({ ...autoCfg, count: "" })} style={{ background: autoCfg.count === "" ? "#f97316" : "#292524", color: autoCfg.count === "" ? "#1c0a00" : "#fafaf9", border: 0, borderRadius: 10, padding: "0 14px", fontWeight: 900, cursor: "pointer" }}>∞</button>
+                <button type="button" disabled={autoOn} onClick={() => setAutoCfg({ ...autoCfg, count: "10" })} style={{ background: autoCfg.count === "10" ? "#f97316" : "#292524", color: autoCfg.count === "10" ? "#1c0a00" : "#fafaf9", border: 0, borderRadius: 10, padding: "0 14px", fontWeight: 900, cursor: "pointer" }}>10</button>
+                <button type="button" disabled={autoOn} onClick={() => setAutoCfg({ ...autoCfg, count: "100" })} style={{ background: autoCfg.count === "100" ? "#f97316" : "#292524", color: autoCfg.count === "100" ? "#1c0a00" : "#fafaf9", border: 0, borderRadius: 10, padding: "0 14px", fontWeight: 900, cursor: "pointer" }}>100</button>
+              </div>
+
               {!autoOn ? (
-                <button type="button" onClick={startAuto} disabled={!st} style={{ width: "100%", background: "#22c55e", color: "#052e16", border: 0, borderRadius: 12, padding: 15, fontSize: 17, fontWeight: 900, cursor: "pointer" }}>Start auto bet</button>
+                <button type="button" onClick={startAuto} disabled={!st} style={{ width: "100%", background: "#22c55e", color: "#052e16", border: 0, borderRadius: 12, padding: 15, fontSize: 17, fontWeight: 900, cursor: "pointer" }}>Start Auto Bet</button>
               ) : (
-                <button type="button" onClick={() => stopAuto("Auto bet stopped.")} style={{ width: "100%", background: "#ef4444", color: "#450a0a", border: 0, borderRadius: 12, padding: 15, fontSize: 17, fontWeight: 900, cursor: "pointer" }}>Stop auto bet</button>
+                <button type="button" onClick={() => stopAuto("Auto bet stopped.")} style={{ width: "100%", background: "#ef4444", color: "#450a0a", border: 0, borderRadius: 12, padding: 15, fontSize: 17, fontWeight: 900, cursor: "pointer" }}>Stop Auto Bet</button>
               )}
-              <div style={{ color: "#a8a29e", fontSize: 12, marginTop: 10 }}>
-                {autoOn ? <>Running — bets placed: <b style={{ color: "#fafaf9" }}>{autoStats.placed}</b> · session P/L: <b style={{ color: autoStats.profit >= 0 ? "#22c55e" : "#ef4444" }}>{autoStats.profit >= 0 ? "+" : ""}{autoStats.profit} pts</b></> : "Auto bet runs while this page is open. Closing the page stops it."}
+
+              <button type="button" onClick={() => setShowAdv(!showAdv)} aria-expanded={showAdv} style={{ all: "unset", cursor: "pointer", display: "flex", justifyContent: "space-between", width: "100%", fontWeight: 900, margin: "16px 0 4px", color: "#fafaf9" }}>
+                <span>Advanced Options</span><span aria-hidden="true">{showAdv ? "▾" : "▸"}</span>
+              </button>
+              {showAdv && (
+                <div style={{ display: "grid", gap: 12 }}>
+                  <div>
+                    <div style={{ fontSize: 13, fontWeight: 800, marginBottom: 6 }}>On win</div>
+                    <div style={{ display: "flex", gap: 6 }}>
+                      <button type="button" disabled={autoOn} onClick={() => setAutoCfg({ ...autoCfg, onWinMode: "reset" })} style={{ flex: 1, background: autoCfg.onWinMode === "reset" ? "#f97316" : "#292524", color: autoCfg.onWinMode === "reset" ? "#1c0a00" : "#fafaf9", border: 0, borderRadius: 9, padding: "9px 0", fontWeight: 800, cursor: "pointer" }}>Reset</button>
+                      <button type="button" disabled={autoOn} onClick={() => setAutoCfg({ ...autoCfg, onWinMode: "inc" })} style={{ flex: 1, background: autoCfg.onWinMode === "inc" ? "#f97316" : "#292524", color: autoCfg.onWinMode === "inc" ? "#1c0a00" : "#fafaf9", border: 0, borderRadius: 9, padding: "9px 0", fontWeight: 800, cursor: "pointer" }}>Increase by</button>
+                      <div style={{ display: "flex", alignItems: "center", gap: 4, flex: 1 }}>
+                        <input style={input} inputMode="numeric" value={autoCfg.onWinPct} disabled={autoOn} onChange={(e) => setAutoCfg({ ...autoCfg, onWinPct: e.target.value.replace(/[^0-9]/g, "") })} aria-label="On win increase percent" />
+                        <span style={{ fontWeight: 800 }}>%</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 13, fontWeight: 800, marginBottom: 6 }}>On loss</div>
+                    <div style={{ display: "flex", gap: 6 }}>
+                      <button type="button" disabled={autoOn} onClick={() => setAutoCfg({ ...autoCfg, onLossMode: "reset" })} style={{ flex: 1, background: autoCfg.onLossMode === "reset" ? "#f97316" : "#292524", color: autoCfg.onLossMode === "reset" ? "#1c0a00" : "#fafaf9", border: 0, borderRadius: 9, padding: "9px 0", fontWeight: 800, cursor: "pointer" }}>Reset</button>
+                      <button type="button" disabled={autoOn} onClick={() => setAutoCfg({ ...autoCfg, onLossMode: "inc" })} style={{ flex: 1, background: autoCfg.onLossMode === "inc" ? "#f97316" : "#292524", color: autoCfg.onLossMode === "inc" ? "#1c0a00" : "#fafaf9", border: 0, borderRadius: 9, padding: "9px 0", fontWeight: 800, cursor: "pointer" }}>Increase by</button>
+                      <div style={{ display: "flex", alignItems: "center", gap: 4, flex: 1 }}>
+                        <input style={input} inputMode="numeric" value={autoCfg.onLossPct} disabled={autoOn} onChange={(e) => setAutoCfg({ ...autoCfg, onLossPct: e.target.value.replace(/[^0-9]/g, "") })} aria-label="On loss increase percent" />
+                        <span style={{ fontWeight: 800 }}>%</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div>
+                    <label style={{ fontSize: 13, fontWeight: 800 }}>Stop on win — session profit (pts, blank = off)</label>
+                    <input style={{ ...input, marginTop: 6 }} inputMode="numeric" value={autoCfg.stopWin} disabled={autoOn} onChange={(e) => setAutoCfg({ ...autoCfg, stopWin: e.target.value.replace(/[^0-9]/g, "") })} aria-label="Stop on win amount" />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: 13, fontWeight: 800 }}>Stop on loss — session loss (pts, blank = off)</label>
+                    <input style={{ ...input, marginTop: 6 }} inputMode="numeric" value={autoCfg.stopLoss} disabled={autoOn} onChange={(e) => setAutoCfg({ ...autoCfg, stopLoss: e.target.value.replace(/[^0-9]/g, "") })} aria-label="Stop on loss amount" />
+                  </div>
+                </div>
+              )}
+
+              <div style={{ color: "#a8a29e", fontSize: 12, marginTop: 12 }}>
+                {autoOn
+                  ? <>Running — bets placed: <b style={{ color: "#fafaf9" }}>{autoStats.placed}</b> · next stake: <b style={{ color: "#fafaf9" }}>{autoStats.nextStake} pts</b> · session P/L: <b style={{ color: autoStats.profit >= 0 ? "#22c55e" : "#ef4444" }}>{autoStats.profit >= 0 ? "+" : ""}{autoStats.profit} pts</b></>
+                  : "Auto bet runs while this page is open — closing the page stops it. Auto Bet is optional and should be used responsibly, in line with your limits."}
               </div>
               {autoMsg && <div style={{ color: "#facc15", fontWeight: 700, fontSize: 13, marginTop: 8 }}>{autoMsg}</div>}
             </>
@@ -547,6 +664,9 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
           </>
         )}
       </div>
+
+      {/* ----- fairness explainer ----- */}
+      {fairnessCard}
     </div>
   );
 }
