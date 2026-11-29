@@ -46,6 +46,31 @@ const tabBtn = (active: boolean): React.CSSProperties => ({
   color: active ? "#1c0a00" : "#ffffff",
 });
 
+// Lobby game cards. Each card carries its primary category (cat); the
+// filter chips above the grid are generated from these categories, so
+// chips and cards can never drift apart.
+const GAME_CARDS = [
+  { cat: "Reaction", href: "/games/stroop-rush", art: "⚡", name: "Stroop Rush", tag: "REACTION · 60S", badge: "STREAK ×5", grad: "linear-gradient(140deg,#7c3aed,#db2777)" },
+  { cat: "Memory", href: "/games/pattern-recall", art: "🧠", name: "Pattern Recall", tag: "MEMORY · LEVELS", badge: "ENDLESS", grad: "linear-gradient(140deg,#0f766e,#22c55e)" },
+  { cat: "Precision", href: "/games/perfect-timing", art: "🎯", name: "Perfect Timing", tag: "PRECISION · 1 TAP", badge: "BONUS ×4", grad: "linear-gradient(140deg,#ea580c,#dc2626)" },
+  { cat: "Arcade", href: "/games/bubble-shooter", art: "🫧", name: "Bubble Shooter", tag: "ARCADE · AIM & POP", badge: "NEW", grad: "linear-gradient(140deg,#2563eb,#06b6d4,#ec4899)" },
+  { cat: "Logic", href: "/games/minesweeper", art: "💣", name: "Minesweeper", tag: "LOGIC · DODGE & CLEAR", badge: "NEW", grad: "linear-gradient(140deg,#334155,#ef4444)" },
+  { cat: "Action", href: "/games/fruit-slash", art: "🍉", name: "Fruit Slash", tag: "ARCADE · SLICE & COMBO", badge: "NEW", grad: "linear-gradient(140deg,#16a34a,#f97316)" },
+  { cat: "Arcade", href: "/games/maze-chase", art: "👾", name: "Maze Chase", tag: "ARCADE · MAZE RUN", badge: "NEW", grad: "linear-gradient(140deg,#312e81,#7c3aed,#eab308)" },
+  { cat: "Arithmetic", href: "/games/math-sprint", art: "➗", name: "Math Sprint", tag: "ARITHMETIC · SPEED", badge: "NEW", grad: "linear-gradient(140deg,#2563eb,#7c3aed)" },
+  { cat: "Spot It", href: "/games/odd-one-out", art: "🔍", name: "Odd One Out", tag: "SPOT IT · FOCUS", badge: "NEW", grad: "linear-gradient(140deg,#0d9488,#84cc16)" },
+  { cat: "Classic", href: "/games/snake", art: "🐍", name: "Snake", tag: "CLASSIC · SURVIVAL", badge: "NEW", grad: "linear-gradient(140deg,#14532d,#84cc16)" },
+  { cat: "Quiz", href: "/games/trivia-quiz", art: "❓", name: "Trivia Quiz", tag: "QUIZ · KNOWLEDGE", badge: "NEW", grad: "linear-gradient(140deg,#9333ea,#0891b2)" },
+  { cat: "Tournament", href: "/tournament", art: "🏆", name: "Tournament", tag: "WEEKLY · TOP 20", badge: "USDT PRIZES", grad: "linear-gradient(140deg,#b45309,#eab308)" },
+  { cat: "Staking", href: "/games/crash", art: "🚀", name: "Crash", tag: "STAKING · MULTIPLIER", badge: "COMING SOON", grad: "linear-gradient(140deg,#dc2626,#f97316)", sub: "Stake points · cash out before it crashes", soon: true },
+];
+
+const CHIP_EMOJI: Record<string, string> = {
+  "All games": "🔥", Reaction: "⚡", Memory: "🧠", Precision: "🎯", Arcade: "🕹️",
+  Logic: "🧩", Action: "💥", Arithmetic: "➗", "Spot It": "🔍", Classic: "🎲",
+  Quiz: "❓", Tournament: "🏆", Staking: "🚀",
+};
+
 export default function AccountPage() {
   const [user, setUser] = useState<BlazeUser | null>(null);
   const [points, setPoints] = useState<Points>({ pending: 0, available: 0 });
@@ -59,6 +84,7 @@ export default function AccountPage() {
   const [busy, setBusy] = useState(false);
   const [fp, setFp] = useState("");
   const [checking, setChecking] = useState(true);
+  const [chip, setChip] = useState("All games");
 
   useEffect(() => {
     setFp(fingerprint());
@@ -248,9 +274,9 @@ export default function AccountPage() {
           </div>
 
           {/* Category chips */}
-          <div style={{ display: "flex", gap: 8, marginTop: 20, overflowX: "auto", paddingBottom: 4 }}>
-            {["🔥 All games", "⚡ Reaction", "🧠 Memory", "🎯 Precision", "🏆 Tournament"].map((c, i) => (
-              <span key={c} style={{ whiteSpace: "nowrap", padding: "8px 14px", borderRadius: 999, fontSize: 13.5, fontWeight: 800, background: i === 0 ? "#f97316" : "rgba(255,255,255,.16)", color: i === 0 ? "#1c0a00" : "#ffffff", border: "1px solid rgba(255,255,255,.35)" }}>{c}</span>
+          <div style={{ display: "flex", gap: 8, marginTop: 20, overflowX: "auto", paddingBottom: 4 }} role="group" aria-label="Filter games by category">
+            {["All games", ...Array.from(new Set(GAME_CARDS.map(g => g.cat)))].map((c) => (
+              <button key={c} onClick={() => setChip(c)} aria-pressed={chip === c} style={{ whiteSpace: "nowrap", padding: "8px 14px", borderRadius: 999, fontSize: 13.5, fontWeight: 800, cursor: "pointer", fontFamily: "inherit", background: chip === c ? "#f97316" : "rgba(255,255,255,.16)", color: chip === c ? "#1c0a00" : "#ffffff", border: "1px solid rgba(255,255,255,.35)" }}>{CHIP_EMOJI[c] ?? "🎮"} {c}</button>
             ))}
           </div>
 
@@ -260,21 +286,7 @@ export default function AccountPage() {
             <a href="/hub" style={{ color: "#FCD34D", fontSize: 13.5, fontWeight: 800, textDecoration: "none" }}>All →</a>
           </div>
           <div className="games-grid">
-            {[
-              { href: "/games/stroop-rush", art: "⚡", name: "Stroop Rush", tag: "REACTION · 60S", badge: "STREAK ×5", grad: "linear-gradient(140deg,#7c3aed,#db2777)" },
-              { href: "/games/pattern-recall", art: "🧠", name: "Pattern Recall", tag: "MEMORY · LEVELS", badge: "ENDLESS", grad: "linear-gradient(140deg,#0f766e,#22c55e)" },
-              { href: "/games/perfect-timing", art: "🎯", name: "Perfect Timing", tag: "PRECISION · 1 TAP", badge: "BONUS ×4", grad: "linear-gradient(140deg,#ea580c,#dc2626)" },
-              { href: "/games/bubble-shooter", art: "🫧", name: "Bubble Shooter", tag: "ARCADE · AIM & POP", badge: "NEW", grad: "linear-gradient(140deg,#2563eb,#06b6d4,#ec4899)" },
-              { href: "/games/minesweeper", art: "💣", name: "Minesweeper", tag: "LOGIC · DODGE & CLEAR", badge: "NEW", grad: "linear-gradient(140deg,#334155,#ef4444)" },
-              { href: "/games/fruit-slash", art: "🍉", name: "Fruit Slash", tag: "ARCADE · SLICE & COMBO", badge: "NEW", grad: "linear-gradient(140deg,#16a34a,#f97316)" },
-              { href: "/games/maze-chase", art: "👾", name: "Maze Chase", tag: "ARCADE · MAZE RUN", badge: "NEW", grad: "linear-gradient(140deg,#312e81,#7c3aed,#eab308)" },
-              { href: "/games/math-sprint", art: "➗", name: "Math Sprint", tag: "ARITHMETIC · SPEED", badge: "NEW", grad: "linear-gradient(140deg,#2563eb,#7c3aed)" },
-              { href: "/games/odd-one-out", art: "🔍", name: "Odd One Out", tag: "SPOT IT · FOCUS", badge: "NEW", grad: "linear-gradient(140deg,#0d9488,#84cc16)" },
-              { href: "/games/snake", art: "🐍", name: "Snake", tag: "CLASSIC · SURVIVAL", badge: "NEW", grad: "linear-gradient(140deg,#14532d,#84cc16)" },
-              { href: "/games/trivia-quiz", art: "❓", name: "Trivia Quiz", tag: "QUIZ · KNOWLEDGE", badge: "NEW", grad: "linear-gradient(140deg,#9333ea,#0891b2)" },
-              { href: "/tournament", art: "🏆", name: "Tournament", tag: "WEEKLY · TOP 20", badge: "USDT PRIZES", grad: "linear-gradient(140deg,#b45309,#eab308)" },
-              { href: "/games/crash", art: "🚀", name: "Crash", tag: "STAKING · MULTIPLIER", badge: "COMING SOON", grad: "linear-gradient(140deg,#dc2626,#f97316)", sub: "Stake points · cash out before it crashes", soon: true },
-            ].map(g => (
+            {GAME_CARDS.filter(g => chip === "All games" || g.cat === chip).map(g => (
               <a key={g.href} href={g.href} style={{ textDecoration: "none", color: "#fafaf9", borderRadius: 18, overflow: "hidden", background: "linear-gradient(170deg,#4338CA,#6D28D9)", border: "1px solid rgba(255,255,255,.35)", display: "block" }}>
                 <div className="game-art" style={{ background: g.grad, position: "relative", display: "flex", alignItems: "center", justifyContent: "center" }}>
                   <span style={{ fontSize: 52, filter: "drop-shadow(0 6px 10px rgba(0,0,0,.45))" }}>{g.art}</span>
