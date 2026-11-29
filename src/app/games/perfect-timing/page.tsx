@@ -3,6 +3,7 @@
 import { useEffect, useReducer, useRef, useState } from "react";
 import AdSlot from "@/components/AdSlot";
 import ShareScore from "@/components/ShareScore";
+import GameLeaderboard from "@/components/GameLeaderboard";
 
 const ROUNDS = 10;
 const PERFECT_HALF = 2.5; // half-width of the gold core, in track units (0-100)
@@ -319,6 +320,7 @@ export default function PerfectTimingPage() {
       )}
 
       {mounted && phase === "done" && (
+        <>
         <div style={{ background: "#1c1917", border: "1px solid #292524", borderRadius: 18, padding: 22, marginTop: 20, textAlign: "center" }}>
           <div style={{ fontSize: 15, color: "#a8a29e", fontWeight: 700 }}>FINAL SCORE</div>
           <div style={{ fontSize: 52, fontWeight: 900, color: "#fb923c" }}>{g.score}</div>
@@ -345,6 +347,8 @@ export default function PerfectTimingPage() {
             <ShareScore game="Perfect Timing" score={g.score} />
           </div>
         </div>
+        <GameLeaderboard game="perfect_timing" />
+        </>
       )}
 
       <AdSlot placement="bottom" />
