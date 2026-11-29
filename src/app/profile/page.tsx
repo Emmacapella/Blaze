@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import PushToggle from "@/components/PushToggle";
 
 type BlazeUser = {
   id: string;
@@ -200,6 +201,9 @@ export default function ProfilePage() {
               {pwBusy ? "Changing…" : "Change password"}
             </button>
           </div>
+
+          {/* Push notifications (Part 21) — renders nothing until VAPID keys are set */}
+          <PushToggle />
 
           {/* Quick links — BC.Game-style grouped tappable rows */}
           <div style={{ borderRadius: 16, marginBottom: 14, border: "1px solid rgba(255,255,255,.35)", background: "rgba(255,255,255,.10)", overflow: "hidden" }}>
