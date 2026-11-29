@@ -82,6 +82,10 @@ export default function WalletPage() {
   const rateLine = `${conversion.points.toLocaleString()} pts = ${fmtRateNum(conversion.usdt)} USDT = ${conversion.mb.toLocaleString()} MB`;
   const recentTokens = tokenHistory.slice(0, 8);
   const availPct = balances && balances.total > 0 ? Math.round((balances.available / balances.total) * 100) : 0;
+  const gbInBlock = available % 552;
+  const gbToNext = 552 - gbInBlock;
+  const gbPct = Math.round((gbInBlock / 552) * 100);
+  const hasGb = available >= 552;
   const periodMs = period === "24h" ? 86_400_000 : period === "7d" ? 7 * 86_400_000 : period === "30d" ? 30 * 86_400_000 : null;
   const shownActivity = activity.filter((a) => {
     if (typeFilter === "tournament" ? a.label !== "Tournament prize" : typeFilter !== "all" && a.category !== typeFilter) return false;
@@ -200,7 +204,21 @@ export default function WalletPage() {
                 <span>● {balances.total > 0 ? 100 - availPct : 0}% pending</span>
               </div>
             </div>
-            <p style={{ color: "#ffedd5", fontSize: 12.5, margin: "12px 0 0" }}>Points come from your tokens — they land here ready to withdraw. See Tokens below.</p>
+                        {hasGb && (
+              <div style={{ fontWeight: 900, fontSize: 14.5, marginTop: 12 }}>
+                🎉 You have 1 GB ready — <a href="/payouts" style={{ color: "#FDE68A" }}>tap Withdraw</a>
+              </div>
+            )}
+            <div style={{ marginTop: 12 }}>
+              <div style={{ height: 8, borderRadius: 999, overflow: "hidden", background: "rgba(255,255,255,.25)" }}>
+                <div style={{ width: `${gbPct}%`, height: "100%", background: "linear-gradient(90deg,#FDE68A,#F59E0B)" }} />
+              </div>
+              <div style={{ display: "flex", justifyContent: "space-between", color: "#ffedd5", fontSize: 12, marginTop: 6, fontWeight: 700 }}>
+                <span>{gbToNext.toLocaleString()} pts to your next 1 GB</span>
+                <span>{gbPct}%</span>
+              </div>
+            </div>
+<p style={{ color: "#ffedd5", fontSize: 12.5, margin: "12px 0 0" }}>Points come from your tokens — they land here ready to withdraw. See Tokens below.</p>
             {balances.total === 0 && (
               <p style={{ color: "#FFEDD5", fontSize: 13, fontWeight: 700, margin: "8px 0 0" }}>
                 No points yet — <a href="/games/stroop-rush" style={{ color: "#FDE68A" }}>play a game</a> to earn tokens; they land here as points, ready to withdraw.
