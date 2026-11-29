@@ -180,7 +180,7 @@ export default function StroopRushPage() {
       <div style={{ textAlign: "center", marginTop: 18 }}>
         <div style={{ fontSize: 40 }}>⚡</div>
         <h1 style={{ margin: "4px 0", fontSize: 30 }}>Stroop Rush</h1>
-        <p style={{ color: "#d6d3d1", margin: 0 }}>Tap the <b>colour of the ink</b> — not the word. 60 seconds. 150 score = 1 token.</p>
+        <p style={{ color: "#d6d3d1", margin: 0 }}>Tap the <b>colour of the ink</b> — not the word. 60 seconds. 100 score = 1 token.</p>
       </div>
 
       {!mounted && (
