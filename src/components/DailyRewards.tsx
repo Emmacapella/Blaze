@@ -23,6 +23,16 @@ type Mission = {
   reward: number;
 };
 
+type Challenge = {
+  game: string;
+  label: string;
+  target: number;
+  best: number;
+  complete: boolean;
+  claimed: boolean;
+  reward: number;
+};
+
 type RewardsState = {
   date: string;
   daily: {
@@ -33,6 +43,7 @@ type RewardsState = {
     claimedAmount: number | null;
     table: number[];
   };
+  challenge?: Challenge;
   missions: Mission[];
 };
 
@@ -184,6 +195,47 @@ export default function DailyRewards() {
 
       <div style={{ marginTop: 16, borderTop: "1px solid rgba(255,255,255,.25)", paddingTop: 12 }}>
         <div style={{ fontSize: 15.5, fontWeight: 800, marginBottom: 8 }}>⭐ Today&apos;s missions</div>
+        {state.challenge && (() => {
+          const c = state.challenge;
+          const pct = Math.max(0, Math.min(100, Math.round((c.best / c.target) * 100)));
+          return (
+            <div style={{
+              display: "flex", alignItems: "center", gap: 12, borderRadius: 14, padding: "12px",
+              marginBottom: 10, background: "linear-gradient(90deg,#F59E0B,#EF4444)",
+              border: "2px solid #FDE68A", boxShadow: "0 6px 18px rgba(0,0,0,.3)",
+            }}>
+              <div style={{ fontSize: 26, lineHeight: 1 }}>⭐</div>
+              <div style={{ flex: 1, minWidth: 140 }}>
+                <div style={{ fontSize: 14.5, fontWeight: 800 }}>
+                  Today&apos;s challenge — score {c.target.toLocaleString()}+ on {c.label} <span style={{ color: "#FEF3C7" }}>· +{c.reward} tokens</span>
+                </div>
+                <div style={{ height: 7, borderRadius: 99, background: "rgba(0,0,0,.3)", margin: "6px 0 4px", overflow: "hidden" }}>
+                  <div style={{ height: "100%", width: `${pct}%`, background: "#fff", borderRadius: 99 }} />
+                </div>
+                <div style={{ fontSize: 11.5, color: "#FEF3C7", fontWeight: 700 }}>
+                  Best today: {c.best.toLocaleString()} / {c.target.toLocaleString()}
+                </div>
+              </div>
+              {c.claimed ? (
+                <span style={{ fontSize: 13, fontWeight: 800, color: "#FEF3C7", whiteSpace: "nowrap" }}>✓ Claimed</span>
+              ) : c.complete ? (
+                <button
+                  onClick={() => claim({ type: "mission", id: "challenge" }, "challenge")}
+                  disabled={busy !== null}
+                  style={{
+                    background: "#fff", color: "#B91C1C", border: "none", cursor: busy ? "wait" : "pointer",
+                    fontWeight: 800, fontSize: 13.5, padding: "8px 16px", borderRadius: 999, whiteSpace: "nowrap",
+                    boxShadow: "0 3px 10px rgba(0,0,0,.25)",
+                  }}
+                >
+                  {busy === "challenge" ? "Claiming…" : "Claim"}
+                </button>
+              ) : (
+                <span style={{ fontSize: 12.5, fontWeight: 700, color: "#FEF3C7", whiteSpace: "nowrap" }}>{c.best.toLocaleString()} / {c.target.toLocaleString()}</span>
+              )}
+            </div>
+          );
+        })()}
         {missions.map((m) => {
           const pct = Math.max(0, Math.min(100, Math.round((m.progress / m.target) * 100)));
           const progressText = m.unit === "score"

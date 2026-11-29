@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getTokenSettlement } from "@/lib/accounts";
+import { GAMES, type GameKey } from "@/lib/games";
 
 // Part 20 — Streaks & Missions (Emmanuel, 29 Nov 2026).
 //
@@ -8,6 +9,8 @@ import { getTokenSettlement } from "@/lib/accounts";
 //     "daily:<UTC date>"            e.g. "daily:2026-11-29"
 //   - Mission claims are tokens_ledger rows whose source_ref marker is
 //     "mission:<mission id>:<UTC date>" e.g. "mission:play5:2026-11-29"
+//   - The daily featured challenge uses mission id "challenge" with the
+//     same marker shape; its game/target rotate by UTC day (see below).
 //   - Mission progress is computed from today's game_scores rows.
 // The streak itself is derived from the DATES of past daily-claim rows —
 // there is no stored counter anywhere.
@@ -53,15 +56,39 @@ function addUtcDays(dateStr: string, days: number): string {
   return utcDateStr(d);
 }
 
+// ---------- Daily featured challenge ----------
+// Each UTC day features ONE game, rotating deterministically through all
+// games in src/lib/games.ts: index = (1-based day-of-year) mod (game
+// count), in GAMES key order. The challenge is to reach a target score in
+// that game TODAY; the target is the game's tokenDivisor x 30 (a score
+// worth 30 tokens — half the per-play max), computed from games.ts, never
+// hardcoded per game. Reward: 30 tokens, claimed through the normal
+// mission claim flow with marker "mission:challenge:<UTC date>".
+export const CHALLENGE_ID = "challenge";
+export const CHALLENGE_REWARD = 30;
+export const CHALLENGE_TARGET_TOKENS = 30;
+
+export type ChallengeDef = { game: GameKey; label: string; target: number };
+
+export function featuredChallenge(dateStr: string): ChallengeDef {
+  const keys = Object.keys(GAMES) as GameKey[];
+  const startOfYear = Date.UTC(Number(dateStr.slice(0, 4)), 0, 1);
+  const dayMs = new Date(`${dateStr}T00:00:00.000Z`).getTime();
+  const dayOfYear = Math.floor((dayMs - startOfYear) / 86400_000) + 1; // 1-based
+  const game = keys[dayOfYear % keys.length];
+  const cfg = GAMES[game];
+  return { game, label: cfg.label, target: cfg.tokenDivisor * CHALLENGE_TARGET_TOKENS };
+}
+
 export function dailyMarker(dateStr: string): string {
   return `daily:${dateStr}`;
 }
 
-export function missionMarker(id: MissionId, dateStr: string): string {
+export function missionMarker(id: string, dateStr: string): string {
   return `mission:${id}:${dateStr}`;
 }
 
-type RewardsConfig = { dailyTable: number[]; missionRewards: Record<MissionId, number> };
+type RewardsConfig = { dailyTable: number[]; missionRewards: Record<MissionId, number>; challengeReward: number };
 
 function numArray(v: unknown): number[] | null {
   if (!Array.isArray(v)) return null;
@@ -84,6 +111,7 @@ export async function getRewardsConfig(svc: SupabaseClient): Promise<RewardsConf
       play3games: MISSIONS[1].fallbackReward,
       score2000: MISSIONS[2].fallbackReward,
     },
+    challengeReward: CHALLENGE_REWARD,
   };
   const { data } = await svc
     .from("admin_settings").select("value").eq("key", "daily_rewards").maybeSingle();
@@ -114,6 +142,8 @@ export async function getRewardsConfig(svc: SupabaseClient): Promise<RewardsConf
     const n = missions[m.id] ?? v[m.id];
     if (typeof n === "number" && Number.isFinite(n) && n > 0) cfg.missionRewards[m.id] = Math.floor(n);
   }
+  const ch = missions[CHALLENGE_ID] ?? v[CHALLENGE_ID];
+  if (typeof ch === "number" && Number.isFinite(ch) && ch > 0) cfg.challengeReward = Math.floor(ch);
   return cfg;
 }
 
@@ -135,6 +165,16 @@ export type MissionState = {
   reward: number;
 };
 
+export type ChallengeState = {
+  game: GameKey;
+  label: string;
+  target: number;
+  best: number; // caller's best score in the featured game today
+  complete: boolean;
+  claimed: boolean;
+  reward: number;
+};
+
 export type RewardsState = {
   date: string; // UTC date the state describes
   daily: {
@@ -145,6 +185,7 @@ export type RewardsState = {
     claimedAmount: number | null; // tokens actually paid today, if claimed
     table: number[]; // the 7-day bonus table in effect
   };
+  challenge: ChallengeState;
   missions: MissionState[];
 };
 
@@ -190,11 +231,11 @@ function streakFromDates(dates: Set<string>, today: string) {
   };
 }
 
-async function todaysMissionProgress(
+async function todaysScores(
   svc: SupabaseClient,
   userId: string,
   today: string,
-): Promise<Record<MissionId, number>> {
+): Promise<{ game: string; score: number }[]> {
   const start = `${today}T00:00:00.000Z`;
   const end = `${addUtcDays(today, 1)}T00:00:00.000Z`;
   const { data } = await svc
@@ -203,7 +244,10 @@ async function todaysMissionProgress(
     .eq("user_id", userId)
     .gte("created_at", start)
     .lt("created_at", end);
-  const rows = (data ?? []) as { game: string; score: number }[];
+  return (data ?? []) as { game: string; score: number }[];
+}
+
+function missionProgressFromScores(rows: { game: string; score: number }[]): Record<MissionId, number> {
   return {
     play5: rows.length,
     play3games: new Set(rows.map((r) => r.game)).size,
@@ -215,17 +259,17 @@ async function todaysClaimedMissions(
   svc: SupabaseClient,
   userId: string,
   today: string,
-): Promise<Set<MissionId>> {
+): Promise<Set<string>> {
   const { data } = await svc
     .from("tokens_ledger")
     .select("source_ref")
     .eq("user_id", userId)
     .like("source_ref", `mission:%:${today}`);
-  const out = new Set<MissionId>();
+  const out = new Set<string>();
   for (const row of data ?? []) {
     const ref = String(row.source_ref ?? "");
-    const id = ref.split(":")[1] as MissionId;
-    if (MISSIONS.some((m) => m.id === id)) out.add(id);
+    const id = ref.split(":")[1];
+    if (id && (MISSIONS.some((m) => m.id === id) || id === CHALLENGE_ID)) out.add(id);
   }
   return out;
 }
@@ -233,12 +277,17 @@ async function todaysClaimedMissions(
 export async function getRewardsState(svc: SupabaseClient, userId: string): Promise<RewardsState> {
   const today = utcDateStr(new Date());
   const cfg = await getRewardsConfig(svc);
-  const [claims, progress, claimedMissions] = await Promise.all([
+  const [claims, scores, claimedMissions] = await Promise.all([
     dailyClaimDates(svc, userId),
-    todaysMissionProgress(svc, userId, today),
+    todaysScores(svc, userId, today),
     todaysClaimedMissions(svc, userId, today),
   ]);
+  const progress = missionProgressFromScores(scores);
   const { streak, claimedToday, streakDayForToday } = streakFromDates(new Set(claims.keys()), today);
+  const chDef = featuredChallenge(today);
+  const chBest = scores
+    .filter((r) => r.game === chDef.game)
+    .reduce((max, r) => Math.max(max, Number(r.score) || 0), 0);
   return {
     date: today,
     daily: {
@@ -248,6 +297,15 @@ export async function getRewardsState(svc: SupabaseClient, userId: string): Prom
       claimedToday,
       claimedAmount: claimedToday ? claims.get(today) ?? null : null,
       table: cfg.dailyTable,
+    },
+    challenge: {
+      game: chDef.game,
+      label: chDef.label,
+      target: chDef.target,
+      best: chBest,
+      complete: chBest >= chDef.target,
+      claimed: claimedMissions.has(CHALLENGE_ID),
+      reward: cfg.challengeReward,
     },
     missions: MISSIONS.map((m) => {
       const p = progress[m.id];
@@ -321,15 +379,25 @@ export async function claimDaily(svc: SupabaseClient, userId: string): Promise<C
 }
 
 export async function claimMission(svc: SupabaseClient, userId: string, id: string): Promise<ClaimResult> {
+  const isChallenge = id === CHALLENGE_ID;
   const def = MISSIONS.find((m) => m.id === id);
-  if (!def) return { ok: false, status: 400, error: "Unknown mission" };
+  if (!def && !isChallenge) return { ok: false, status: 400, error: "Unknown mission" };
   const today = utcDateStr(new Date());
-  const marker = missionMarker(def.id, today);
+  const marker = missionMarker(id, today);
   if (await markerExists(svc, userId, marker)) {
-    return { ok: false, status: 409, error: "This mission reward is already claimed" };
+    return { ok: false, status: 409, error: isChallenge ? "Today's challenge reward is already claimed" : "This mission reward is already claimed" };
   }
   const state = await getRewardsState(svc, userId);
-  const mission = state.missions.find((m) => m.id === def.id);
+  if (isChallenge) {
+    if (!state.challenge.complete) {
+      return { ok: false, status: 400, error: "Challenge not complete yet" };
+    }
+    if (!(await insertRewardTokens(svc, userId, state.challenge.reward, marker))) {
+      return { ok: false, status: 500, error: "Could not credit tokens" };
+    }
+    return { ok: true, tokensAwarded: state.challenge.reward, state: await getRewardsState(svc, userId) };
+  }
+  const mission = state.missions.find((m) => m.id === def!.id);
   if (!mission || !mission.complete) {
     return { ok: false, status: 400, error: "Mission not complete yet" };
   }
