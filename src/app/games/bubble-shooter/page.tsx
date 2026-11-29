@@ -3,6 +3,7 @@
 import { useEffect, useReducer, useRef, useState } from "react";
 import AdSlot from "@/components/AdSlot";
 import ShareScore from "@/components/ShareScore";
+import GameLeaderboard from "@/components/GameLeaderboard";
 
 // Bubble Shooter — classic aim-and-shoot bubble matcher.
 // Grid of coloured bubbles hangs from the top (hex-offset rows, 8 cols).
@@ -697,6 +698,8 @@ export default function BubbleShooterPage() {
           </div>
         </div>
       )}
+
+      <GameLeaderboard game="bubble_shooter" />
 
       <AdSlot placement="bottom" />
     </main>
