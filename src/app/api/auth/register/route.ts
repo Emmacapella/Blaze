@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createAnonSupabase, createServiceSupabase } from "@/lib/supabase";
-import { deviceConflict, pointsSummary, recordDevice } from "@/lib/accounts";
+import { pointsSummary, recordDevice } from "@/lib/accounts";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +29,21 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "An account with this email already exists. Log in instead." }, { status: 409 });
   }
 
+  // One device, one account — checked BEFORE anything is created
+  // (Emmanuel's rule, 29 Nov 2026): registration on a device already
+  // bound to an account is simply blocked; no account exists yet,
+  // so there is nothing to ban or flag.
+  if (fingerprint) {
+    const { data: boundDevice } = await svc
+      .from("devices").select("user_id").eq("fingerprint_hash", fingerprint).maybeSingle();
+    if (boundDevice) {
+      return NextResponse.json(
+        { error: "This device is already linked to another Blaze account." },
+        { status: 403 },
+      );
+    }
+  }
+
   const { data, error } = await svc.auth.admin.createUser({
     email, password, email_confirm: true,
     user_metadata: { display_name: displayName, country },
@@ -37,17 +52,6 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: error?.message ?? "Could not create the account." }, { status: 400 });
   }
   const user = data.user;
-
-  if (await deviceConflict(svc, fingerprint, user.id)) {
-    await svc.from("profiles").upsert({
-      id: user.id, email, display_name: displayName, country,
-      flagged: true, flag_reason: "Device already linked to another account",
-    });
-    return NextResponse.json(
-      { error: "This device is already linked to another Blaze account. Your account has been flagged for review." },
-      { status: 403 },
-    );
-  }
 
   const { error: upErr } = await svc.from("profiles").upsert({ id: user.id, email, display_name: displayName, country });
   if (upErr) return NextResponse.json({ error: upErr.message }, { status: 500 });

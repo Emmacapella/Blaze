@@ -17,6 +17,9 @@ export async function POST(req: Request) {
   const user = await userFromToken(svc, token);
   if (!user) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
 
+  const { data: gate } = await svc.from("profiles").select("flagged").eq("id", user.id).maybeSingle();
+  if (gate?.flagged) return NextResponse.json({ error: "This account has been suspended." }, { status: 403 });
+
   const body = await req.json().catch(() => ({}));
   const currentPassword = String(body.currentPassword ?? "");
   const newPassword = String(body.newPassword ?? "");

@@ -20,6 +20,7 @@ export async function GET(req: Request) {
     .eq("id", user.id)
     .maybeSingle();
   if (!profile) return NextResponse.json({ error: "Profile not found" }, { status: 404 });
+  if (profile.flagged) return NextResponse.json({ error: "This account has been suspended." }, { status: 403 });
   await settleTokens(svc, user.id);
   return NextResponse.json({
     user: { id: profile.id, email: profile.email, displayName: profile.display_name, country: profile.country, flagged: profile.flagged, createdAt: profile.created_at },
