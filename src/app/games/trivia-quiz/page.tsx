@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import AdSlot from "@/components/AdSlot";
+import ShareScore from "@/components/ShareScore";
 
 type Category = "Football" | "Music" | "Nigeria" | "World" | "Science" | "Movies";
 interface Q { c: Category; q: string; a: string; w: [string, string, string]; }
@@ -398,9 +399,10 @@ export default function TriviaQuizPage() {
             {save.status === "guest" && <span style={{ color: "#facc15" }}>You played as a guest, so this score wasn't banked. <a href="/account" style={{ color: "#fb923c", fontWeight: 800 }}>Sign in</a> to earn points.</span>}
             {save.status === "error" && <span style={{ color: "#f87171" }}>Score couldn't be saved: {save.message}</span>}
           </div>
-          <div style={{ display: "flex", gap: 10, justifyContent: "center", marginTop: 18 }}>
+          <div style={{ display: "flex", gap: 10, justifyContent: "center", alignItems: "center", flexWrap: "wrap", marginTop: 18 }}>
             <button onClick={start} aria-label="Play again" style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, padding: "12px 26px", borderRadius: 11, cursor: "pointer" }}>Play again</button>
             <a href="/tournament" aria-label="Go to tournament" style={{ background: "#292524", color: "#fafaf9", fontWeight: 800, padding: "12px 22px", borderRadius: 11, textDecoration: "none" }}>Tournament</a>
+            <ShareScore game="Trivia Quiz" score={score} />
           </div>
         </div>
       )}
