@@ -36,8 +36,14 @@ export type Guarded = { svc: SupabaseClient; user: User; settings: WagerSettings
 /**
  * Identity + flagged + kill-switch check for EVERY wagering endpoint.
  * Identity comes only from the verified Bearer token.
+ *
+ * Kill-switch semantics (owner decision, 29 Nov 2026): flipping
+ * wager.enabled off stops NEW bets (bet / step routes use the default
+ * guard). Exits and reads — cashout, state, history, seeds — pass
+ * { allowWhenDisabled: true } so a player already in a round is never
+ * trapped by an emergency stop.
  */
-export async function wagerGuard(req: Request): Promise<{ ok: true; g: Guarded } | { ok: false; res: NextResponse }> {
+export async function wagerGuard(req: Request, opts: { allowWhenDisabled?: boolean } = {}): Promise<{ ok: true; g: Guarded } | { ok: false; res: NextResponse }> {
   const fail = (error: string, status: number) => ({ ok: false as const, res: NextResponse.json({ error }, { status }) });
   const svc = createServiceSupabase();
   if (!svc) return fail("Not configured", 503);
@@ -49,7 +55,7 @@ export async function wagerGuard(req: Request): Promise<{ ok: true; g: Guarded }
   if (!profile) return fail("Profile not found", 404);
   if (profile.flagged) return fail("Account flagged for review", 403);
   const settings = await getWagerSettings(svc);
-  if (!settings.enabled) return fail("Wagering is temporarily unavailable", 503);
+  if (!settings.enabled && !opts.allowWhenDisabled) return fail("Wagering is temporarily unavailable", 503);
   return { ok: true, g: { svc, user, settings } };
 }
 

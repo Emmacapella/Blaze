@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 // at the moment this request arrived — never from anything the client shows.
 export async function POST(req: Request) {
   const arrivedAt = Date.now(); // captured before any await: auth latency must not cost the player
-  const guard = await wagerGuard(req);
+  const guard = await wagerGuard(req, { allowWhenDisabled: true });
   if (!guard.ok) return guard.res;
   const { svc, user, settings } = guard.g;
   const rl = rateLimit(`wager:cashout:${user.id}`, 30, 10_000);

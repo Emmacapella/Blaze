@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 // and the server clock. This is what the Crash screen polls while a round runs.
 export async function GET(req: Request) {
   const arrivedAt = Date.now();
-  const guard = await wagerGuard(req);
+  const guard = await wagerGuard(req, { allowWhenDisabled: true });
   if (!guard.ok) return guard.res;
   const { svc, user, settings } = guard.g;
   const game = new URL(req.url).searchParams.get("game") as WagerGame;

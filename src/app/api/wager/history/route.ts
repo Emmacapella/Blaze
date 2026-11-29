@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 // derived result. A live round's result is never included.
 export async function GET(req: Request) {
   const arrivedAt = Date.now();
-  const guard = await wagerGuard(req);
+  const guard = await wagerGuard(req, { allowWhenDisabled: true });
   if (!guard.ok) return guard.res;
   const { svc, user, settings } = guard.g;
 

@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 // Reveals the old server seed and activates a fresh pair. Refused while a
 // round is live (the live round's outcome still depends on the old seed).
 export async function POST(req: Request) {
-  const guard = await wagerGuard(req);
+  const guard = await wagerGuard(req, { allowWhenDisabled: true });
   if (!guard.ok) return guard.res;
   const { svc, user } = guard.g;
   const rl = rateLimit(`wager:rotate:${user.id}`, 10, 60_000);

@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 // Active seed pair for the signed-in player. The server seed itself is never
 // returned while active — only its SHA-256 hash.
 export async function GET(req: Request) {
-  const guard = await wagerGuard(req);
+  const guard = await wagerGuard(req, { allowWhenDisabled: true });
   if (!guard.ok) return guard.res;
   const { svc, user } = guard.g;
   const seed = await ensureSeeds(svc, user.id);

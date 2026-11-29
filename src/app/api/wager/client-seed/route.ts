@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 // seed is rotated too (old one revealed) — standard practice; with no bets a
 // plain update is enough.
 export async function POST(req: Request) {
-  const guard = await wagerGuard(req);
+  const guard = await wagerGuard(req, { allowWhenDisabled: true });
   if (!guard.ok) return guard.res;
   const { svc, user } = guard.g;
   const rl = rateLimit(`wager:cseed:${user.id}`, 10, 60_000);
