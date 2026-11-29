@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import AdSlot from "@/components/AdSlot";
+import DailyRewards from "@/components/DailyRewards";
 
 const COUNTRIES = [
   "Nigeria","Ghana","Kenya","South Africa","United States","United Kingdom",
@@ -239,6 +240,11 @@ export default function AccountPage() {
           {tokens.pending > 0 && (
             <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid rgba(255,255,255,.35)", color: "#FDE68A", fontSize: 12.5, fontWeight: 700 }}>🪙 {tokens.pending} tokens awaiting conversion</div>
           )}
+          </div>
+
+          {/* Daily rewards — streaks & missions (Part 20 component) */}
+          <div style={{ marginTop: 16 }}>
+            <DailyRewards />
           </div>
 
           {/* Category chips */}
