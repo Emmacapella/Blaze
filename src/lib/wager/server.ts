@@ -32,7 +32,7 @@ export async function getWagerSettings(svc: SupabaseClient): Promise<WagerSettin
     minStake: posInt(v.min_stake, 10),
     maxStake: posInt(v.max_stake, 1000),
     maxPayoutPoints: posInt(v.max_payout_points, 10000),
-    bettingSeconds: posInt(v.betting_seconds, 6),
+    bettingSeconds: posInt(v.betting_seconds, 10),
     crashMaxCents: posInt(v.crash_max_cents, 100000),
   };
 }
