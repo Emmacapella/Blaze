@@ -262,6 +262,10 @@ export default function AccountPage() {
               { href: "/games/minesweeper", art: "💣", name: "Minesweeper", tag: "LOGIC · DODGE & CLEAR", badge: "NEW", grad: "linear-gradient(140deg,#334155,#ef4444)" },
               { href: "/games/fruit-slash", art: "🍉", name: "Fruit Slash", tag: "ARCADE · SLICE & COMBO", badge: "NEW", grad: "linear-gradient(140deg,#16a34a,#f97316)" },
               { href: "/games/maze-chase", art: "👾", name: "Maze Chase", tag: "ARCADE · MAZE RUN", badge: "NEW", grad: "linear-gradient(140deg,#312e81,#7c3aed,#eab308)" },
+              { href: "/games/math-sprint", art: "➗", name: "Math Sprint", tag: "ARITHMETIC · SPEED", badge: "NEW", grad: "linear-gradient(140deg,#2563eb,#7c3aed)" },
+              { href: "/games/odd-one-out", art: "🔍", name: "Odd One Out", tag: "SPOT IT · FOCUS", badge: "NEW", grad: "linear-gradient(140deg,#0d9488,#84cc16)" },
+              { href: "/games/snake", art: "🐍", name: "Snake", tag: "CLASSIC · SURVIVAL", badge: "NEW", grad: "linear-gradient(140deg,#14532d,#84cc16)" },
+              { href: "/games/trivia-quiz", art: "❓", name: "Trivia Quiz", tag: "QUIZ · KNOWLEDGE", badge: "NEW", grad: "linear-gradient(140deg,#9333ea,#0891b2)" },
               { href: "/tournament", art: "🏆", name: "Tournament", tag: "WEEKLY · TOP 20", badge: "USDT PRIZES", grad: "linear-gradient(140deg,#b45309,#eab308)" },
               { href: "/games/crash", art: "🚀", name: "Crash", tag: "STAKING · MULTIPLIER", badge: "COMING SOON", grad: "linear-gradient(140deg,#dc2626,#f97316)", sub: "Stake points · cash out before it crashes", soon: true },
             ].map(g => (
