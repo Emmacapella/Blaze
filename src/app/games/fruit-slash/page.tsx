@@ -3,6 +3,7 @@
 import { useEffect, useReducer, useRef, useState } from "react";
 import AdSlot from "@/components/AdSlot";
 import ShareScore from "@/components/ShareScore";
+import GameLeaderboard from "@/components/GameLeaderboard";
 
 // Fruit Slash — Fruit-Ninja-style canvas slasher.
 // Fruits launch from the bottom with gravity + spin; the player slices by
@@ -571,6 +572,8 @@ export default function FruitSlashPage() {
           </div>
         </div>
       )}
+
+      {mounted && <GameLeaderboard game="fruit_slash" />}
 
       <AdSlot placement="bottom" />
     </main>
