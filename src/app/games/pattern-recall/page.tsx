@@ -3,6 +3,7 @@
 import { useEffect, useReducer, useRef, useState } from "react";
 import AdSlot from "@/components/AdSlot";
 import ShareScore from "@/components/ShareScore";
+import GameLeaderboard from "@/components/GameLeaderboard";
 
 // Pattern Recall — ported from the Part 5 prototype (public/parts/pattern-recall.html).
 // Exact prototype rules: 4 pads, the sequence grows by one each level and
@@ -387,6 +388,8 @@ export default function PatternRecallPage() {
           </div>
         </div>
       )}
+
+      <GameLeaderboard game="pattern_recall" />
       </>)}
 
       <AdSlot placement="bottom" />
