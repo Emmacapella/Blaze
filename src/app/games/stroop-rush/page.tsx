@@ -3,6 +3,7 @@
 import { useEffect, useReducer, useRef, useState } from "react";
 import AdSlot from "@/components/AdSlot";
 import ShareScore from "@/components/ShareScore";
+import GameLeaderboard from "@/components/GameLeaderboard";
 
 const COLORS = [
   { name: "RED", hex: "#ef4444" },
@@ -257,6 +258,8 @@ export default function StroopRushPage() {
           </div>
         </div>
       )}
+
+      <GameLeaderboard game="stroop_rush" />
 
       <AdSlot placement="bottom" />
     </main>
