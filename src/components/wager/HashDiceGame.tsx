@@ -599,12 +599,17 @@ export default function HashDiceGame({ onBalance }: { onBalance: (n: number) => 
           <span style={{ color: "#a8a29e", fontSize: 12, fontWeight: 700 }}>Last 20 · full history in Profile</span>
         </div>
         {history.length === 0 && <div style={{ color: "#a8a29e" }}>No bets yet.</div>}
-        <div style={{ display: "grid", gap: 6, maxHeight: 660, overflowY: "auto", overscrollBehavior: "contain", paddingRight: 4 }}>
+        {/* Box height is sized FROM the row: rows are single-line by
+            construction (nowrap + fixed 24px line height + 8px vertical
+            padding = exactly 40px per row at ANY width), so
+            15 rows x 40px + 14 gaps x 6px = 684px shows exactly 15 bets;
+            rows 16-20 scroll inside the box. */}
+        <div style={{ display: "grid", gap: 6, maxHeight: 684, overflowY: "auto", overscrollBehavior: "contain", paddingRight: 4 }}>
           {history.slice(0, 20).map((b) => (
             <div key={b.id} style={{ background: "#0c0a09", borderRadius: 10, padding: "8px 12px" }}>
-              <button type="button" onClick={() => setOpenBet(openBet === b.id ? null : b.id)} aria-expanded={openBet === b.id} style={{ all: "unset", cursor: "pointer", display: "flex", justifyContent: "space-between", width: "100%", fontWeight: 800, gap: 8 }}>
-                <span>{b.state === "cashed_out" ? "✅" : b.state === "placed" ? "⏳" : "💥"} {b.stake} pts · {b.params?.side === "high" ? "High" : "Low"} @ {((b.params?.targetCents ?? 0) / 100).toFixed(2)}× → {pad5(b.result?.roll ?? 0)}</span>
-                <span style={{ color: b.payout > 0 ? "#22c55e" : "#ef4444" }}>{b.state === "placed" ? "open" : b.payout > 0 ? `+${b.payout - b.stake}` : `-${b.stake}`}</span>
+              <button type="button" onClick={() => setOpenBet(openBet === b.id ? null : b.id)} aria-expanded={openBet === b.id} style={{ all: "unset", cursor: "pointer", display: "flex", justifyContent: "space-between", width: "100%", fontWeight: 800, gap: 8, whiteSpace: "nowrap", overflow: "hidden", lineHeight: "24px" }}>
+                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>{b.state === "cashed_out" ? "✅" : b.state === "placed" ? "⏳" : "💥"} {b.stake} pts · {b.params?.side === "high" ? "High" : "Low"} @ {((b.params?.targetCents ?? 0) / 100).toFixed(2)}× → {pad5(b.result?.roll ?? 0)}</span>
+                <span style={{ color: b.payout > 0 ? "#22c55e" : "#ef4444", flexShrink: 0 }}>{b.state === "placed" ? "open" : b.payout > 0 ? `+${b.payout - b.stake}` : `-${b.stake}`}</span>
               </button>
               {openBet === b.id && (
                 <div style={{ fontSize: 12, color: "#d6d3d1", marginTop: 8, display: "grid", gap: 3, wordBreak: "break-all" }}>
