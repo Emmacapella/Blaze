@@ -51,4 +51,9 @@ export const sfx = {
   crash() {
     tone(300, 46, 0.4, "sawtooth", 0.13);
   },
+  flip() {
+    // A coin spinning up and settling: quick rising sweep, then a ping.
+    tone(500, 1400, 0.16, "triangle", 0.1);
+    tone(1560, 1560, 0.07, "sine", 0.08, 0.17);
+  },
 };

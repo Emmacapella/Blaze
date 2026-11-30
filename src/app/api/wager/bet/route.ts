@@ -60,6 +60,16 @@ export async function POST(req: Request) {
     }
   }
 
+
+  if (game === "coin_flip") {
+    // The player's call for flip 0; later flips arrive via /api/wager/step.
+    const p = (body.params ?? {}) as Record<string, unknown>;
+    if (p.choice !== "heads" && p.choice !== "tails") {
+      return NextResponse.json({ error: "Pick heads or tails" }, { status: 400 });
+    }
+    params.choice = p.choice;
+  }
+
   await ensureSeeds(svc, user.id);
 
   // Crash bets land on the SHARED round schedule: the place_crash_bet()

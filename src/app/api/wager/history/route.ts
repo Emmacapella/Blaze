@@ -16,8 +16,14 @@ export async function GET(req: Request) {
   if (!guard.ok) return guard.res;
   const { svc, user, settings } = guard.g;
 
-  const { data } = await svc.from("bets").select("*").eq("user_id", user.id)
+  // Optional ?game= filter (e.g. ?game=coinflip from the Coin Flip page —
+  // the stored game key is coin_flip; accept both spellings).
+  const gameParam = new URL(req.url).searchParams.get("game");
+  const gameFilter = gameParam === "coinflip" ? "coin_flip" : gameParam;
+  let query = svc.from("bets").select("*").eq("user_id", user.id)
     .order("created_at", { ascending: false }).limit(50);
+  if (gameFilter) query = query.eq("game", gameFilter);
+  const { data } = await query;
   let bets = (data ?? []) as BetRow[];
   // Finalise any open bet whose outcome point has passed (disconnect case).
   bets = await Promise.all(bets.map((b) => (b.state === "placed" ? advanceBet(svc, b, settings, { nowMs: arrivedAt }) : b)));
@@ -48,5 +54,6 @@ export async function GET(req: Request) {
       b.round_id != null ? roundInfo.get(b.round_id) ?? null : null,
     )),
     balance: await availableBalance(svc, user.id),
+    limits: { minStake: settings.minStake, maxStake: settings.maxStake, maxPayout: settings.maxPayoutPoints },
   });
 }
