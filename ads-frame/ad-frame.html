@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Advertisement</title>
+<style>html,body{margin:0;padding:0;overflow:hidden;background:transparent}</style>
+</head>
+<body>
+<script>
+(function () {
+  "use strict";
+  // Blaze ad frame (Part 8). This page contains NOTHING but one ad unit.
+  // SYNC NOTE: this file is the ads-frame/ copy, deployed as the separate
+  // "blaze-ads" Vercel project (its own origin — see frameBase in
+  // src/lib/ads.ts). The SOURCE OF TRUTH is public/ad-frame.html in this
+  // repo; keep the two files' behaviour identical — edit the public/ file
+  // first, then copy it over this one (preserving this note).
+  // It exists because Adsterra will not fill ads inside a srcDoc iframe:
+  // that document has an opaque origin (about:srcdoc) and an empty
+  // referrer, so the network cannot verify the approved domain. Served
+  // from Blaze's own domain, this frame's document has a real https URL
+  // and the embedding page as its referrer. AdSlot always loads it inside
+  // a sandbox="allow-scripts" iframe, so nothing here can touch the
+  // parent page, navigate it, or open popups.
+  //
+  // Parameters (query string, set by AdSlot from the validated ads config
+  // only — and re-validated here with the same strict rules as
+  // src/lib/ads.ts; anything invalid renders NOTHING):
+  //   ?type=banner&key=<unit key>&w=<width>&h=<height>
+  //   ?type=native&script=<script URL>&container=<container div id>
+  var q = new URLSearchParams(location.search);
+  var KEY_RE = /^[a-zA-Z0-9]{8,64}$/;
+  var CONTAINER_RE = /^[a-zA-Z0-9_-]{1,80}$/;
+  function dim(name, fallback, max) {
+    var n = parseInt(q.get(name), 10);
+    return isFinite(n) && n >= 10 && n <= max ? n : fallback;
+  }
+  var type = q.get("type");
+  if (type === "banner") {
+    var key = q.get("key") || "";
+    if (!KEY_RE.test(key)) return;
+    window.atOptions = {
+      key: key,
+      format: "iframe",
+      height: dim("h", 250, 400),
+      width: dim("w", 300, 1000),
+      params: {}
+    };
+    var s = document.createElement("script");
+    s.type = "text/javascript";
+    s.src = "https://www.highperformanceformat.com/" + key + "/invoke.js";
+    document.body.appendChild(s);
+  } else if (type === "native") {
+    var script = q.get("script") || "";
+    var container = q.get("container") || "";
+    var scriptOk =
+      (script.indexOf("https://") === 0 || script.indexOf("//") === 0) &&
+      !/["'<>\s]/.test(script);
+    if (!scriptOk || !CONTAINER_RE.test(container)) return;
+    var d = document.createElement("div");
+    d.id = container;
+    document.body.appendChild(d);
+    var ns = document.createElement("script");
+    ns.async = true;
+    ns.setAttribute("data-cfasync", "false");
+    ns.src = script;
+    document.body.appendChild(ns);
+  }
+  // Any other or missing type renders nothing.
+})();
+</script>
+</body>
+</html>
