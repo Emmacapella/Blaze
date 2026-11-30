@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ad test — temporary diagnostic page (Part 8)</title>
+</head>
+<body>
+<!-- TEMPORARY DIAGNOSTIC PAGE — Part 8 A/B test. The three Adsterra
+     snippets below are pasted EXACTLY as issued (unit keys from the live
+     ads settings), directly in the page body: no iframe, no sandbox, no
+     Blaze code around them. Remove this file once the diagnosis lands. -->
+
+<!-- Banner 728x90 (top desktop) -->
+<script type="text/javascript">
+	atOptions = {
+		'key' : '93ccce8339c3f250234956e41f0cbf42',
+		'format' : 'iframe',
+		'height' : 90,
+		'width' : 728,
+		'params' : {}
+	};
+</script>
+<script type="text/javascript" src="//www.highperformanceformat.com/93ccce8339c3f250234956e41f0cbf42/invoke.js"></script>
+
+<!-- Banner 300x250 (stack desktop) -->
+<script type="text/javascript">
+	atOptions = {
+		'key' : 'c7b037b30bb8435ab22efe4c126f15ab',
+		'format' : 'iframe',
+		'height' : 250,
+		'width' : 300,
+		'params' : {}
+	};
+</script>
+<script type="text/javascript" src="//www.highperformanceformat.com/c7b037b30bb8435ab22efe4c126f15ab/invoke.js"></script>
+
+<!-- Native banner -->
+<script async="async" data-cfasync="false" src="//bauval.org/21/f38ed7fcea4736201e9f9af1a89e93b4"></script>
+<div id="container-f38ed7fcea4736201e9f9af1a89e93b4"></div>
+
+</body>
+</html>
