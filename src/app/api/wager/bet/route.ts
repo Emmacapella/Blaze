@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { rateLimit } from "@/lib/rateLimit";
 import { MAX_AUTO_CASHOUT_CENTS, MIN_AUTO_CASHOUT_CENTS } from "@/lib/wager/crash";
+import { MAX_TARGET_CENTS, MIN_TARGET_CENTS } from "@/lib/wager/limbo";
 import {
-  LIVE_GAMES, WAGER_GAMES, advanceBet, availableBalance, betView, ensureRounds, ensureSeeds, readJson, rpcError, wagerGuard,
+  LIVE_GAMES, WAGER_GAMES, advanceBet, availableBalance, betView, ensureDoubleRounds, ensureRounds, ensureSeeds, readJson, rpcError, wagerGuard,
   type BetRow, type WagerGame,
 } from "@/lib/wager/server";
 
@@ -60,7 +61,68 @@ export async function POST(req: Request) {
     }
   }
 
+  if (game === "limbo") {
+    // The player's target payout, normalised to integer cents. The client
+    // sends params.targetCents (preferred) or params.target as a multiplier;
+    // the roll and the payout are never taken from the client.
+    const p = (body.params ?? {}) as Record<string, unknown>;
+    let cents: number | null = null;
+    if (typeof p.targetCents === "number") cents = p.targetCents;
+    else if (p.target !== undefined && p.target !== null && p.target !== "") {
+      const x = Number(p.target);
+      if (Number.isFinite(x)) cents = Math.round(x * 100);
+    }
+    if (cents === null || !Number.isInteger(cents) || cents < MIN_TARGET_CENTS || cents > MAX_TARGET_CENTS) {
+      return NextResponse.json({ error: "Payout target must be between 1.01x and 9999.99x" }, { status: 400 });
+    }
+    params.targetCents = cents;
+  }
+
+  if (game === "coin_flip") {
+    // The player's call for flip 0; later flips arrive via /api/wager/step.
+    const p = (body.params ?? {}) as Record<string, unknown>;
+    if (p.choice !== "heads" && p.choice !== "tails") {
+      return NextResponse.json({ error: "Pick heads or tails" }, { status: 400 });
+    }
+    params.choice = p.choice;
+  }
+
+  if (game === "double") {
+    const p = (body.params ?? {}) as Record<string, unknown>;
+    if (p.color !== "red" && p.color !== "black" && p.color !== "diamond") {
+      return NextResponse.json({ error: "Pick red, black or diamond" }, { status: 400 });
+    }
+    params.color = p.color;
+  }
+
   await ensureSeeds(svc, user.id);
+
+  // Double bets land on the CURRENTLY OPEN shared round only (no
+  // next-round queue): place_double_bet() resolves that round, debits
+  // and inserts atomically; one open bet per player per round.
+  if (game === "double") {
+    await ensureDoubleRounds(svc);
+    const { data, error } = await svc.rpc("place_double_bet", {
+      p_user: user.id, p_stake: stake, p_idem: idem, p_params: params,
+    });
+    if (error || !data) return rpcError(error?.message);
+    const out = data as { status: "created" | "replayed" | "active_exists"; bet: BetRow; round: number | null };
+    if (out.status === "active_exists") {
+      return NextResponse.json(
+        { error: "You already have a bet on that round", bet: betView(out.bet), round: out.round, balance: await availableBalance(svc, user.id) },
+        { status: 409 },
+      );
+    }
+    const settledBet = out.status === "replayed"
+      ? await advanceBet(svc, out.bet, settings, { nowMs: arrivedAt })
+      : out.bet;
+    return NextResponse.json({
+      bet: betView(settledBet),
+      round: out.round,
+      balance: await availableBalance(svc, user.id),
+      serverNow: Date.now(),
+    });
+  }
 
   // Crash bets land on the SHARED round schedule: the place_crash_bet()
   // function resolves the bettable round, debits and inserts atomically.
