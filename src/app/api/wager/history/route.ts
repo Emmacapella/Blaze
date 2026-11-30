@@ -18,10 +18,18 @@ export async function GET(req: Request) {
 
   // Optional ?game= filter (e.g. ?game=coinflip from the Coin Flip page —
   // the stored game key is coin_flip; accept both spellings).
-  const gameParam = new URL(req.url).searchParams.get("game");
+  const params = new URL(req.url).searchParams;
+  const gameParam = params.get("game");
   const gameFilter = gameParam === "coinflip" ? "coin_flip" : gameParam;
+  // Paging: default page is the historical latest-50 (in-game "My bets"
+  // lists rely on it); the Profile bet-history page walks the complete
+  // history with limit/offset. Limit is clamped to 1..100.
+  const limitRaw = Number.parseInt(params.get("limit") ?? "", 10);
+  const limit = Number.isFinite(limitRaw) ? Math.min(100, Math.max(1, limitRaw)) : 50;
+  const offsetRaw = Number.parseInt(params.get("offset") ?? "", 10);
+  const offset = Number.isFinite(offsetRaw) ? Math.max(0, offsetRaw) : 0;
   let query = svc.from("bets").select("*").eq("user_id", user.id)
-    .order("created_at", { ascending: false }).limit(50);
+    .order("created_at", { ascending: false }).range(offset, offset + limit - 1);
   if (gameFilter) query = query.eq("game", gameFilter);
   const { data } = await query;
   let bets = (data ?? []) as BetRow[];
@@ -47,12 +55,14 @@ export async function GET(req: Request) {
     }
   }
 
+  const views = bets.map((b) => betView(
+    b,
+    b.seed_id ? revealed.get(b.seed_id) ?? null : null,
+    b.round_id != null ? roundInfo.get(b.round_id) ?? null : null,
+  ));
   return NextResponse.json({
-    bets: bets.map((b) => betView(
-      b,
-      b.seed_id ? revealed.get(b.seed_id) ?? null : null,
-      b.round_id != null ? roundInfo.get(b.round_id) ?? null : null,
-    )),
+    bets: views,
+    page: { limit, offset, nextOffset: views.length === limit ? offset + limit : null },
     balance: await availableBalance(svc, user.id),
     limits: { minStake: settings.minStake, maxStake: settings.maxStake, maxPayout: settings.maxPayoutPoints },
   });

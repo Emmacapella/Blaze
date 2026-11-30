@@ -212,6 +212,7 @@ export default function ProfilePage() {
               ["/payouts", "💸", "#F59E0B", "Withdraw", "Data, naira or USDT"],
               ["/tournament", "🏆", "#A855F7", "Tournament", "Weekly top 20 leaderboard"],
               ["/account", "🎮", "#EC4899", "Games lobby", "All games"],
+              ["/profile/history", "🎲", "#22C55E", "Bet history", "Every staking bet you've placed"],
             ].map(([href, icon, color, label, sub], i) => (
               <a key={label} href={href} style={{ display: "flex", alignItems: "center", gap: 12, padding: "13px 16px", color: "#fff", textDecoration: "none", borderTop: i === 0 ? "none" : "1px solid rgba(255,255,255,.18)" }}>
                 <span style={{ width: 38, height: 38, borderRadius: "50%", background: color, display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 18, flexShrink: 0 }}>{icon}</span>
