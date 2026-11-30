@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createServiceSupabase } from "@/lib/supabase";
+import { DEFAULT_ADS_CONFIG, normalizeAdsConfig } from "@/lib/ads";
 
 export const dynamic = "force-dynamic";
 
@@ -8,6 +9,9 @@ export const dynamic = "force-dynamic";
 // being hardcoded. ONLY public display values are returned — never the
 // internal revenue share or anything user-specific. No auth required.
 const FALLBACK = {
+  // Ads (Part 8): disabled with no unit keys until Emmanuel configures the
+  // admin_settings "ads" key — the fallback can never turn ads on.
+  ads: DEFAULT_ADS_CONFIG,
   conversion: { points: 1000, usdt: 0.5, mb: 1854 },
   minimums: { convertPoints: 500, payoutUsdtPoints: 10000, payoutNairaPoints: 7463, payoutDataPoints: 552 },
   // Tiered data bundles (Emmanuel, 26 Nov 2026): a 1 GB tier on every
@@ -37,7 +41,7 @@ export async function GET() {
   const svc = createServiceSupabase();
   if (!svc) return NextResponse.json(FALLBACK, { headers: { "Cache-Control": CACHE_NONE, "X-Config-Source": "fallback" } });
   const { data, error } = await svc.from("admin_settings").select("key, value").in("key", [
-    "conversion", "min_convert_points", "min_payout_usdt_points", "min_payout_naira_points", "min_payout_data_points", "data_bundles",
+    "conversion", "min_convert_points", "min_payout_usdt_points", "min_payout_naira_points", "min_payout_data_points", "data_bundles", "ads",
   ]);
   if (error) {
     // Don't pass fallback numbers off as live ones silently.
@@ -54,6 +58,9 @@ export async function GET() {
       )
     : FALLBACK.dataBundles;
   return NextResponse.json({
+    // Ad unit keys are public by nature (they appear in page source), so the
+    // validated ads config is safe to serve here; `enabled` defaults false.
+    ads: normalizeAdsConfig(map.get("ads")),
     dataBundles: dataBundles.length > 0 ? dataBundles : FALLBACK.dataBundles,
     conversion: conv && typeof conv.points === "number" && typeof conv.usdt === "number" && typeof conv.mb === "number"
       ? { points: conv.points, usdt: conv.usdt, mb: conv.mb }
