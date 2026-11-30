@@ -408,10 +408,14 @@ export default function CoinFlipGame({ onBalance }: { onBalance: (n: number) => 
 
       {/* ----- my bets ----- */}
       <div style={{ background: "#1c1917", border: "1px solid #292524", borderRadius: 18, padding: 18, marginTop: 14 }}>
-        <h3 style={{ margin: "0 0 12px", fontSize: 16 }}>My bets</h3>
+        <h3 style={{ margin: "0 0 4px", fontSize: 16 }}>My bets</h3>
+        <p style={{ color: "#a8a29e", fontSize: 12.5, margin: "0 0 12px" }}>Your last 20 bets — your full bet history is in your Profile.</p>
         {history.length === 0 && <div style={{ color: "#a8a29e", fontSize: 13.5 }}>No Coin Flip bets yet — your finished series will appear here.</div>}
-        <div style={{ display: "grid", gap: 6 }}>
-          {history.map((b) => (
+        {/* Recent-20 window (Emmanuel, 30 Nov 2026): the list scrolls
+            INSIDE this box — visible height fits ~14-15 rows at the
+            current row size — so the page never grows with the list. */}
+        <div style={{ display: "grid", gap: 6, maxHeight: 1230, overflowY: "auto", overscrollBehavior: "contain", paddingRight: 4 }}>
+          {history.slice(0, 20).map((b) => (
             <div key={b.id} style={{ background: "#0c0a09", borderRadius: 11, padding: "10px 12px", fontSize: 13.5 }}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
                 <span style={{ fontWeight: 800 }}>{b.stake} pts</span>
