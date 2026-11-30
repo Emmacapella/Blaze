@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { setSfxEnabled, sfx } from "../../lib/sfx";
 
 // Crash screen — SHARED ROUNDS (BC.Game model). DISPLAY ONLY: rounds run
 // on a permanent server-side schedule whether anyone bets or not. Every
@@ -119,7 +120,7 @@ function StageDisplay({ round, flash, topCrash, clock }: {
   const mult = Math.exp(GROWTH * elapsed);
   const countdown = phase === "betting" && round ? Math.max(0, Math.ceil((startedMs - t) / 1000)) : 0;
   const justCrashed = phase === "betting" && !!flash && !!topCrash && flash.number === topCrash.number && round !== null && flash.number === round.number - 1 ? flash : null;
-  const stageColor = phase === "flying" ? "#f97316" : phase === "crashed" ? "#ef4444" : "#a8a29e";
+  const stageColor = phase === "crashed" ? "#f43f5e" : phase === "flying" ? (mult >= 5 ? "#22c55e" : mult >= 2 ? "#a3e635" : "#f97316") : "#a8a29e";
 
   const curve = (() => {
     const tEnd = phase === "betting" ? 0 : elapsed;
@@ -129,13 +130,25 @@ function StageDisplay({ round, flash, topCrash, clock }: {
       const tt = (tEnd * i) / 60;
       pts.push(`${((tt / tMax) * W).toFixed(1)},${(H - (Math.log(Math.exp(GROWTH * tt)) / Math.log(mMax)) * H).toFixed(1)}`);
     }
-    return { W, H, d: pts.join(" ") };
+    const hx = (tEnd / tMax) * W;
+    const hy = tEnd > 0 ? H - (Math.log(Math.exp(GROWTH * tEnd)) / Math.log(mMax)) * H : H;
+    return { W, H, d: pts.join(" "), hx, hy };
   })();
 
   return (
     <>
       <svg viewBox={`0 0 ${curve.W} ${curve.H}`} width="100%" role="img" aria-label="Multiplier curve" style={{ background: "#0c0a09", borderRadius: 12 }}>
         {curve.d && <polyline points={curve.d} fill="none" stroke={stageColor} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />}
+        {phase !== "betting" && (
+          <>
+            <circle cx={curve.hx} cy={curve.hy} r="11" fill={stageColor} opacity="0.35" />
+            <circle cx={curve.hx} cy={curve.hy} r="4" fill="#ffffff" />
+          </>
+        )}
+        {phase === "crashed" && [0, 45, 90, 135, 180, 225, 270, 315].map((a) => {
+          const rad = (a * Math.PI) / 180;
+          return <line key={a} x1={curve.hx + 11 * Math.cos(rad)} y1={curve.hy + 11 * Math.sin(rad)} x2={curve.hx + 21 * Math.cos(rad)} y2={curve.hy + 21 * Math.sin(rad)} stroke="#f43f5e" strokeWidth="3" strokeLinecap="round" />;
+        })}
       </svg>
       <div style={{ fontSize: 44, fontWeight: 900, color: stageColor, marginTop: 8 }} aria-live="polite">
         {phase === "betting" ? `${countdown}` : `${mult.toFixed(2)}×`}
@@ -220,6 +233,11 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
   const [sheet, setSheet] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
   const [statsSince, setStatsSince] = useState(() => Date.now());
+  const [sfxOn, setSfxOn] = useState(() => { try { return localStorage.getItem("blaze-sfx") !== "off"; } catch { return true; } });
+  const [hotkeysOn, setHotkeysOn] = useState(() => { try { return localStorage.getItem("blaze-hotkeys") === "on"; } catch { return false; } });
+  const sfxPlayedRef = useRef<Set<string>>(new Set());
+  useEffect(() => { setSfxEnabled(sfxOn); try { localStorage.setItem("blaze-sfx", sfxOn ? "on" : "off"); } catch { /* private mode */ } }, [sfxOn]);
+  useEffect(() => { try { localStorage.setItem("blaze-hotkeys", hotkeysOn ? "on" : "off"); } catch { /* private mode */ } }, [hotkeysOn]);
   const [topic, setTopic] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -388,6 +406,7 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
       if (data.balance !== undefined) applyBalance(data.balance);
       syncClock(data.serverNow);
       if (!res.ok) setError(data.error || "Could not place bet");
+      else sfx.click();
       void poll();
     } catch { setError("Network problem — tap again to retry safely"); }
     setBusy(false);
@@ -400,6 +419,7 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
       if (data.balance !== undefined) applyBalance(data.balance);
       syncClock(data.serverNow);
       if (!res.ok) setError(data.error || "Cash-out failed");
+      else { sfxPlayedRef.current.add(betId); sfx.cashout(); }
       void poll(); void loadHistory();
     } catch { setError("Network problem — try again"); }
     setBusy(false);
@@ -457,6 +477,43 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
   const input: React.CSSProperties = { width: "100%", boxSizing: "border-box", background: "#0c0a09", color: "#fafaf9", border: "2px solid #44403c", borderRadius: 10, padding: "11px 12px", fontSize: 16, fontWeight: 700 };
   const chip = (cp: number): React.CSSProperties => ({ background: cp < 2 ? "#3f1d1d" : "#14532d", color: cp < 2 ? "#fca5a5" : "#86efac", borderRadius: 999, padding: "4px 10px", fontWeight: 800, fontSize: 12.5, whiteSpace: "nowrap" });
   const tabBtn = (active: boolean): React.CSSProperties => ({ flex: 1, background: active ? "#f97316" : "#292524", color: active ? "#1c0a00" : "#fafaf9", border: 0, borderRadius: 10, padding: "10px 0", fontWeight: 900, cursor: "pointer" });
+
+  // Sound effects on settle transitions the polls reveal (auto cash-outs
+  // and busts; manual cash-out marks its bet id first so it never doubles).
+  useEffect(() => {
+    for (const b of st?.myBets ?? []) {
+      if ((b.state === "cashed_out" || b.state === "busted") && !sfxPlayedRef.current.has(b.id)) {
+        sfxPlayedRef.current.add(b.id);
+        if (b.state === "cashed_out") sfx.cashout(); else sfx.crash();
+      }
+    }
+  }, [st?.myBets]);
+
+  // HotKeys (BC.Game): A halves the stake, S doubles it, Space bets or
+  // cashes out. Off by default; never fires while typing in a field.
+  useEffect(() => {
+    if (!hotkeysOn) return;
+    const h = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable)) return;
+      if (e.repeat) return;
+      const k = e.key.toLowerCase();
+      if (k === "a") {
+        e.preventDefault();
+        setStake((s) => String(Math.max(limits.minStake, Math.floor((Number(s) || 0) / 2))));
+      } else if (k === "s") {
+        e.preventDefault();
+        setStake((s) => String(Math.min(limits.maxStake, Math.max(limits.minStake, (Number(s) || 0) * 2))));
+      } else if (k === " ") {
+        e.preventDefault();
+        if (mode !== "manual" || busy) return;
+        if (phase === "flying" && myLiveBet) void cashOut(myLiveBet.id);
+        else if (!myNextBet && stakeOk) void place();
+      }
+    };
+    window.addEventListener("keydown", h);
+    return () => window.removeEventListener("keydown", h);
+  });
 
   // Live Stats (BC.Game): this session's Crash numbers, from your bets
   // since the page opened (or since the last reset inside the popup).
@@ -516,12 +573,20 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
               <label style={{ fontSize: 13, fontWeight: 800 }}>Stake (points)</label>
               <input style={input} inputMode="numeric" value={stake} disabled={busy} onChange={(e) => setStake(e.target.value.replace(/[^0-9]/g, ""))} aria-label="Stake in points" />
               <div style={{ display: "flex", gap: 6, margin: "8px 0 12px", flexWrap: "wrap" }}>
+                <button type="button" disabled={busy} onClick={() => setStake(String(Math.max(limits.minStake, Math.floor((Number(stake) || 0) / 2))))} style={{ background: "#292524", color: "#fafaf9", border: 0, borderRadius: 8, padding: "6px 10px", fontWeight: 800, cursor: "pointer" }}>½</button>
+                <button type="button" disabled={busy} onClick={() => setStake(String(Math.min(limits.maxStake, Math.max(limits.minStake, (Number(stake) || 0) * 2))))} style={{ background: "#292524", color: "#fafaf9", border: 0, borderRadius: 8, padding: "6px 10px", fontWeight: 800, cursor: "pointer" }}>2×</button>
                 {[limits.minStake, 50, 100, 500, limits.maxStake].filter((v, i, a) => a.indexOf(v) === i).map((v) => (
                   <button key={v} type="button" disabled={busy} onClick={() => setStake(String(v))} style={{ background: "#292524", color: "#fafaf9", border: 0, borderRadius: 8, padding: "6px 10px", fontWeight: 800, cursor: "pointer" }}>{v}</button>
                 ))}
               </div>
               <label style={{ fontSize: 13, fontWeight: 800 }}>Auto cash-out at (optional, ×)</label>
               <input style={input} inputMode="decimal" placeholder="e.g. 2.00" value={auto} disabled={busy} onChange={(e) => setAuto(e.target.value.replace(/[^0-9.]/g, ""))} aria-label="Auto cash-out multiplier" />
+              <div style={{ display: "flex", gap: 6, margin: "8px 0 4px", flexWrap: "wrap" }}>
+                {[1.5, 2, 5, 10, 100].map((v) => (
+                  <button key={v} type="button" disabled={busy} onClick={() => setAuto(String(v))} style={{ background: "#292524", color: "#fafaf9", border: 0, borderRadius: 8, padding: "6px 10px", fontWeight: 800, cursor: "pointer" }}>{v}×</button>
+                ))}
+                <button type="button" disabled={busy} onClick={() => setAuto("")} style={{ background: "#292524", color: "#a8a29e", border: 0, borderRadius: 8, padding: "6px 10px", fontWeight: 800, cursor: "pointer" }}>Off</button>
+              </div>
               <div style={{ color: "#a8a29e", fontSize: 12, margin: "6px 0 14px" }}>Stake {limits.minStake}–{limits.maxStake} pts. Max win per bet {limits.maxPayout} pts.</div>
 
               {phase === "flying" && myLiveBet ? (
@@ -761,6 +826,22 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
                   )}
                 </div>
               ))}
+            </div>
+            <div style={{ color: "#a8a29e", fontSize: 12, fontWeight: 800, margin: "16px 0 8px" }}>GAME</div>
+            <div style={{ display: "grid", gap: 8 }}>
+              <div style={{ background: "#0c0a09", borderRadius: 12, padding: "4px 14px" }}>
+                <button type="button" onClick={() => setSfxOn(!sfxOn)} aria-pressed={sfxOn} style={{ all: "unset", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", fontWeight: 800, padding: "10px 0" }}>
+                  <span>🔊 Sound Effects</span>
+                  <span style={{ background: sfxOn ? "#22c55e" : "#44403c", color: "#fff", borderRadius: 999, padding: "3px 12px", fontSize: 12.5 }}>{sfxOn ? "On" : "Off"}</span>
+                </button>
+              </div>
+              <div style={{ background: "#0c0a09", borderRadius: 12, padding: "4px 14px" }}>
+                <button type="button" onClick={() => setHotkeysOn(!hotkeysOn)} aria-pressed={hotkeysOn} style={{ all: "unset", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", fontWeight: 800, padding: "10px 0" }}>
+                  <span>⌨️ HotKeys</span>
+                  <span style={{ background: hotkeysOn ? "#22c55e" : "#44403c", color: "#fff", borderRadius: 999, padding: "3px 12px", fontSize: 12.5 }}>{hotkeysOn ? "On" : "Off"}</span>
+                </button>
+                <p style={{ color: "#a8a29e", fontSize: 12.5, lineHeight: 1.6, margin: "0 0 10px" }}>A = half stake · S = double stake · Space = place bet / cash out. Works when you are not typing in a field.</p>
+              </div>
             </div>
             <div style={{ color: "#a8a29e", fontSize: 12, fontWeight: 800, margin: "16px 0 8px" }}>MORE</div>
             <a href="https://wa.me/?text=I%27m%20playing%20Crash%20on%20Blaze%20%E2%80%94%20rounds%20run%20non-stop%20and%20every%20round%20is%20provably%20fair.%20Join%3A%20https%3A%2F%2Fblaze-tau.vercel.app%2Fgames%2Fcrash" target="_blank" rel="noreferrer" style={{ display: "flex", justifyContent: "space-between", background: "#0c0a09", borderRadius: 12, padding: "14px", fontWeight: 800, color: "#fafaf9", textDecoration: "none" }}>
