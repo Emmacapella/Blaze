@@ -12,6 +12,7 @@ export const GAMES = {
   odd_one_out: { label: "Odd One Out", maxScore: 8000, minSecondsBetweenPlays: 50, tokenDivisor: 40 },
   snake: { label: "Snake", maxScore: 10000, minSecondsBetweenPlays: 20, tokenDivisor: 30 },
   trivia_quiz: { label: "Trivia Quiz", maxScore: 1500, minSecondsBetweenPlays: 60, tokenDivisor: 15 },
+  bubble_blast: { label: "Bubble Blast", maxScore: 10000, minSecondsBetweenPlays: 60, tokenDivisor: 60 },
 } as const;
 
 export type GameKey = keyof typeof GAMES;
