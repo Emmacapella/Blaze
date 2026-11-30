@@ -24,6 +24,8 @@ export const GAME_CARDS = [
   { cat: "Staking", href: "/games/hi-lo", art: "🃏", name: "Hi-Lo", tag: "STAKING · HIGHER OR LOWER", badge: "COMING SOON", grad: "linear-gradient(140deg,#3730a3,#06b6d4)", sub: "Stake points · higher or lower", soon: true },
   { cat: "Staking", href: "/games/mines", art: "💎", name: "Mines", tag: "STAKING · TILE PICK", badge: "LIVE", grad: "linear-gradient(140deg,#1e293b,#7c3aed)", sub: "Pick tiles, dodge the mines · Cash out anytime" },
   { cat: "Staking", href: "/games/keno", art: "🎱", name: "Keno", tag: "STAKING · NUMBER DRAW", badge: "LIVE", grad: "linear-gradient(140deg,#1d4ed8,#06b6d4)", sub: "Pick numbers, match the draw" },
+  { cat: "Staking", href: "/games/hash-dice", art: "#️⃣", name: "Hash Dice", tag: "STAKING · HASH ROLL", badge: "LIVE", grad: "linear-gradient(140deg,#0ea5e9,#7c3aed)", sub: "Pick a payout · Roll under the hash" },
+  { cat: "Staking", href: "/games/tower-legend", art: "🗼", name: "Tower Legend", tag: "STAKING · TOWER CLIMB", badge: "LIVE", grad: "linear-gradient(140deg,#78350f,#f59e0b)", sub: "Climb the tower · Dodge the traps" },
 ];
 
 export const CHIP_EMOJI: Record<string, string> = {
