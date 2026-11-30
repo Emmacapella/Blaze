@@ -21,7 +21,7 @@ export default function MinesPage() {
   return (
     <main className="shell">
       <style>{`
-        .shell{width:min(480px,94vw);margin:0 auto;padding:24px 0 48px}
+        .shell{width:min(480px,94vw);margin:0 auto;padding:24px 0 48px;overflow-x:clip;box-sizing:border-box}
         @media (min-width:900px){ .shell{width:min(1040px,94vw)} }
         button:focus-visible, a:focus-visible{outline:3px solid #facc15;outline-offset:2px;border-radius:8px}
       `}</style>
