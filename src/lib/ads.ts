@@ -1,0 +1,105 @@
+// Part 8 — Ad configuration (admin_settings key "ads").
+//
+// Emmanuel's hard rule (30 Nov 2026): "The ads have their own spaces and
+// they only display on their own spaces." Only Adsterra DISPLAY BANNERS and
+// NATIVE BANNERS exist in this config — there is deliberately no field for
+// popunder, Social Bar, in-page push or Smartlink formats, and no site-wide
+// script is ever loaded: AdSlot injects a unit's invoke script inside that
+// unit's own sandboxed iframe, inside the slot container, nowhere else.
+//
+// Shape stored in admin_settings (key "ads"):
+// {
+//   "provider": "adsterra",
+//   "enabled": false,
+//   "units": {
+//     "topDesktop":   { "key": "<adsterra unit key>", "width": 728, "height": 90 },
+//     "topMobile":    { "key": "<adsterra unit key>", "width": 320, "height": 50 },
+//     "stackDesktop": { "key": "<adsterra unit key>", "width": 300, "height": 250 },
+//     "stackMobile":  { "key": "<adsterra unit key>", "width": 320, "height": 100 },
+//     "native":       { "script": "<full invoke.js URL from the native code snippet>",
+//                       "container": "<container div id from the same snippet, verbatim>" }
+//   }
+// }
+// `enabled` defaults to false and every key starts empty: with no keys
+// configured the site renders house promos exactly as before, and flipping
+// `enabled` off is the instant kill switch. Unit keys are public by nature
+// (they appear in page source), so they are served via /api/public-config.
+
+export type AdBannerUnit = { key: string; width: number; height: number };
+export type AdNativeUnit = { script: string; container: string };
+
+export type AdsConfig = {
+  provider: string;
+  enabled: boolean;
+  units: {
+    topDesktop: AdBannerUnit;
+    topMobile: AdBannerUnit;
+    stackDesktop: AdBannerUnit;
+    stackMobile: AdBannerUnit;
+    native: AdNativeUnit;
+  };
+};
+
+export const DEFAULT_ADS_CONFIG: AdsConfig = {
+  provider: "adsterra",
+  enabled: false,
+  units: {
+    topDesktop: { key: "", width: 728, height: 90 },
+    topMobile: { key: "", width: 320, height: 50 },
+    stackDesktop: { key: "", width: 300, height: 250 },
+    stackMobile: { key: "", width: 320, height: 100 },
+    native: { script: "", container: "" },
+  },
+};
+
+// Adsterra unit keys are alphanumeric tokens (32-char hex in practice).
+// Anything else is rejected so a stored key can never break out of the
+// invoke-script URL / atOptions object it is interpolated into.
+const KEY_RE = /^[a-zA-Z0-9]{8,64}$/;
+const CONTAINER_RE = /^[a-zA-Z0-9_-]{1,80}$/;
+
+function bannerUnit(raw: unknown, preset: AdBannerUnit): AdBannerUnit {
+  const v = (raw ?? {}) as { key?: unknown; width?: unknown; height?: unknown };
+  const key = typeof v.key === "string" && KEY_RE.test(v.key.trim()) ? v.key.trim() : "";
+  const dim = (n: unknown, fallback: number, max: number) =>
+    typeof n === "number" && Number.isFinite(n) && n >= 10 && n <= max ? Math.round(n) : fallback;
+  return { key, width: dim(v.width, preset.width, 1000), height: dim(v.height, preset.height, 400) };
+}
+
+function nativeUnit(raw: unknown): AdNativeUnit {
+  const v = (raw ?? {}) as { script?: unknown; container?: unknown };
+  const scriptRaw = typeof v.script === "string" ? v.script.trim() : "";
+  // Only an invoke.js script URL is accepted (https or protocol-relative).
+  const script =
+    (scriptRaw.startsWith("https://") || scriptRaw.startsWith("//")) && scriptRaw.endsWith("invoke.js") && !/["'<>\s]/.test(scriptRaw)
+      ? scriptRaw
+      : "";
+  const container = typeof v.container === "string" && CONTAINER_RE.test(v.container.trim()) ? v.container.trim() : "";
+  // Both halves come from the same Adsterra snippet; one without the other
+  // can never render, so treat a half-configured native unit as absent.
+  return script && container ? { script, container } : { script: "", container: "" };
+}
+
+/** Validate/normalise whatever is stored in admin_settings into a safe config. */
+export function normalizeAdsConfig(raw: unknown): AdsConfig {
+  const v = (raw ?? {}) as { provider?: unknown; enabled?: unknown; units?: unknown };
+  const units = (v.units ?? {}) as Record<string, unknown>;
+  return {
+    provider: typeof v.provider === "string" && v.provider ? v.provider : "adsterra",
+    enabled: v.enabled === true,
+    units: {
+      topDesktop: bannerUnit(units.topDesktop, DEFAULT_ADS_CONFIG.units.topDesktop),
+      topMobile: bannerUnit(units.topMobile, DEFAULT_ADS_CONFIG.units.topMobile),
+      stackDesktop: bannerUnit(units.stackDesktop, DEFAULT_ADS_CONFIG.units.stackDesktop),
+      stackMobile: bannerUnit(units.stackMobile, DEFAULT_ADS_CONFIG.units.stackMobile),
+      native: nativeUnit(units.native),
+    },
+  };
+}
+
+/** True when the config can actually serve at least one real ad unit. */
+export function adsActive(cfg: AdsConfig): boolean {
+  if (!cfg.enabled || cfg.provider !== "adsterra") return false;
+  const u = cfg.units;
+  return Boolean(u.topDesktop.key || u.topMobile.key || u.stackDesktop.key || u.stackMobile.key || u.native.script);
+}
