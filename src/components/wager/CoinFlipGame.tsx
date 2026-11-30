@@ -411,25 +411,31 @@ export default function CoinFlipGame({ onBalance }: { onBalance: (n: number) => 
         <h3 style={{ margin: "0 0 4px", fontSize: 16 }}>My bets</h3>
         <p style={{ color: "#a8a29e", fontSize: 12.5, margin: "0 0 12px" }}>Your last 20 bets — your full bet history is in your Profile.</p>
         {history.length === 0 && <div style={{ color: "#a8a29e", fontSize: 13.5 }}>No Coin Flip bets yet — your finished series will appear here.</div>}
-        {/* Recent-20 window (Emmanuel, 30 Nov 2026): the list scrolls
-            INSIDE this box — visible height fits ~14-15 rows at the
-            current row size — so the page never grows with the list. */}
-        <div style={{ display: "grid", gap: 6, maxHeight: 1230, overflowY: "auto", overscrollBehavior: "contain", paddingRight: 4 }}>
+        {/* Recent-20 window (Emmanuel, 30 Nov 2026, sizing pinned same
+            day): the box shows EXACTLY 15 rows; rows 16-20 scroll inside
+            it and the page never grows with the list. Rows are a FIXED
+            82px tall by construction (explicit child heights, no
+            wrapping) at every width, so the box height is exact on phone
+            and desktop alike: 15 rows x 82px + 14 gaps x 6px = 1314px. */}
+        <div style={{ display: "grid", gap: 6, maxHeight: 1314, overflowY: "auto", overscrollBehavior: "contain", paddingRight: 4 }}>
           {history.slice(0, 20).map((b) => (
-            <div key={b.id} style={{ background: "#0c0a09", borderRadius: 11, padding: "10px 12px", fontSize: 13.5 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
-                <span style={{ fontWeight: 800 }}>{b.stake} pts</span>
-                <span style={{ color: "#a8a29e" }}>series {b.result?.series ?? 0} · {mult(b.result?.multiplierCents ?? 0)}</span>
-                {b.state === "cashed_out"
-                  ? <span style={{ color: "#4ade80", fontWeight: 900 }}>+{b.payout} pts</span>
-                  : <span style={{ color: "#f87171", fontWeight: 900 }}>Busted</span>}
+            <div key={b.id}>
+              <div data-bet-row style={{ background: "#0c0a09", borderRadius: 11, padding: "10px 12px", fontSize: 13.5, height: 82, boxSizing: "border-box", overflow: "hidden", display: "flex", flexDirection: "column" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", gap: 8, height: 20, lineHeight: "20px", whiteSpace: "nowrap" }}>
+                  <span style={{ fontWeight: 800 }}>{b.stake} pts</span>
+                  {b.state === "cashed_out"
+                    ? <span style={{ color: "#4ade80", fontWeight: 900 }}>+{b.payout} pts</span>
+                    : <span style={{ color: "#f87171", fontWeight: 900 }}>Busted</span>}
+                </div>
+                <div style={{ color: "#a8a29e", fontSize: 12, marginTop: 3, height: 17, lineHeight: "17px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                  series {b.result?.series ?? 0} · {mult(b.result?.multiplierCents ?? 0)} · {(b.result?.flips ?? []).map((f) => `${f.side === "heads" ? "H" : "T"}${f.correct ? "" : "✗"}`).join(" · ") || "—"}
+                  {" · "}{new Date(b.createdAt).toLocaleString()}
+                </div>
+                <div style={{ height: 19, marginTop: 2 }}>
+                  <button type="button" onClick={() => void verifyBet(b)} style={{ background: "none", border: 0, color: "#fb923c", fontWeight: 800, cursor: "pointer", padding: 0, fontSize: 12.5, lineHeight: "19px" }}>Verify fairness</button>
+                </div>
               </div>
-              <div style={{ color: "#a8a29e", fontSize: 12, marginTop: 4 }}>
-                {(b.result?.flips ?? []).map((f) => `${f.side === "heads" ? "H" : "T"}${f.correct ? "" : "✗"}`).join(" · ") || "—"}
-                {" · "}{new Date(b.createdAt).toLocaleString()}
-              </div>
-              <button type="button" onClick={() => void verifyBet(b)} style={{ background: "none", border: 0, color: "#fb923c", fontWeight: 800, cursor: "pointer", padding: "4px 0 0", fontSize: 12.5 }}>Verify fairness</button>
-              {verifyOut[b.id] && <div style={{ color: "#d6d3d1", fontSize: 12.5, marginTop: 2 }}>{verifyOut[b.id]}</div>}
+              {verifyOut[b.id] && <div style={{ color: "#d6d3d1", fontSize: 12.5, marginTop: 4 }}>{verifyOut[b.id]}</div>}
             </div>
           ))}
         </div>
