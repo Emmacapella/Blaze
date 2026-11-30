@@ -5,6 +5,7 @@ import {
   LIVE_GAMES, WAGER_GAMES, advanceBet, availableBalance, betView, ensureRounds, ensureSeeds, readJson, rpcError, wagerGuard,
   type BetRow, type WagerGame,
 } from "@/lib/wager/server";
+import { MAX_SEGMENTS, MIN_SEGMENTS, WHEEL_RISKS, type WheelRisk } from "@/lib/wager/wheel";
 
 export const dynamic = "force-dynamic";
 
@@ -58,6 +59,18 @@ export async function POST(req: Request) {
       }
       params.autoCashoutCents = cents;
     }
+  }
+  if (game === "wheel") {
+    const p = (body.params ?? {}) as Record<string, unknown>;
+    const segments = p.segments;
+    if (typeof segments !== "number" || !Number.isInteger(segments) || segments < MIN_SEGMENTS || segments > MAX_SEGMENTS) {
+      return NextResponse.json({ error: `Segments must be a whole number between ${MIN_SEGMENTS} and ${MAX_SEGMENTS}` }, { status: 400 });
+    }
+    if (typeof p.risk !== "string" || !WHEEL_RISKS.includes(p.risk as WheelRisk)) {
+      return NextResponse.json({ error: "Risk must be low, medium or high" }, { status: 400 });
+    }
+    params.segments = segments;
+    params.risk = p.risk;
   }
 
   await ensureSeeds(svc, user.id);

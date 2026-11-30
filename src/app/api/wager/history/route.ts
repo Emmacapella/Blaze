@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { advanceBet, availableBalance, betView, wagerGuard, type BetRow } from "@/lib/wager/server";
+import { WAGER_GAMES, advanceBet, availableBalance, betView, wagerGuard, type BetRow, type WagerGame } from "@/lib/wager/server";
 import type { CrashRound } from "@/lib/wager/rounds";
 
 export const dynamic = "force-dynamic";
@@ -16,8 +16,16 @@ export async function GET(req: Request) {
   if (!guard.ok) return guard.res;
   const { svc, user, settings } = guard.g;
 
-  const { data } = await svc.from("bets").select("*").eq("user_id", user.id)
-    .order("created_at", { ascending: false }).limit(50);
+  // Optional per-game filter (?game=wheel) — instant games' pages read
+  // only their own bets. Unknown values are rejected, never ignored.
+  const gameParam = new URL(req.url).searchParams.get("game");
+  if (gameParam !== null && !WAGER_GAMES.includes(gameParam as WagerGame)) {
+    return NextResponse.json({ error: "Unknown game" }, { status: 400 });
+  }
+
+  let query = svc.from("bets").select("*").eq("user_id", user.id);
+  if (gameParam !== null) query = query.eq("game", gameParam);
+  const { data } = await query.order("created_at", { ascending: false }).limit(50);
   let bets = (data ?? []) as BetRow[];
   // Finalise any open bet whose outcome point has passed (disconnect case).
   bets = await Promise.all(bets.map((b) => (b.state === "placed" ? advanceBet(svc, b, settings, { nowMs: arrivedAt }) : b)));
@@ -48,5 +56,6 @@ export async function GET(req: Request) {
       b.round_id != null ? roundInfo.get(b.round_id) ?? null : null,
     )),
     balance: await availableBalance(svc, user.id),
+    limits: { minStake: settings.minStake, maxStake: settings.maxStake, maxPayout: settings.maxPayoutPoints },
   });
 }

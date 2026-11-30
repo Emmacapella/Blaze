@@ -4,6 +4,8 @@ import { createServiceSupabase } from "@/lib/supabase";
 import { pointsSummary, userFromToken } from "@/lib/accounts";
 import { newDefaultClientSeed, newServerSeed, rFor, sha256Hex } from "./fair";
 import { payoutFor, planCrash, planFromCrashCents, resolveCrash } from "./crash";
+import { hmacDigest } from "./fair";
+import { MAX_SEGMENTS, MIN_SEGMENTS, WHEEL_RISKS, wheelLayout, wheelPositionFromU, wheelUFromDigest, type WheelRisk } from "./wheel";
 import { buildRound, phaseAt, type CrashRound } from "./rounds";
 
 // Server-side wagering helpers shared by every /api/wager/* route.
@@ -12,7 +14,7 @@ import { buildRound, phaseAt, type CrashRound } from "./rounds";
 export const WAGER_GAMES = ["crash", "dice", "limbo", "plinko", "wheel", "coin_flip", "hi_lo"] as const;
 export type WagerGame = (typeof WAGER_GAMES)[number];
 /** Games whose engines are live. Add each game here only when it passes its test gates. */
-export const LIVE_GAMES: WagerGame[] = ["crash"];
+export const LIVE_GAMES: WagerGame[] = ["crash", "wheel"];
 
 export type WagerSettings = {
   enabled: boolean; minStake: number; maxStake: number; maxPayoutPoints: number;
@@ -123,10 +125,47 @@ export type BetRow = {
   created_at: string; settled_at: string | null;
 };
 
-async function settle(svc: SupabaseClient, betId: string, state: "cashed_out" | "busted", payout: number, result: Record<string, unknown>): Promise<BetRow> {
+async function settle(svc: SupabaseClient, betId: string, state: "cashed_out" | "busted" | "settled", payout: number, result: Record<string, unknown>): Promise<BetRow> {
   const { data, error } = await svc.rpc("settle_bet", { p_bet: betId, p_state: state, p_payout: payout, p_result: result });
   if (error || !data) throw new Error(error?.message ?? "settle failed");
   return (data as { bet: BetRow }).bet;
+}
+
+/**
+ * Wheel is an INSTANT game: the outcome is fully determined by the seed
+ * pair + nonce the moment the bet is placed, so a placed Wheel bet settles
+ * immediately (called from the bet route right after place_bet, and lazily
+ * from history if a response was ever lost). The position comes from the
+ * published fairness formula — u = int32(first 8 hex of
+ * HMAC_SHA256(serverSeed, clientSeed + ":" + nonce)) / 2^32, position =
+ * min(segments, floor(u × segments) + 1) — and the payout from the public
+ * segment layout in wheel.ts. Params are re-validated here even though
+ * the bet route validated them before place_bet (defence in depth: this
+ * function trusts only what it can re-derive).
+ */
+export async function settleWheelBet(svc: SupabaseClient, bet: BetRow, settings: WagerSettings): Promise<BetRow> {
+  if (bet.state !== "placed") return bet;
+  if (bet.seed_id == null || bet.client_seed == null || bet.nonce == null) return bet;
+  const segments = bet.params?.segments;
+  const risk = bet.params?.risk as WheelRisk;
+  if (typeof segments !== "number" || !Number.isInteger(segments) || segments < MIN_SEGMENTS || segments > MAX_SEGMENTS) return bet;
+  if (!WHEEL_RISKS.includes(risk)) return bet;
+  const { data: seedRow } = await svc.from("user_seeds").select("server_seed").eq("id", bet.seed_id).maybeSingle();
+  if (!seedRow) throw new Error("seed missing");
+  const digest = hmacDigest(seedRow.server_seed as string, bet.client_seed, bet.nonce);
+  const u = wheelUFromDigest(digest);
+  const position = wheelPositionFromU(u, segments);
+  const segmentIndex = position - 1;
+  const layout = wheelLayout(segments, risk);
+  const multiplierCents = layout[segmentIndex];
+  const result: Record<string, unknown> = {
+    segments, risk, position, segmentIndex, multiplier: multiplierCents / 100,
+  };
+  if (multiplierCents <= 0) {
+    return settle(svc, bet.id, "busted", 0, result);
+  }
+  const payout = payoutFor(bet.stake_points, multiplierCents, settings.maxPayoutPoints);
+  return settle(svc, bet.id, "settled", payout, result);
 }
 
 /**
@@ -142,6 +181,7 @@ async function settle(svc: SupabaseClient, betId: string, state: "cashed_out" | 
 export async function advanceBet(svc: SupabaseClient, bet: BetRow, settings: WagerSettings, opts: { cashout?: boolean; nowMs: number }): Promise<BetRow> {
   if (bet.state !== "placed") return bet;
   if (bet.round_id != null) return advanceRoundBet(svc, bet, settings, opts);
+  if (bet.game === "wheel") return settleWheelBet(svc, bet, settings);
   if (bet.game !== "crash") return bet; // other engines arrive in later change-sets
   if (bet.seed_id == null || bet.client_seed == null || bet.nonce == null) return bet; // solo bets always carry seed fields
   const { data: seedRow } = await svc.from("user_seeds").select("server_seed").eq("id", bet.seed_id).maybeSingle();

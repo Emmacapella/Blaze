@@ -51,4 +51,13 @@ export const sfx = {
   crash() {
     tone(300, 46, 0.4, "sawtooth", 0.13);
   },
+  spin() {
+    tone(220, 660, 0.35, "triangle", 0.08);
+    tone(330, 880, 0.35, "triangle", 0.05, 0.08);
+  },
+  win() {
+    tone(784, 784, 0.09, "sine", 0.12);
+    tone(988, 988, 0.09, "sine", 0.12, 0.09);
+    tone(1318, 1318, 0.16, "sine", 0.12, 0.18);
+  },
 };
