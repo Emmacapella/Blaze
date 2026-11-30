@@ -10,17 +10,27 @@ export const dynamic = "force-dynamic";
 // recompute the crash point (sha256(seed) must equal the hash that was
 // public before the round, HMAC(seed, "crash:" + number) gives the
 // result). The current round exposes only its hash commitment.
-export async function GET() {
+export async function GET(req: Request) {
   const svc = createServiceSupabase();
   if (!svc) return NextResponse.json({ error: "Not configured" }, { status: 503 });
   const settings = await getWagerSettings(svc);
   await ensureRounds(svc, settings);
   const now = Date.now();
+  // Paging for the Rounds → History table's "Show More" (30 at a time):
+  // limit/offset are parsed and capped server-side; defaults keep the
+  // original behaviour (recent 50) for existing callers.
+  const q = new URL(req.url).searchParams;
+  const limitRaw = Number(q.get("limit"));
+  const offsetRaw = Number(q.get("offset"));
+  const limit = Number.isInteger(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 100) : 50;
+  const offset = Number.isInteger(offsetRaw) && offsetRaw > 0 ? Math.min(offsetRaw, 5000) : 0;
   const { data } = await svc.from("crash_rounds").select("*")
     .lte("crashed_at", new Date(now).toISOString())
-    .order("round_number", { ascending: false }).limit(50);
+    .order("round_number", { ascending: false }).range(offset, offset + limit - 1);
   const cur = await currentRound(svc, now);
   return NextResponse.json({
+    limit,
+    offset,
     rounds: ((data ?? []) as CrashRound[]).map((r) => ({
       number: r.round_number,
       crashPoint: r.crash_cents / 100,
