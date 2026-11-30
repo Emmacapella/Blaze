@@ -574,10 +574,11 @@ export default function WheelGame({ onBalance }: { onBalance: (n: number) => voi
 
       {/* ----- my bets ----- */}
       <div style={card}>
-        <h2 style={{ margin: "0 0 12px", fontSize: 19 }}>My bets</h2>
+        <h2 style={{ margin: "0 0 6px", fontSize: 19 }}>My bets</h2>
+        <p style={{ color: "#a8a29e", margin: "0 0 12px", fontSize: 13.5 }}>Your last 20 bets — your full bet history lives in your Profile.</p>
         {history.length === 0 && <p style={{ color: "#a8a29e", margin: 0 }}>No Wheel bets yet — your settled spins will appear here with their verification details.</p>}
-        <div style={{ display: "grid", gap: 8 }}>
-          {history.map((b) => {
+        <div style={{ display: "grid", gap: 8, maxHeight: 750, overflowY: "auto", paddingRight: 4 }}>
+          {history.slice(0, 20).map((b) => {
             const open = openBet === b.id;
             const mult = b.result?.multiplier;
             return (
