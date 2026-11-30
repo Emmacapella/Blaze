@@ -10,14 +10,15 @@ import { countHits, drawFor, isKenoRisk, kenoPayout, multiplierCents as kenoMult
 import { isHashDiceWin, rollFor as hashDiceRollFor, winCountFor, MAX_PAYOUT_CENTS as HD_MAX_CENTS, MIN_PAYOUT_CENTS as HD_MIN_CENTS } from "./hashdice";
 import { initialState, isMinesCount, liveView, stateAfterSafePick, TILES, type MinesLive, type MinesState } from "./mines";
 import { buildRound, phaseAt, type CrashRound } from "./rounds";
+import { fullBoard, isTowerDifficulty, liveState as towerLiveState, multiplierCents as towerMultiplierCents, trapsForFloor, TOWER_FLOORS, type TowerDifficulty, type TowerLive, type TowerPick } from "./tower";
 
 // Server-side wagering helpers shared by every /api/wager/* route.
 // SERVER ONLY (uses the service-role client and the active server seed).
 
-export const WAGER_GAMES = ["crash", "dice", "limbo", "plinko", "wheel", "coin_flip", "hi_lo", "mines", "hash_dice", "keno"] as const;
+export const WAGER_GAMES = ["crash", "dice", "limbo", "plinko", "wheel", "coin_flip", "hi_lo", "mines", "hash_dice", "keno", "tower_legend"] as const;
 export type WagerGame = (typeof WAGER_GAMES)[number];
 /** Games whose engines are live. Add each game here only when it passes its test gates. */
-export const LIVE_GAMES: WagerGame[] = ["crash", "coin_flip", "limbo", "mines", "hash_dice", "keno"];
+export const LIVE_GAMES: WagerGame[] = ["crash", "coin_flip", "limbo", "mines", "hash_dice", "keno", "tower_legend"];
 
 export type WagerSettings = {
   enabled: boolean; minStake: number; maxStake: number; maxPayoutPoints: number;
@@ -149,6 +150,7 @@ export async function advanceBet(svc: SupabaseClient, bet: BetRow, settings: Wag
   if (bet.round_id != null) return advanceRoundBet(svc, bet, settings, opts);
   if (bet.game === "coin_flip") return advanceCoinFlip(svc, bet, settings, opts);
   if (bet.game === "mines") return advanceMines(svc, bet, settings, opts);
+  if (bet.game === "tower_legend") return advanceTower(svc, bet, settings, opts);
   if (bet.game === "limbo") return advanceLimboBet(svc, bet, settings);
   if (bet.game === "hash_dice") return advanceHashDiceBet(svc, bet, settings);
   if (bet.game === "keno") return advanceKenoBet(svc, bet, settings);
@@ -404,6 +406,108 @@ async function advanceMines(svc: SupabaseClient, bet: BetRow, settings: WagerSet
   return ensured.bet;
 }
 
+// ---------- Tower Legend (step game) ----------
+
+/** Live climb state stored in bets.result while a Tower bet is placed. */
+export function towerLiveOf(bet: BetRow): TowerLive | null {
+  if (!bet.result) {
+    // A freshly placed bet has no stored result yet (the bet route only
+    // validates the difficulty; the stored state is written on the first
+    // step by initTowerBet). Its initial live view is fully determined by
+    // the stored params: floor 0 active, nothing cleared, 1.00x.
+    const d = (bet.params as Record<string, unknown>)?.difficulty;
+    return bet.game === "tower_legend" && isTowerDifficulty(d) ? towerLiveState(0, [], bet.stake_points, 0, d) : null;
+  }
+  const r = bet.result as unknown as TowerLive;
+  return typeof r.cleared === "number" && Array.isArray(r.picks) && isTowerDifficulty(r.difficulty) ? r : null;
+}
+
+function towerDifficultyOf(bet: BetRow): TowerDifficulty {
+  const d = (bet.params as Record<string, unknown>)?.difficulty;
+  return isTowerDifficulty(d) ? d : "easy";
+}
+
+async function towerServerSeed(svc: SupabaseClient, bet: BetRow): Promise<string> {
+  if (bet.seed_id == null || bet.client_seed == null || bet.nonce == null) throw new Error("seed missing");
+  const { data: seedRow } = await svc.from("user_seeds").select("server_seed").eq("id", bet.seed_id).maybeSingle();
+  if (!seedRow) throw new Error("seed missing");
+  return seedRow.server_seed as string;
+}
+
+/** Initialise a freshly placed Tower bet's live state (idempotent). */
+export async function initTowerBet(svc: SupabaseClient, bet: BetRow): Promise<BetRow> {
+  if (bet.game !== "tower_legend" || bet.state !== "placed") return bet;
+  if (towerLiveOf(bet)) return bet;
+  const diff = towerDifficultyOf(bet);
+  const live = towerLiveState(0, [], bet.stake_points, 10000, diff);
+  const { data, error } = await svc.from("bets").update({ result: live as unknown as Record<string, unknown> })
+    .eq("id", bet.id).eq("state", "placed").select("*").maybeSingle();
+  if (error) throw new Error(error.message);
+  return (data as BetRow | null) ?? { ...bet, result: live as unknown as Record<string, unknown> };
+}
+
+/**
+ * One Tower step, decided entirely server-side: the CURRENT floor's traps
+ * are derived at request time from (server seed, client seed, nonce,
+ * floor). Trap -> busted, settled result carries the FULL board. Safe ->
+ * cleared+1 with the multiplier recomputed fresh from cleared; clearing
+ * floor 9 or reaching the payout cap auto-cashes.
+ */
+export async function stepTower(svc: SupabaseClient, bet: BetRow, tile: number, settings: WagerSettings): Promise<BetRow> {
+  if (bet.state !== "placed" || bet.game !== "tower_legend") return bet;
+  const placed = await initTowerBet(svc, bet);
+  const live = towerLiveOf(placed)!;
+  const diff = live.difficulty;
+  const floor = live.cleared;
+  if (floor >= TOWER_FLOORS) return placed;
+  const serverSeed = await towerServerSeed(svc, placed);
+  const traps = trapsForFloor(serverSeed, placed.client_seed!, placed.nonce!, floor, diff);
+  const pick: TowerPick = { floor, tile, traps, correct: !traps.includes(tile) };
+  const picks = [...live.picks, pick];
+  if (!pick.correct) {
+    return settle(svc, placed.id, "busted", 0, {
+      difficulty: diff, cleared: live.cleared, multiplierCents: live.multiplierCents,
+      picks, board: fullBoard(serverSeed, placed.client_seed!, placed.nonce!, diff), cashedOut: false, reason: "trap",
+    });
+  }
+  const cleared = floor + 1;
+  const next = towerLiveState(cleared, picks, placed.stake_points, settings.maxPayoutPoints, diff);
+  if (cleared >= TOWER_FLOORS) {
+    return settle(svc, placed.id, "cashed_out", next.cashoutPoints, {
+      difficulty: diff, cleared, multiplierCents: next.multiplierCents, picks,
+      board: fullBoard(serverSeed, placed.client_seed!, placed.nonce!, diff), cashedOut: true, reason: "top",
+    });
+  }
+  if (next.cashoutPoints >= settings.maxPayoutPoints) {
+    return settle(svc, placed.id, "cashed_out", settings.maxPayoutPoints, {
+      difficulty: diff, cleared, multiplierCents: next.multiplierCents, picks,
+      board: fullBoard(serverSeed, placed.client_seed!, placed.nonce!, diff), cashedOut: true, reason: "cap",
+    });
+  }
+  const { data, error } = await svc.from("bets").update({ result: next as unknown as Record<string, unknown> })
+    .eq("id", placed.id).eq("state", "placed").select("*").maybeSingle();
+  if (error) throw new Error(error.message);
+  return (data as BetRow | null) ?? { ...placed, result: next as unknown as Record<string, unknown> };
+}
+
+/** Tower has no clock: advance only settles a cash-out (>= 1 cleared
+ *  floor), with the multiplier recomputed from cleared + difficulty —
+ *  never taken from client data. */
+async function advanceTower(svc: SupabaseClient, bet: BetRow, settings: WagerSettings, opts: { cashout?: boolean }): Promise<BetRow> {
+  const live = towerLiveOf(bet);
+  if (!live) return bet;
+  if (opts.cashout && live.cleared >= 1) {
+    const mc = towerMultiplierCents(live.cleared, live.difficulty);
+    const payout = Math.min(settings.maxPayoutPoints, Math.floor((bet.stake_points * mc) / 100));
+    const serverSeed = await towerServerSeed(svc, bet);
+    return settle(svc, bet.id, "cashed_out", payout, {
+      difficulty: live.difficulty, cleared: live.cleared, multiplierCents: mc, picks: live.picks,
+      board: fullBoard(serverSeed, bet.client_seed!, bet.nonce!, live.difficulty), cashedOut: true, reason: "manual",
+    });
+  }
+  return bet;
+}
+
 export type BetView = {
   id: string; game: string; stake: number; payout: number; state: string; nonce: number | null;
   clientSeed: string | null; serverSeedHash: string; revealedServerSeed: string | null;
@@ -416,6 +520,10 @@ export type BetView = {
   /** Mines only: the live board state of a still-placed bet — picks and
    *  multiplier ONLY. Mine positions are never included while placed. */
   minesLive: MinesLive | null;
+  /** Tower Legend only: the live climb state of a still-placed bet. It
+   *  carries ONLY cleared floors' picks + their (already revealed) traps;
+   *  the current and future floors' traps are never included. */
+  tower: TowerLive | null;
   createdAt: string; settledAt: string | null;
 };
 
@@ -432,6 +540,7 @@ export function betView(bet: BetRow, revealedServerSeed: string | null = null, r
     params: bet.params ?? {}, result: bet.state === "placed" ? null : bet.result,
     live: bet.game === "coin_flip" && bet.state === "placed" ? coinFlipLiveOf(bet) : null,
     minesLive: bet.game === "mines" && bet.state === "placed" ? (() => { const s = minesStateOf(bet); return s ? liveView(s) : null; })() : null,
+    tower: bet.game === "tower_legend" && bet.state === "placed" ? towerLiveOf(bet) : null,
     createdAt: bet.created_at, settledAt: bet.settled_at,
   };
 }

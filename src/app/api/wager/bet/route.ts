@@ -5,6 +5,7 @@ import { MAX_TARGET_CENTS, MIN_TARGET_CENTS } from "@/lib/wager/limbo";
 import { DEFAULT_MINES, isMinesCount } from "@/lib/wager/mines";
 import { MAX_PAYOUT_CENTS as HD_MAX_CENTS, MIN_PAYOUT_CENTS as HD_MIN_CENTS, isHashDiceSide } from "@/lib/wager/hashdice";
 import { isKenoRisk, validPicks } from "@/lib/wager/keno";
+import { isTowerDifficulty } from "@/lib/wager/tower";
 import {
   LIVE_GAMES, WAGER_GAMES, advanceBet, availableBalance, betView, ensureRounds, ensureSeeds, readJson, rpcError, wagerGuard,
   type BetRow, type WagerGame,
@@ -130,6 +131,14 @@ export async function POST(req: Request) {
     }
     params.picks = picks;
     params.risk = p.risk;
+  }
+
+  if (game === "tower_legend") {
+    const p = (body.params ?? {}) as Record<string, unknown>;
+    if (!isTowerDifficulty(p.difficulty)) {
+      return NextResponse.json({ error: "Pick a difficulty: easy, medium, hard, extreme or nightmare" }, { status: 400 });
+    }
+    params.difficulty = p.difficulty;
   }
 
   if (game === "coin_flip") {

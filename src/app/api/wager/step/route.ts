@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 import { rateLimit } from "@/lib/rateLimit";
 import { isCoinSide } from "@/lib/wager/coinflip";
 import { TILES } from "@/lib/wager/mines";
+import { TOWER_DIFFICULTIES, isTowerDifficulty } from "@/lib/wager/tower";
 import {
-  advanceBet, availableBalance, betView, readJson, stepCoinFlip, stepMines, wagerGuard, type BetRow,
+  advanceBet, availableBalance, betView, readJson, stepCoinFlip, stepMines, stepTower, towerLiveOf, wagerGuard, type BetRow,
 } from "@/lib/wager/server";
 
 export const dynamic = "force-dynamic";
@@ -11,6 +12,8 @@ export const dynamic = "force-dynamic";
 // POST /api/wager/step {betId, params} — step games' progression:
 //   coin_flip: params:{choice} — the player's call for the next flip.
 //   mines:     params:{tile}   — the tile (0..24) the player picks.
+//   tower_legend: params:{tile} — the tile within the CURRENT floor's row;
+//              that floor's traps are derived server-side (seed+nonce+floor).
 // The client sends only the bet id and its own input; every outcome is
 // derived server-side from the bet's stored seed + nonce / stored board.
 // The kill switch blocks steps (default guard) but never cash-outs.
@@ -32,6 +35,19 @@ export async function POST(req: Request) {
   const bet = data as BetRow;
   if (bet.state !== "placed") {
     return NextResponse.json({ bet: betView(bet), balance: await availableBalance(svc, user.id), serverNow: Date.now() });
+  }
+
+  if (bet.game === "tower_legend") {
+    const diffRaw = (bet.params as Record<string, unknown>)?.difficulty;
+    const diff = isTowerDifficulty(diffRaw) ? diffRaw : towerLiveOf(bet)?.difficulty;
+    if (!diff) return NextResponse.json({ error: "Invalid difficulty" }, { status: 400 });
+    const tiles = TOWER_DIFFICULTIES[diff].tiles;
+    const tile = params.tile;
+    if (typeof tile !== "number" || !Number.isInteger(tile) || tile < 0 || tile >= tiles) {
+      return NextResponse.json({ error: `Pick a tile between 0 and ${tiles - 1}` }, { status: 400 });
+    }
+    const stepped = await stepTower(svc, bet, tile, settings);
+    return NextResponse.json({ bet: betView(stepped), balance: await availableBalance(svc, user.id), serverNow: Date.now() });
   }
 
   if (bet.game === "mines") {
