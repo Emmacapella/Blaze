@@ -167,6 +167,40 @@ type AutoSession = {
   placedCount: number; profit: number; baseStake: number; nextStake: number;
 };
 
+// The fairness explainer body — used by the guest card and the Help sheet.
+function FairnessContent() {
+  return (
+        <div style={{ color: "#d6d3d1", fontSize: 14, lineHeight: 1.65, marginTop: 12, display: "grid", gap: 12 }}>
+          <p style={{ margin: 0 }}>
+            Yes. Every round&apos;s crash point is decided <b style={{ color: "#fafaf9" }}>before the round starts</b> and cannot be
+            changed after bets are placed. Blaze cannot move a crash point to make a player lose, and no result is
+            calculated after the game begins — it already exists, locked to a hash you can see in advance.
+          </p>
+          <div>
+            <b style={{ color: "#fafaf9" }}>How it works</b>
+            <ol style={{ margin: "6px 0 0", paddingLeft: 20, display: "grid", gap: 6 }}>
+              <li>Before a round is created, the server generates a secret seed for it and publishes the seed&apos;s SHA-256 hash immediately — you can see it under the stage while the round runs, before it crashes.</li>
+              <li>The crash point comes from that seed by a public formula: HMAC-SHA256(seed, &quot;crash:&quot; + round number), take the first 13 hex digits ÷ 2<sup>52</sup> to get r, then crash = floor(0.97 ÷ (1 − r) × 100) ÷ 100 — never below 1.00×, never above 1000×. The 0.97 is the house edge: about 3 in 100 rounds bust instantly at 1.00×.</li>
+              <li>When the round crashes, the seed is revealed in Round History above. Check that SHA-256(revealed seed) equals the hash that was published before the round — then recompute the crash point yourself with the Verify button, the form above, or any HMAC tool.</li>
+            </ol>
+          </div>
+          <div style={{ background: "#0c0a09", borderRadius: 12, padding: "12px 14px", fontSize: 12.5, wordBreak: "break-all", display: "grid", gap: 4 }}>
+            <b style={{ color: "#fafaf9", fontSize: 13 }}>Worked example — Round #70 (crashed at 1.89×)</b>
+            <div>Hash published before the round: <code>dfdab1dd1c9f69cffb514a5a18a3bc1952055d989de7d9f3ba852b705439dca6</code></div>
+            <div>Seed revealed after the crash: <code>8f27cab263f2da970c3d1af529929b091c937a6efa7c299688ef405c6dcbc4d6</code> — its SHA-256 is exactly the hash above.</div>
+            <div>HMAC-SHA256(seed, &quot;crash:70&quot;) = <code>7d3c05c35db90c853abbf627371dff1ec055a73f1947f023dce3587c37197134</code></div>
+            <div>First 13 hex digits: <code>7d3c05c35db90</code> = 2,203,147,971,189,648 → r = 2,203,147,971,189,648 ÷ 2<sup>52</sup> ≈ 0.4892</div>
+            <div>0.97 ÷ (1 − 0.4892) ≈ 1.899 → rounded down → <b style={{ color: "#fafaf9" }}>1.89×</b> — the exact crash point of Round #70.</div>
+          </div>
+          <p style={{ margin: 0 }}>
+            <b style={{ color: "#fafaf9" }}>Can the platform manipulate a round?</b> No. Changing the seed after its hash is
+            published would break the SHA-256 check, and the crash point follows from the seed by the public formula —
+            there is nothing left to adjust. That is what &quot;provably fair&quot; means here: don&apos;t trust us, verify.
+          </p>
+        </div>
+  );
+}
+
 export default function CrashGame({ onBalance }: { onBalance: (n: number) => void }) {
   const [token, setToken] = useState<string | null>(null);
   const [st, setSt] = useState<StateData | null>(null);
@@ -183,6 +217,8 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
   const [autoStats, setAutoStats] = useState({ placed: 0, profit: 0, nextStake: 0 });
   const [showAdv, setShowAdv] = useState(false);
   const [showFair, setShowFair] = useState(false);
+  const [sheet, setSheet] = useState(false);
+  const [topic, setTopic] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [flash, setFlash] = useState<{ number: number; crashPoint: number } | null>(null);
@@ -425,36 +461,7 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
       <button type="button" onClick={() => setShowFair(!showFair)} aria-expanded={showFair} style={{ all: "unset", cursor: "pointer", display: "flex", justifyContent: "space-between", width: "100%", fontWeight: 900, fontSize: 17 }}>
         <span>🛡️ Fairness — is this game fair?</span><span aria-hidden="true">{showFair ? "▾" : "▸"}</span>
       </button>
-      {showFair && (
-        <div style={{ color: "#d6d3d1", fontSize: 14, lineHeight: 1.65, marginTop: 12, display: "grid", gap: 12 }}>
-          <p style={{ margin: 0 }}>
-            Yes. Every round&apos;s crash point is decided <b style={{ color: "#fafaf9" }}>before the round starts</b> and cannot be
-            changed after bets are placed. Blaze cannot move a crash point to make a player lose, and no result is
-            calculated after the game begins — it already exists, locked to a hash you can see in advance.
-          </p>
-          <div>
-            <b style={{ color: "#fafaf9" }}>How it works</b>
-            <ol style={{ margin: "6px 0 0", paddingLeft: 20, display: "grid", gap: 6 }}>
-              <li>Before a round is created, the server generates a secret seed for it and publishes the seed&apos;s SHA-256 hash immediately — you can see it under the stage while the round runs, before it crashes.</li>
-              <li>The crash point comes from that seed by a public formula: HMAC-SHA256(seed, &quot;crash:&quot; + round number), take the first 13 hex digits ÷ 2<sup>52</sup> to get r, then crash = floor(0.97 ÷ (1 − r) × 100) ÷ 100 — never below 1.00×, never above 1000×. The 0.97 is the house edge: about 3 in 100 rounds bust instantly at 1.00×.</li>
-              <li>When the round crashes, the seed is revealed in Round History above. Check that SHA-256(revealed seed) equals the hash that was published before the round — then recompute the crash point yourself with the Verify button, the form above, or any HMAC tool.</li>
-            </ol>
-          </div>
-          <div style={{ background: "#0c0a09", borderRadius: 12, padding: "12px 14px", fontSize: 12.5, wordBreak: "break-all", display: "grid", gap: 4 }}>
-            <b style={{ color: "#fafaf9", fontSize: 13 }}>Worked example — Round #70 (crashed at 1.89×)</b>
-            <div>Hash published before the round: <code>dfdab1dd1c9f69cffb514a5a18a3bc1952055d989de7d9f3ba852b705439dca6</code></div>
-            <div>Seed revealed after the crash: <code>8f27cab263f2da970c3d1af529929b091c937a6efa7c299688ef405c6dcbc4d6</code> — its SHA-256 is exactly the hash above.</div>
-            <div>HMAC-SHA256(seed, &quot;crash:70&quot;) = <code>7d3c05c35db90c853abbf627371dff1ec055a73f1947f023dce3587c37197134</code></div>
-            <div>First 13 hex digits: <code>7d3c05c35db90</code> = 2,203,147,971,189,648 → r = 2,203,147,971,189,648 ÷ 2<sup>52</sup> ≈ 0.4892</div>
-            <div>0.97 ÷ (1 − 0.4892) ≈ 1.899 → rounded down → <b style={{ color: "#fafaf9" }}>1.89×</b> — the exact crash point of Round #70.</div>
-          </div>
-          <p style={{ margin: 0 }}>
-            <b style={{ color: "#fafaf9" }}>Can the platform manipulate a round?</b> No. Changing the seed after its hash is
-            published would break the SHA-256 check, and the crash point follows from the seed by the public formula —
-            there is nothing left to adjust. That is what &quot;provably fair&quot; means here: don&apos;t trust us, verify.
-          </p>
-        </div>
-      )}
+      {showFair && <FairnessContent />}
     </div>
   );
 
@@ -600,6 +607,7 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
               {autoMsg && <div style={{ color: "#facc15", fontWeight: 700, fontSize: 13, marginTop: 8 }}>{autoMsg}</div>}
             </>
           )}
+          <button type="button" onClick={() => setSheet(true)} style={{ width: "100%", background: "#292524", color: "#fafaf9", border: 0, borderRadius: 12, padding: 13, fontSize: 15, fontWeight: 900, cursor: "pointer", marginTop: 14 }}>⚙️ Settings</button>
           {error && <div role="alert" style={{ color: "#fca5a5", fontWeight: 700, marginTop: 10 }}>{error}</div>}
         </div>
 
@@ -623,43 +631,6 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
               ))}
             </div>
           </div>
-        </div>
-      </div>
-
-      {/* ----- round history + verification ----- */}
-      <div style={card}>
-        <h3 style={{ margin: "0 0 6px" }}>Round history — provably fair</h3>
-        <p style={{ color: "#a8a29e", fontSize: 13, margin: "0 0 12px" }}>
-          Every round&apos;s crash point is fixed before betting opens: the round&apos;s seed hash is published in advance,
-          the seed is revealed when the round crashes, and the crash point is HMAC-SHA256(seed, &quot;crash:&quot; + round number) → max(1, floor(0.97 ÷ (1 − r) × 100) ÷ 100), capped at 1000×. Expand any round and tap Verify to recompute it here in your browser.
-        </p>
-        {rounds.length === 0 && <div style={{ color: "#a8a29e" }}>No finished rounds yet.</div>}
-        <div style={{ display: "grid", gap: 6 }}>
-          {rounds.map((r) => (
-            <div key={r.number} style={{ background: "#0c0a09", borderRadius: 10, padding: "8px 12px" }}>
-              <button type="button" onClick={() => setOpenRound(openRound === r.number ? null : r.number)} aria-expanded={openRound === r.number} style={{ all: "unset", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", fontWeight: 800 }}>
-                <span>Round #{r.number}</span>
-                <span style={chip(r.crashPoint)}>{r.crashPoint.toFixed(2)}×</span>
-              </button>
-              {openRound === r.number && (
-                <div style={{ fontSize: 12, color: "#d6d3d1", marginTop: 8, display: "grid", gap: 4, wordBreak: "break-all" }}>
-                  <div>Seed hash (published before the round): <code>{r.serverSeedHash}</code></div>
-                  <div>Revealed seed: <code>{r.revealedServerSeed}</code></div>
-                  <button type="button" onClick={() => verifyRound(r)} style={{ justifySelf: "start", background: "#f97316", color: "#1c0a00", border: 0, borderRadius: 9, padding: "7px 14px", fontWeight: 900, cursor: "pointer", marginTop: 2 }}>Verify this round</button>
-                  {verifyOut[r.number] && <div style={{ fontWeight: 700 }}>{verifyOut[r.number]}</div>}
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-        <div style={{ marginTop: 16, borderTop: "1px solid #292524", paddingTop: 14 }}>
-          <div style={{ fontWeight: 800, marginBottom: 8 }}>Verify any round yourself</div>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <input style={{ ...input, flex: "2 1 220px", width: "auto" }} placeholder="Revealed server seed" value={vSeed} onChange={(e) => setVSeed(e.target.value)} aria-label="Revealed server seed" />
-            <input style={{ ...input, flex: "1 1 110px", width: "auto" }} placeholder="Round #" inputMode="numeric" value={vRound} onChange={(e) => setVRound(e.target.value.replace(/[^0-9]/g, ""))} aria-label="Round number" />
-            <button type="button" onClick={verifyCustom} style={{ background: "#292524", color: "#fafaf9", border: 0, borderRadius: 10, padding: "0 18px", fontWeight: 900, cursor: "pointer" }}>Compute</button>
-          </div>
-          {vResult && <div style={{ fontSize: 12.5, marginTop: 8, wordBreak: "break-all", fontWeight: 700 }}>{vResult}</div>}
         </div>
       </div>
 
@@ -736,8 +707,92 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
         )}
       </div>
 
-      {/* ----- fairness explainer ----- */}
-      {fairnessCard}
+      {/* ----- settings sheet (BC.Game arrangement: Help topics + Share) ----- */}
+      {sheet && (
+        <div style={{ position: "fixed", inset: 0, zIndex: 60 }} role="dialog" aria-label="Settings">
+          <div onClick={() => setSheet(false)} style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.65)" }} />
+          <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, background: "#1c1917", borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 18, maxHeight: "84vh", overflowY: "auto", maxWidth: 640, margin: "0 auto", boxSizing: "border-box" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+              <b style={{ fontSize: 17 }}>Settings</b>
+              <button type="button" onClick={() => setSheet(false)} aria-label="Close settings" style={{ background: "#292524", color: "#fafaf9", border: 0, borderRadius: 9, width: 34, height: 34, fontWeight: 900, cursor: "pointer" }}>✕</button>
+            </div>
+            <div style={{ color: "#a8a29e", fontSize: 12, fontWeight: 800, margin: "6px 0 8px" }}>HELP</div>
+            <div style={{ display: "grid", gap: 8 }}>
+              {[
+                { id: "what", label: "What Game Is This?" },
+                { id: "fairness", label: "Fairness" },
+                { id: "auto", label: "Auto cash out" },
+                { id: "max", label: "Max Profits" },
+              ].map((tp) => (
+                <div key={tp.id} style={{ background: "#0c0a09", borderRadius: 12, padding: "4px 14px" }}>
+                  <button type="button" onClick={() => setTopic(topic === tp.id ? null : tp.id)} aria-expanded={topic === tp.id} style={{ all: "unset", cursor: "pointer", display: "flex", justifyContent: "space-between", width: "100%", fontWeight: 800, padding: "10px 0" }}>
+                    <span>{tp.label}</span><span aria-hidden="true">{topic === tp.id ? "▾" : "›"}</span>
+                  </button>
+                  {topic === tp.id && tp.id === "what" && (
+                    <p style={{ color: "#d6d3d1", fontSize: 14, lineHeight: 1.65, margin: "0 0 12px" }}>
+                      Crash is a multiplayer multiplier game. A curve climbs from 1.00× — cash out before it crashes and you win your stake × the multiplier at that moment; if it crashes first, you lose your stake. Everyone plays the same rounds, and the rounds run non-stop whether anyone is betting or not. If a round is already flying when you place a bet, your bet joins the next round.
+                    </p>
+                  )}
+                  {topic === tp.id && tp.id === "fairness" && <FairnessContent />}
+                  {topic === tp.id && tp.id === "auto" && (
+                    <p style={{ color: "#d6d3d1", fontSize: 14, lineHeight: 1.65, margin: "0 0 12px" }}>
+                      Set an auto cash-out multiplier and your bet cashes out by itself the moment the flight reaches it — no tap needed. If the round crashes below your target, the bet is lost. In Auto mode, every bet uses the cash-out you set. If your target would pay more than the maximum win, you are cashed out at the maximum win instead.
+                    </p>
+                  )}
+                  {topic === tp.id && tp.id === "max" && (
+                    <p style={{ color: "#d6d3d1", fontSize: 14, lineHeight: 1.65, margin: "0 0 12px" }}>
+                      The most a single bet can pay is {limits.maxPayout.toLocaleString()} pts. Stakes run from {limits.minStake} to {limits.maxStake.toLocaleString()} pts. A bet riding toward a huge multiplier is automatically cashed out the moment its payout would reach the cap — riding longer can never pay more than the cap.
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+            <div style={{ color: "#a8a29e", fontSize: 12, fontWeight: 800, margin: "16px 0 8px" }}>MORE</div>
+            <a href="https://wa.me/?text=I%27m%20playing%20Crash%20on%20Blaze%20%E2%80%94%20rounds%20run%20non-stop%20and%20every%20round%20is%20provably%20fair.%20Join%3A%20https%3A%2F%2Fblaze-tau.vercel.app%2Fgames%2Fcrash" target="_blank" rel="noreferrer" style={{ display: "flex", justifyContent: "space-between", background: "#0c0a09", borderRadius: 12, padding: "14px", fontWeight: 800, color: "#fafaf9", textDecoration: "none" }}>
+              <span>🔗 Share</span><span aria-hidden="true">›</span>
+            </a>
+          </div>
+        </div>
+      )}
+
+
+      {/* ----- round history + verification ----- */}
+      <div style={card}>
+        <h3 style={{ margin: "0 0 6px" }}>Round history — provably fair</h3>
+        <p style={{ color: "#a8a29e", fontSize: 13, margin: "0 0 12px" }}>
+          Every round&apos;s crash point is fixed before betting opens: the round&apos;s seed hash is published in advance,
+          the seed is revealed when the round crashes, and the crash point is HMAC-SHA256(seed, &quot;crash:&quot; + round number) → max(1, floor(0.97 ÷ (1 − r) × 100) ÷ 100), capped at 1000×. Expand any round and tap Verify to recompute it here in your browser.
+        </p>
+        {rounds.length === 0 && <div style={{ color: "#a8a29e" }}>No finished rounds yet.</div>}
+        <div style={{ display: "grid", gap: 6 }}>
+          {rounds.map((r) => (
+            <div key={r.number} style={{ background: "#0c0a09", borderRadius: 10, padding: "8px 12px" }}>
+              <button type="button" onClick={() => setOpenRound(openRound === r.number ? null : r.number)} aria-expanded={openRound === r.number} style={{ all: "unset", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", fontWeight: 800 }}>
+                <span>Round #{r.number}</span>
+                <span style={chip(r.crashPoint)}>{r.crashPoint.toFixed(2)}×</span>
+              </button>
+              {openRound === r.number && (
+                <div style={{ fontSize: 12, color: "#d6d3d1", marginTop: 8, display: "grid", gap: 4, wordBreak: "break-all" }}>
+                  <div>Seed hash (published before the round): <code>{r.serverSeedHash}</code></div>
+                  <div>Revealed seed: <code>{r.revealedServerSeed}</code></div>
+                  <button type="button" onClick={() => verifyRound(r)} style={{ justifySelf: "start", background: "#f97316", color: "#1c0a00", border: 0, borderRadius: 9, padding: "7px 14px", fontWeight: 900, cursor: "pointer", marginTop: 2 }}>Verify this round</button>
+                  {verifyOut[r.number] && <div style={{ fontWeight: 700 }}>{verifyOut[r.number]}</div>}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+        <div style={{ marginTop: 16, borderTop: "1px solid #292524", paddingTop: 14 }}>
+          <div style={{ fontWeight: 800, marginBottom: 8 }}>Verify any round yourself</div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <input style={{ ...input, flex: "2 1 220px", width: "auto" }} placeholder="Revealed server seed" value={vSeed} onChange={(e) => setVSeed(e.target.value)} aria-label="Revealed server seed" />
+            <input style={{ ...input, flex: "1 1 110px", width: "auto" }} placeholder="Round #" inputMode="numeric" value={vRound} onChange={(e) => setVRound(e.target.value.replace(/[^0-9]/g, ""))} aria-label="Round number" />
+            <button type="button" onClick={verifyCustom} style={{ background: "#292524", color: "#fafaf9", border: 0, borderRadius: 10, padding: "0 18px", fontWeight: 900, cursor: "pointer" }}>Compute</button>
+          </div>
+          {vResult && <div style={{ fontSize: 12.5, marginTop: 8, wordBreak: "break-all", fontWeight: 700 }}>{vResult}</div>}
+        </div>
+      </div>
+
     </div>
   );
 }
