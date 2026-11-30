@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { rateLimit } from "@/lib/rateLimit";
-import { ensureSeeds, freshSeedPair, readJson, rpcError, wagerGuard } from "@/lib/wager/server";
+import { ensureNextSeed, ensureSeeds, freshSeedPair, readJson, rpcError, wagerGuard } from "@/lib/wager/server";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +19,10 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Client seed must be 1–64 printable characters" }, { status: 400 });
   }
   await ensureSeeds(svc, user.id);
-  const { seed, hash } = freshSeedPair();
+  // If this call rotates, the new pair is the pre-committed NEXT pair — the
+  // one whose hash the player already saw (migration-015).
+  const committed = await ensureNextSeed(svc, user.id);
+  const { seed, hash } = committed ?? freshSeedPair();
   const { data, error } = await svc.rpc("set_client_seed", { p_user: user.id, p_client_seed: raw, p_new_seed: seed, p_new_hash: hash });
   if (error || !data) return rpcError(error?.message);
   const d = data as { rotated: boolean; revealed?: { server_seed: string; server_seed_hash: string; client_seed: string; bets: number }; active: { server_seed_hash: string; client_seed: string; next_nonce: number } };
