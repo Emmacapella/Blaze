@@ -33,7 +33,7 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1, them
 // contains the ad frames (no promo→ad flash). createServiceSupabase fetches
 // with cache:"no-store" (the split-brain rule), so this is always the live
 // settings value. Any failure returns null and the client falls back to the
-// old behaviour (promos + client fetch) — ads must never break a render.
+// old behaviour (empty slots + client fetch) — ads must never break a render.
 // The homepage stays ad-free by rule: it simply contains no AdSlot.
 async function serverAdsConfig(): Promise<AdsConfig | null> {
   try {

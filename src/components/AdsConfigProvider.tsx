@@ -16,7 +16,8 @@ import { normalizeAdsConfig, type AdsConfig } from "@/lib/ads";
 // settings changes and the enabled=false kill switch propagate on the next
 // page load exactly as before. If the server fetch failed, `initial` is
 // null and this provider simply behaves like the old client-only flow
-// (promos until the fetch lands) — a page render never breaks over ads.
+// (empty reserved space until the fetch lands) — a page render never
+// breaks over ads.
 //
 // Context value is `undefined` when no provider is mounted, so AdSlot can
 // tell "no provider" apart from "provider whose server fetch failed".
