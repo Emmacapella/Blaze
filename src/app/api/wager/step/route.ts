@@ -1,17 +1,19 @@
 import { NextResponse } from "next/server";
 import { rateLimit } from "@/lib/rateLimit";
 import { isCoinSide } from "@/lib/wager/coinflip";
+import { TILES } from "@/lib/wager/mines";
 import {
-  advanceBet, availableBalance, betView, readJson, stepCoinFlip, wagerGuard, type BetRow,
+  advanceBet, availableBalance, betView, readJson, stepCoinFlip, stepMines, wagerGuard, type BetRow,
 } from "@/lib/wager/server";
 
 export const dynamic = "force-dynamic";
 
-// POST /api/wager/step {betId, params:{choice}} — Coin Flip progression
-// (Hi-Lo ships in its own change-set). The client sends only the bet id and
-// its call for the next flip; the flip itself is derived server-side from
-// the bet's stored seed + nonce + round (the series step). The kill switch
-// blocks steps (default guard) but never cash-outs.
+// POST /api/wager/step {betId, params} — step games' progression:
+//   coin_flip: params:{choice} — the player's call for the next flip.
+//   mines:     params:{tile}   — the tile (0..24) the player picks.
+// The client sends only the bet id and its own input; every outcome is
+// derived server-side from the bet's stored seed + nonce / stored board.
+// The kill switch blocks steps (default guard) but never cash-outs.
 export async function POST(req: Request) {
   const guard = await wagerGuard(req);
   if (!guard.ok) return guard.res;
@@ -22,17 +24,35 @@ export async function POST(req: Request) {
   const body = await readJson(req);
   const betId = typeof body?.betId === "string" ? body.betId : "";
   if (!/^[0-9a-f-]{36}$/i.test(betId)) return NextResponse.json({ error: "Invalid bet" }, { status: 400 });
-  const choice = (body?.params as Record<string, unknown> | undefined)?.choice;
-  if (!isCoinSide(choice)) return NextResponse.json({ error: "Pick heads or tails" }, { status: 400 });
+  const params = (body?.params ?? {}) as Record<string, unknown>;
 
   // Ownership is enforced by the user_id filter — never by a client claim.
   const { data } = await svc.from("bets").select("*").eq("id", betId).eq("user_id", user.id).maybeSingle();
   if (!data) return NextResponse.json({ error: "Bet not found" }, { status: 404 });
   const bet = data as BetRow;
-  if (bet.game !== "coin_flip") return NextResponse.json({ error: "This game does not take steps" }, { status: 400 });
   if (bet.state !== "placed") {
     return NextResponse.json({ bet: betView(bet), balance: await availableBalance(svc, user.id), serverNow: Date.now() });
   }
+
+  if (bet.game === "mines") {
+    const tile = params.tile;
+    if (typeof tile !== "number" || !Number.isInteger(tile) || tile < 0 || tile >= TILES) {
+      return NextResponse.json({ error: "Pick a tile between 0 and 24" }, { status: 400 });
+    }
+    // Already-revealed tile -> 400 (the stored picks are server-side state;
+    // a tile the player already picked safe can never be picked again).
+    const live = bet.result as unknown as { picks?: unknown } | null;
+    if (Array.isArray(live?.picks) && (live.picks as number[]).includes(tile)) {
+      return NextResponse.json({ error: "That tile is already revealed" }, { status: 400 });
+    }
+    const stepped = await stepMines(svc, bet, tile, settings);
+    return NextResponse.json({ bet: betView(stepped), balance: await availableBalance(svc, user.id), serverNow: Date.now() });
+  }
+
+  if (bet.game !== "coin_flip") return NextResponse.json({ error: "This game does not take steps" }, { status: 400 });
+  const choice = params.choice;
+  if (!isCoinSide(choice)) return NextResponse.json({ error: "Pick heads or tails" }, { status: 400 });
+
   // A bet whose flip 0 was never resolved (interrupted placement) resolves
   // it from its stored placement call first; this request's call is the
   // NEXT flip only when a live series already exists.
