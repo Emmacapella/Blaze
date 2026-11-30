@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import { rateLimit } from "@/lib/rateLimit";
 import { MAX_AUTO_CASHOUT_CENTS, MIN_AUTO_CASHOUT_CENTS } from "@/lib/wager/crash";
 import { MAX_TARGET_CENTS, MIN_TARGET_CENTS } from "@/lib/wager/limbo";
+import { DEFAULT_MINES, isMinesCount } from "@/lib/wager/mines";
+import { MAX_PAYOUT_CENTS as HD_MAX_CENTS, MIN_PAYOUT_CENTS as HD_MIN_CENTS, isHashDiceSide } from "@/lib/wager/hashdice";
+import { isKenoRisk, validPicks } from "@/lib/wager/keno";
 import {
   LIVE_GAMES, WAGER_GAMES, advanceBet, availableBalance, betView, ensureRounds, ensureSeeds, readJson, rpcError, wagerGuard,
   type BetRow, type WagerGame,
@@ -76,6 +79,57 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Payout target must be between 1.01x and 9999.99x" }, { status: 400 });
     }
     params.targetCents = cents;
+  }
+
+  if (game === "mines") {
+    // The player's mine count (1..24, default 4). The board itself is
+    // derived server-side at placement from the bet's seed + nonce and
+    // stored only in the bet's server-side state — never sent back while
+    // the bet is placed.
+    const p = (body.params ?? {}) as Record<string, unknown>;
+    const m = p.mines === undefined || p.mines === null ? DEFAULT_MINES : p.mines;
+    if (!isMinesCount(m)) {
+      return NextResponse.json({ error: "Mines must be a whole number between 1 and 24" }, { status: 400 });
+    }
+    params.mines = m;
+  }
+
+  if (game === "hash_dice") {
+    // The player's chosen payout (integer cents, 1.01x-100x) and side.
+    // The roll, the winning-number count and the payout are all
+    // recomputed server-side at settlement; nothing else is trusted.
+    const p = (body.params ?? {}) as Record<string, unknown>;
+    let cents: number | null = null;
+    if (typeof p.targetCents === "number") cents = p.targetCents;
+    else if (p.target !== undefined && p.target !== null && p.target !== "") {
+      const x = Number(p.target);
+      if (Number.isFinite(x)) cents = Math.round(x * 100);
+    }
+    if (cents === null || !Number.isInteger(cents) || cents < HD_MIN_CENTS || cents > HD_MAX_CENTS) {
+      return NextResponse.json({ error: "Payout must be between 1.01x and 100x" }, { status: 400 });
+    }
+    if (!isHashDiceSide(p.side)) {
+      return NextResponse.json({ error: "Pick Low or High" }, { status: 400 });
+    }
+    params.targetCents = cents;
+    params.side = p.side;
+  }
+
+  if (game === "keno") {
+    // The player's picks (1–10 unique numbers, 1–40) and risk level.
+    // The draw, the hit count and the payout are all recomputed
+    // server-side at settlement; the client-sent picks are re-validated
+    // here and again in advanceKenoBet — nothing else is trusted.
+    const p = (body.params ?? {}) as Record<string, unknown>;
+    const picks = validPicks(p.picks);
+    if (!picks) {
+      return NextResponse.json({ error: "Pick 1 to 10 different numbers between 1 and 40" }, { status: 400 });
+    }
+    if (!isKenoRisk(p.risk)) {
+      return NextResponse.json({ error: "Pick a risk level: Low, Classic, Medium or High" }, { status: 400 });
+    }
+    params.picks = picks;
+    params.risk = p.risk;
   }
 
   if (game === "coin_flip") {
