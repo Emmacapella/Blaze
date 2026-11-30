@@ -494,8 +494,7 @@ export default function MinesGame({ onBalance }: { onBalance: (n: number) => voi
         .mines-stage{order:-1}
         .mines-board{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;width:100%}
         @media(min-width:900px){.mines-grid{grid-template-columns:320px minmax(0,1fr)}.mines-stage{order:0}.mines-board{gap:8px}}
-        .mines-my-bets{max-height:984px}
-        @media(min-width:900px){.mines-my-bets{max-height:654px}}
+        .mines-my-bets{max-height:937px}
       `}</style>
 
       <div className="mines-grid">
@@ -663,18 +662,34 @@ export default function MinesGame({ onBalance }: { onBalance: (n: number) => voi
       <div style={card}>
         <h3 style={{ margin: "0 0 12px", fontSize: 16 }}>My bets</h3>
         {history.length === 0 && <div style={{ color: "#a8a29e" }}>No bets yet.</div>}
+        {history.length > 0 && (
+          <div aria-hidden="true" style={{ display: "flex", justifyContent: "space-between", padding: "0 16px", marginBottom: 8, fontSize: 11.5, fontWeight: 800, letterSpacing: 0.6, color: "#a8a29e", textTransform: "uppercase" }}>
+            <span style={{ flex: 1 }}>Game</span>
+            <span style={{ flex: 1, textAlign: "center" }}>Multiplier</span>
+            <span style={{ flex: 1, textAlign: "right" }}>Profit</span>
+          </div>
+        )}
         {/* Recent-20 window only (full history lives in Profile): the box
             is sized from the row height (see .mines-my-bets CSS) so exactly
             15 rows show on phone and desktop; rows 16-20 scroll inside. */}
-        <div className="mines-my-bets" style={{ display: "grid", gap: 6, overflowY: "auto", paddingRight: 2 }}>
-          {history.slice(0, 20).map((b) => (
-            <div key={b.id} style={{ background: "#0c0a09", borderRadius: 10, padding: "8px 12px" }}>
-              <button type="button" onClick={() => setOpenBet(openBet === b.id ? null : b.id)} aria-expanded={openBet === b.id} style={{ all: "unset", cursor: "pointer", display: "flex", justifyContent: "space-between", width: "100%", fontWeight: 800, gap: 8 }}>
-                <span>{b.state === "cashed_out" ? "✅" : b.state === "placed" ? "⏳" : "💥"} {b.stake} pts · {b.params?.mines ?? b.result?.mines ?? "?"} mines · {b.state === "placed" ? (b.minesLive?.picks.length ?? 0) : (b.result?.picks?.length ?? 0)} gems @ {mult(b.state === "placed" ? (b.minesLive?.multiplierCents ?? 100) : (b.result?.multiplierCents ?? 100))}</span>
-                <span style={{ color: b.payout > 0 ? "#22c55e" : "#ef4444" }}>{b.state === "placed" ? "open" : b.payout > 0 ? `+${b.payout - b.stake}` : `-${b.stake}`}</span>
+        <div className="mines-my-bets" style={{ display: "grid", gap: 8, overflowY: "auto", paddingRight: 2 }}>
+          {history.slice(0, 20).map((b) => {
+            const cents = b.state === "placed" ? (b.minesLive?.multiplierCents ?? 100) : (b.result?.multiplierCents ?? 100);
+            const profit = b.payout - b.stake;
+            return (
+            <div key={b.id} style={{ background: "#0c0a09", borderRadius: 14, padding: "14px 16px" }}>
+              <button type="button" onClick={() => setOpenBet(openBet === b.id ? null : b.id)} aria-expanded={openBet === b.id} style={{ all: "unset", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", gap: 8 }}>
+                <span style={{ flex: 1, display: "flex", alignItems: "center", gap: 10, fontWeight: 800, minWidth: 0 }}>
+                  <span aria-hidden="true" style={{ fontSize: 20 }}>💣</span> Mines
+                </span>
+                <span style={{ flex: 1, textAlign: "center", fontWeight: 800, color: "#d6d3d1" }}>{mult(cents)}</span>
+                <span style={{ flex: 1, textAlign: "right", fontWeight: 900, color: b.state === "placed" ? "#a8a29e" : profit > 0 ? "#22c55e" : "#fafaf9" }}>
+                  {b.state === "placed" ? "Open" : profit > 0 ? `+${profit} pts` : profit < 0 ? `−${-profit} pts` : "0 pts"}
+                </span>
               </button>
               {openBet === b.id && (
                 <div style={{ fontSize: 12, color: "#d6d3d1", marginTop: 8, display: "grid", gap: 3, wordBreak: "break-all" }}>
+                  <div>Stake: {b.stake} pts · {b.params?.mines ?? b.result?.mines ?? "?"} mines · {b.state === "placed" ? (b.minesLive?.picks.length ?? 0) : (b.result?.picks?.length ?? 0)} gems picked</div>
                   <div>Payout: {b.payout} pts{b.result?.minePositions ? <> · Mines at tiles: {(b.result.minePositions ?? []).map((x) => x + 1).join(", ")}</> : " · Mine positions stay hidden while this round is open"}</div>
                   <div>Nonce: {b.nonce ?? "—"} · Client seed: <code>{b.clientSeed ?? "—"}</code></div>
                   <div>Server seed hash (published before the bet): <code>{b.serverSeedHash}</code></div>
@@ -686,7 +701,8 @@ export default function MinesGame({ onBalance }: { onBalance: (n: number) => voi
                 </div>
               )}
             </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 
