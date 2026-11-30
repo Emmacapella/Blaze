@@ -40,6 +40,12 @@ type TableRow = {
   profit: number; state: string; multiplier: number | null; crashPoint: number | null; at: string;
 };
 type Tables = { history: TableRow[]; highRollers: TableRow[]; biggestWin: TableRow | null };
+type Analysis = {
+  total: number;
+  ranges: { label: string; count: number; pct: number; maxStreak: number }[];
+  latest: { number: number; crashPoint: number }[];
+};
+type CoLabel = { id: number; name: string; mult: number };
 
 const GROWTH = 0.12;
 const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `k${Date.now()}${Math.random().toString(16).slice(2)}`).replace(/[^A-Za-z0-9_-]/g, "");
@@ -96,11 +102,12 @@ function peekClock(c: Clock): number {
 // The stage (curve, big multiplier, countdown, status) as its own small
 // component driven by requestAnimationFrame, so the heavy page around it
 // never re-renders at frame rate and the flight climbs smoothly.
-function StageDisplay({ round, flash, topCrash, clock }: {
+function StageDisplay({ round, flash, topCrash, clock, labels }: {
   round: RoundView | null;
   flash: { number: number; crashPoint: number } | null;
   topCrash: { number: number; crashPoint: number } | null;
   clock: React.RefObject<Clock>;
+  labels: CoLabel[];
 }) {
   const [, setFrame] = useState(0);
   useEffect(() => {
@@ -137,7 +144,8 @@ function StageDisplay({ round, flash, topCrash, clock }: {
 
   return (
     <>
-      <svg viewBox={`0 0 ${curve.W} ${curve.H}`} width="100%" role="img" aria-label="Multiplier curve" style={{ background: "#0c0a09", borderRadius: 12 }}>
+      <div style={{ position: "relative" }}>
+      <svg viewBox={`0 0 ${curve.W} ${curve.H}`} width="100%" role="img" aria-label="Multiplier curve" style={{ background: "#0c0a09", borderRadius: 12, display: "block" }}>
         {curve.d && <polyline points={curve.d} fill="none" stroke={stageColor} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />}
         {phase !== "betting" && (
           <>
@@ -150,6 +158,15 @@ function StageDisplay({ round, flash, topCrash, clock }: {
           return <line key={a} x1={curve.hx + 11 * Math.cos(rad)} y1={curve.hy + 11 * Math.sin(rad)} x2={curve.hx + 21 * Math.cos(rad)} y2={curve.hy + 21 * Math.sin(rad)} stroke="#f43f5e" strokeWidth="3" strokeLinecap="round" />;
         })}
       </svg>
+      {/* cash-out labels (item 5): float at the stage's right edge as
+          players cash out; the parent caps the list at ~5 and expires
+          each after a few seconds */}
+      {labels.map((l, i) => (
+        <div key={l.id} className="co-label" style={{ position: "absolute", right: 8, top: 8 + i * 26, background: "rgba(41,37,36,0.92)", color: "#d6d3d1", borderRadius: 999, padding: "3px 10px", fontSize: 12, fontWeight: 800, pointerEvents: "none", whiteSpace: "nowrap" }}>
+          {l.name} <span style={{ color: "#4ade80" }}>@{l.mult.toFixed(2)}</span>
+        </div>
+      ))}
+      </div>
       <div style={{ fontSize: 44, fontWeight: 900, color: stageColor, marginTop: 8 }} aria-live="polite">
         {phase === "betting" ? `${countdown}` : `${mult.toFixed(2)}×`}
       </div>
@@ -219,8 +236,20 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
   const [st, setSt] = useState<StateData | null>(null);
   const [rounds, setRounds] = useState<HistRound[]>([]);
   const [history, setHistory] = useState<Bet[]>([]);
-  const [tab, setTab] = useState<"mine" | "all" | "top">("mine");
+  const [tab, setTab] = useState<"mine" | "rounds" | "all" | "top">("mine");
+  const [roundsTab, setRoundsTab] = useState<"history" | "analysis">("history");
+  const [roundsLimit, setRoundsLimit] = useState(30);
+  const roundsLimitRef = useRef(30);
   const [tables, setTables] = useState<Tables>({ history: [], highRollers: [], biggestWin: null });
+  const [analysis, setAnalysis] = useState<Analysis | null>(null);
+  const [detail, setDetail] = useState<number | null>(null);
+  const [detailBets, setDetailBets] = useState<TableRow[] | null>(null);
+  const [copied, setCopied] = useState("");
+  const [coLabels, setCoLabels] = useState<CoLabel[]>([]);
+  const [winnerBanner, setWinnerBanner] = useState<{ name: string; payout: number; round: number } | null>(null);
+  const historyCardRef = useRef<HTMLDivElement | null>(null);
+  const prevFeedRef = useRef<{ round: number; states: Map<string, string> }>({ round: 0, states: new Map() });
+  const feedSnapRef = useRef<{ round: number; rows: FeedRow[] }>({ round: 0, rows: [] });
   const [stake, setStake] = useState("50");
   const [auto, setAuto] = useState("");
   const [mode, setMode] = useState<"manual" | "auto">("manual");
@@ -276,13 +305,35 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
     if (res.ok) setTables(data as Tables);
   }, [api]);
 
+  const loadAnalysis = useCallback(async () => {
+    try {
+      const res = await fetch("/api/wager/crash-analysis", { cache: "no-store" });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) setAnalysis(data as Analysis);
+    } catch { /* analysis is best-effort */ }
+  }, []);
+
   const loadRounds = useCallback(async () => {
     try {
-      const res = await fetch("/api/wager/crash-rounds", { cache: "no-store" });
+      const res = await fetch(`/api/wager/crash-rounds?limit=${roundsLimitRef.current}`, { cache: "no-store" });
       const data = await res.json().catch(() => ({}));
       if (res.ok) setRounds(data.rounds as HistRound[]);
     } catch { /* history is best-effort */ }
   }, []);
+
+  // "Show More" in Rounds → History: page back 30 rounds at a time.
+  function showMoreRounds() {
+    const next = roundsLimitRef.current + 30;
+    roundsLimitRef.current = next;
+    setRoundsLimit(next);
+    void (async () => {
+      try {
+        const res = await fetch(`/api/wager/crash-rounds?limit=${next}`, { cache: "no-store" });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) setRounds(data.rounds as HistRound[]);
+      } catch { /* best-effort */ }
+    })();
+  }
 
   useEffect(() => { setToken(localStorage.getItem("blaze_token")); }, []);
 
@@ -385,11 +436,11 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
 
   useEffect(() => {
     if (!token) return;
-    void poll(); void loadRounds(); void loadHistory(); void loadTables();
+    void poll(); void loadRounds(); void loadHistory(); void loadTables(); void loadAnalysis();
     const p = setInterval(() => { void poll(); }, 1000);
-    const r = setInterval(() => { void loadRounds(); void loadHistory(); void loadTables(); }, 5000);
+    const r = setInterval(() => { void loadRounds(); void loadHistory(); void loadTables(); void loadAnalysis(); }, 5000);
     return () => { clearInterval(p); clearInterval(r); };
-  }, [token, poll, loadRounds, loadHistory, loadTables]);
+  }, [token, poll, loadRounds, loadHistory, loadTables, loadAnalysis]);
 
   useEffect(() => { if (session.current) reconcileAuto(history, st?.limits ?? { minStake: 10, maxStake: 1000 }); }, [history, st?.limits, reconcileAuto]);
 
@@ -489,6 +540,75 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
     }
   }, [st?.myBets]);
 
+  // Cash-out labels (item 5): watch the feed across polls for rows that
+  // transition INTO cashed_out during a flight and float a label for each.
+  useEffect(() => {
+    if (!st) return;
+    const prev = prevFeedRef.current;
+    if (prev.round !== st.round.number) { prev.round = st.round.number; prev.states = new Map(); }
+    const next = new Map<string, string>();
+    for (const f of st.feed) {
+      const k = `${f.name}|${f.stake}`;
+      next.set(k, f.state);
+      const was = prev.states.get(k);
+      if (was && was !== "cashed_out" && f.state === "cashed_out" && f.cashedOutAt) {
+        const id = Date.now() + Math.random();
+        const label: CoLabel = { id, name: f.name, mult: f.cashedOutAt };
+        setCoLabels((ls) => [...ls.slice(-4), label]);
+        setTimeout(() => setCoLabels((ls) => ls.filter((l) => l.id !== id)), 4200);
+      }
+    }
+    prev.states = next;
+  }, [st]);
+
+  // Winner banner (item 4): when the round rolls over, the just-crashed
+  // round's biggest payout (from the last feed snapshot of that round)
+  // becomes the banner; it stays until the next round ends.
+  useEffect(() => {
+    if (!st) return;
+    const snap = feedSnapRef.current;
+    if (snap.round && st.round.number > snap.round) {
+      const winners = snap.rows.filter((f) => f.state === "cashed_out" && f.payout > 0);
+      if (winners.length) {
+        const topRow = winners.reduce((a, b) => (b.payout > a.payout ? b : a));
+        setWinnerBanner({ name: topRow.name, payout: topRow.payout, round: snap.round });
+      } else {
+        setWinnerBanner(null);
+      }
+    }
+    if (st.round.number >= snap.round) feedSnapRef.current = { round: st.round.number, rows: st.feed };
+  }, [st]);
+
+  // Round detail modal (item 3): settled bets for the clicked round.
+  async function openDetail(n: number) {
+    setDetail(n);
+    setDetailBets(null);
+    setCopied("");
+    const { res, data } = await api(`/api/wager/crash-bets?round=${n}`);
+    if (res.ok) setDetailBets((data.bets as TableRow[]) ?? []);
+    else setDetailBets([]);
+  }
+
+  async function copyText(text: string, label: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(label);
+      setTimeout(() => setCopied(""), 1600);
+    } catch { /* clipboard unavailable — the text stays selectable */ }
+  }
+
+  function verifyFromModal(r: HistRound) {
+    setDetail(null);
+    // The verifier lives in the Rounds → History sub-tab now (the old
+    // standalone Round History card is gone): switch to it, expand the
+    // round there, run the verifier and scroll to the tables card.
+    setTab("rounds");
+    setRoundsTab("history");
+    setOpenRound(r.number);
+    void verifyRound(r);
+    requestAnimationFrame(() => historyCardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  }
+
   // HotKeys (BC.Game): A halves the stake, S doubles it, Space bets or
   // cashes out. Off by default; never fires while typing in a field.
   useEffect(() => {
@@ -549,11 +669,12 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
 
   return (
     <div style={{ marginTop: 20, display: "grid", gap: 16 }}>
-      <style>{`.crash-grid{display:grid;gap:16px}@media(min-width:900px){.crash-grid{grid-template-columns:320px 1fr}}`}</style>
+      <style>{`.crash-grid{display:grid;gap:16px}@media(min-width:900px){.crash-grid{grid-template-columns:320px 1fr}}.co-label{animation:cofade 4.2s ease forwards}@keyframes cofade{0%{opacity:0;transform:translateX(8px)}8%{opacity:1;transform:none}80%{opacity:1}100%{opacity:0}}`}</style>
 
-      {/* recent crashes strip */}
+      {/* recent crashes strip — chips are buttons (item 3): a click opens
+          the round detail modal */}
       <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 2 }} aria-label="Recent crash points">
-        {(st?.recentCrashes ?? []).map((r) => <span key={r.number} style={chip(r.crashPoint)} title={`Round #${r.number}`}>{r.crashPoint.toFixed(2)}×</span>)}
+        {(st?.recentCrashes ?? []).map((r) => <button key={r.number} type="button" onClick={() => void openDetail(r.number)} style={{ ...chip(r.crashPoint), border: 0, cursor: "pointer", fontFamily: "inherit" }} title={`Round #${r.number} — view details`} aria-label={`Round ${r.number} crashed at ${r.crashPoint.toFixed(2)} times — view details`}>{r.crashPoint.toFixed(2)}×</button>)}
         {(st?.recentCrashes ?? []).length === 0 && <span style={{ color: "#a8a29e", fontSize: 13 }}>Rounds are running — results will appear here.</span>}
       </div>
 
@@ -693,11 +814,22 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
 
         {/* ----- stage ----- */}
         <div style={{ ...card, textAlign: "center" }}>
-          <StageDisplay round={round} flash={flash} topCrash={st?.recentCrashes[0] ?? null} clock={clock} />
+          <StageDisplay round={round} flash={flash} topCrash={st?.recentCrashes[0] ?? null} clock={clock} labels={coLabels} />
 
           {/* live feed */}
           <div style={{ textAlign: "left", marginTop: 16 }}>
             <h3 style={{ margin: "0 0 8px", fontSize: 15 }}>Live bets — Round #{round?.number}</h3>
+            {/* feed header stats + winner banner (item 4), computed from
+                the state feed rows */}
+            <div style={{ display: "flex", justifyContent: "space-between", color: "#a8a29e", fontSize: 13, fontWeight: 700, marginBottom: 8 }}>
+              <span>{(st?.feed ?? []).filter((f) => f.state === "cashed_out").length}/{(st?.feed ?? []).length} Players</span>
+              <span>Total wagered {(st?.feed ?? []).reduce((a, f) => a + f.stake, 0).toLocaleString()} pts</span>
+            </div>
+            {winnerBanner && (
+              <div style={{ background: "#422006", border: "1px solid #92400e", color: "#fde68a", borderRadius: 10, padding: "8px 12px", fontWeight: 800, fontSize: 13.5, marginBottom: 8 }}>
+                🎉 Congrats @{winnerBanner.name} won the most! {winnerBanner.payout.toLocaleString()} pts <span style={{ color: "#a8a29e", fontWeight: 600 }}>· Round #{winnerBanner.round}</span>
+              </div>
+            )}
             {(st?.feed ?? []).length === 0 && <div style={{ color: "#a8a29e", fontSize: 13 }}>No bets on this round yet.</div>}
             <div style={{ display: "grid", gap: 5 }}>
               {(st?.feed ?? []).map((f, i) => (
@@ -714,8 +846,8 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
         </div>
       </div>
 
-      {/* ----- bet tables: My bets / History / High Roller (BC.Game arrangement) ----- */}
-      <div style={card}>
+      {/* ----- bet tables: My bets / Rounds / All bets / High Roller (BC.Game arrangement) ----- */}
+      <div style={card} ref={historyCardRef}>
         {tables.biggestWin && (
           <div style={{ display: "flex", alignItems: "center", gap: 10, background: "#292524", borderRadius: 12, padding: "10px 14px", marginBottom: 14, fontWeight: 800 }}>
             <span aria-hidden="true" style={{ fontSize: 20 }}>🏆</span>
@@ -726,7 +858,8 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
         )}
         <div style={{ display: "flex", gap: 8, marginBottom: 14 }} role="tablist" aria-label="Bet tables">
           <button type="button" role="tab" aria-selected={tab === "mine"} style={tabBtn(tab === "mine")} onClick={() => setTab("mine")}>My bets</button>
-          <button type="button" role="tab" aria-selected={tab === "all"} style={tabBtn(tab === "all")} onClick={() => setTab("all")}>History</button>
+          <button type="button" role="tab" aria-selected={tab === "rounds"} style={tabBtn(tab === "rounds")} onClick={() => setTab("rounds")}>Rounds</button>
+          <button type="button" role="tab" aria-selected={tab === "all"} style={tabBtn(tab === "all")} onClick={() => setTab("all")}>All bets</button>
           <button type="button" role="tab" aria-selected={tab === "top"} style={tabBtn(tab === "top")} onClick={() => setTab("top")}>High Roller</button>
         </div>
 
@@ -783,6 +916,97 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
                 </div>
               ))}
             </div>
+          </>
+        )}
+
+        {tab === "rounds" && (
+          <>
+            <div style={{ display: "flex", gap: 8, marginBottom: 14 }} role="tablist" aria-label="Rounds views">
+              <button type="button" role="tab" aria-selected={roundsTab === "history"} style={tabBtn(roundsTab === "history")} onClick={() => setRoundsTab("history")}>History</button>
+              <button type="button" role="tab" aria-selected={roundsTab === "analysis"} style={tabBtn(roundsTab === "analysis")} onClick={() => setRoundsTab("analysis")}>Analysis</button>
+            </div>
+
+            {roundsTab === "history" && (
+              <>
+                <p style={{ color: "#a8a29e", fontSize: 13, margin: "0 0 12px" }}>
+                  Every round is recognised by its Game ID — its round number. Each crash point is fixed before betting opens: the seed hash is published in advance, the seed is revealed when the round crashes, and the crash point is HMAC-SHA256(seed, &quot;crash:&quot; + round number) → max(1, floor(0.97 ÷ (1 − r) × 100) ÷ 100), capped at 1000×. Click a Game ID for the full round detail.
+                </p>
+                {rounds.length === 0 && <div style={{ color: "#a8a29e" }}>No finished rounds yet.</div>}
+                {rounds.length > 0 && (
+                  <div style={{ display: "grid", gap: 5 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", color: "#a8a29e", fontSize: 12, fontWeight: 800, padding: "0 11px", gap: 8 }}>
+                      <span style={{ flex: 1 }}>Game ID</span><span style={{ flex: 1, textAlign: "center" }}>Result</span><span style={{ flex: 2, textAlign: "right" }}>Hash</span>
+                    </div>
+                    {rounds.map((r) => (
+                      <div key={r.number} style={{ background: "#0c0a09", borderRadius: 9, padding: "7px 11px" }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 13.5, fontWeight: 700, gap: 8 }}>
+                          <span style={{ flex: 1 }}>
+                            <button type="button" onClick={() => void openDetail(r.number)} style={{ all: "unset", cursor: "pointer", color: "#fb923c", fontWeight: 800 }} aria-label={`Open round ${r.number} details`}>{r.number}</button>
+                            <button type="button" onClick={() => setOpenRound(openRound === r.number ? null : r.number)} aria-expanded={openRound === r.number} aria-label={`Toggle verification for round ${r.number}`} style={{ background: "none", border: 0, color: "#a8a29e", cursor: "pointer", fontWeight: 900, padding: "0 4px" }}>{openRound === r.number ? "▾" : "▸"}</button>
+                          </span>
+                          <span style={{ flex: 1, textAlign: "center" }}>{r.crashPoint.toFixed(2)}</span>
+                          <span style={{ flex: 2, textAlign: "right", display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 7, minWidth: 0 }}>
+                            <span aria-hidden="true" style={{ width: 9, height: 9, borderRadius: 99, flexShrink: 0, background: r.crashPoint < 2 ? "#f97316" : r.crashPoint < 10 ? "#22c55e" : "#facc15" }} />
+                            <code style={{ color: "#a8a29e", fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.serverSeedHash.slice(0, 14)}…</code>
+                          </span>
+                        </div>
+                        {openRound === r.number && (
+                          <div style={{ fontSize: 12, color: "#d6d3d1", marginTop: 8, display: "grid", gap: 4, wordBreak: "break-all" }}>
+                            <div>Seed hash (published before the round): <code>{r.serverSeedHash}</code></div>
+                            <div>Revealed seed: <code>{r.revealedServerSeed}</code></div>
+                            <button type="button" onClick={() => verifyRound(r)} style={{ justifySelf: "start", background: "#f97316", color: "#1c0a00", border: 0, borderRadius: 9, padding: "7px 14px", fontWeight: 900, cursor: "pointer", marginTop: 2 }}>Verify this round</button>
+                            {verifyOut[r.number] && <div style={{ fontWeight: 700 }}>{verifyOut[r.number]}</div>}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {rounds.length >= roundsLimit && (
+                  <button type="button" onClick={showMoreRounds} style={{ width: "100%", background: "#292524", color: "#fafaf9", border: 0, borderRadius: 11, padding: 12, fontWeight: 900, cursor: "pointer", marginTop: 12 }}>Show More</button>
+                )}
+                <div style={{ marginTop: 16, borderTop: "1px solid #292524", paddingTop: 14 }}>
+                  <div style={{ fontWeight: 800, marginBottom: 8 }}>Verify any round yourself</div>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                    <input style={{ ...input, flex: "2 1 220px", width: "auto" }} placeholder="Revealed server seed" value={vSeed} onChange={(e) => setVSeed(e.target.value)} aria-label="Revealed server seed" />
+                    <input style={{ ...input, flex: "1 1 110px", width: "auto" }} placeholder="Round #" inputMode="numeric" value={vRound} onChange={(e) => setVRound(e.target.value.replace(/[^0-9]/g, ""))} aria-label="Round number" />
+                    <button type="button" onClick={verifyCustom} style={{ background: "#292524", color: "#fafaf9", border: 0, borderRadius: 10, padding: "0 18px", fontWeight: 900, cursor: "pointer" }}>Compute</button>
+                  </div>
+                  {vResult && <div style={{ fontSize: 12.5, marginTop: 8, wordBreak: "break-all", fontWeight: 700 }}>{vResult}</div>}
+                </div>
+              </>
+            )}
+
+            {roundsTab === "analysis" && (
+              <>
+            {!analysis && <div style={{ color: "#a8a29e" }}>Loading analysis…</div>}
+            {analysis && analysis.total === 0 && <div style={{ color: "#a8a29e" }}>No finished rounds yet.</div>}
+            {analysis && analysis.total > 0 && (
+              <>
+                <div style={{ color: "#a8a29e", fontSize: 13, fontWeight: 700, marginBottom: 10 }}>Last {analysis.total.toLocaleString()} rounds — computed by the server from the round record</div>
+                <div style={{ display: "grid", gap: 5 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", color: "#a8a29e", fontSize: 12, fontWeight: 800, padding: "0 11px" }}>
+                    <span style={{ flex: 1 }}>Range</span><span style={{ flex: 1, textAlign: "right" }}>Chance</span><span style={{ flex: 1, textAlign: "right" }}>Count</span><span style={{ flex: 1, textAlign: "right" }}>Max streak</span>
+                  </div>
+                  {analysis.ranges.map((r) => (
+                    <div key={r.label} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "#0c0a09", borderRadius: 9, padding: "7px 11px", fontSize: 13.5, fontWeight: 700 }}>
+                      <span style={{ flex: 1 }}>{r.label}</span>
+                      <span style={{ flex: 1, textAlign: "right" }}>{r.pct.toFixed(2)}%</span>
+                      <span style={{ flex: 1, textAlign: "right", color: "#a8a29e" }}>{r.count.toLocaleString()}</span>
+                      <span style={{ flex: 1, textAlign: "right", color: "#facc15" }}>{r.maxStreak}</span>
+                    </div>
+                  ))}
+                </div>
+                <div style={{ color: "#a8a29e", fontSize: 12, fontWeight: 800, margin: "16px 0 8px" }}>LATEST {analysis.latest.length} RESULTS</div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }} aria-label="Latest results zigzag">
+                  {analysis.latest.map((r) => (
+                    <span key={r.number} title={`Round #${r.number}`} style={{ background: r.crashPoint < 2 ? "#7c2d12" : "#14532d", color: r.crashPoint < 2 ? "#fdba74" : "#86efac", borderRadius: 999, padding: "3px 9px", fontWeight: 800, fontSize: 12 }}>{r.crashPoint.toFixed(2)}×</span>
+                  ))}
+                </div>
+              </>
+            )}
+              </>
+            )}
           </>
         )}
       </div>
@@ -882,42 +1106,64 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
         </div>
       )}
 
-      {/* ----- round history + verification ----- */}
-      <div style={card}>
-        <h3 style={{ margin: "0 0 6px" }}>Round history — provably fair</h3>
-        <p style={{ color: "#a8a29e", fontSize: 13, margin: "0 0 12px" }}>
-          Every round&apos;s crash point is fixed before betting opens: the round&apos;s seed hash is published in advance,
-          the seed is revealed when the round crashes, and the crash point is HMAC-SHA256(seed, &quot;crash:&quot; + round number) → max(1, floor(0.97 ÷ (1 − r) × 100) ÷ 100), capped at 1000×. Expand any round and tap Verify to recompute it here in your browser.
-        </p>
-        {rounds.length === 0 && <div style={{ color: "#a8a29e" }}>No finished rounds yet.</div>}
-        <div style={{ display: "grid", gap: 6 }}>
-          {rounds.map((r) => (
-            <div key={r.number} style={{ background: "#0c0a09", borderRadius: 10, padding: "8px 12px" }}>
-              <button type="button" onClick={() => setOpenRound(openRound === r.number ? null : r.number)} aria-expanded={openRound === r.number} style={{ all: "unset", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", fontWeight: 800 }}>
-                <span>Round #{r.number}</span>
-                <span style={chip(r.crashPoint)}>{r.crashPoint.toFixed(2)}×</span>
-              </button>
-              {openRound === r.number && (
-                <div style={{ fontSize: 12, color: "#d6d3d1", marginTop: 8, display: "grid", gap: 4, wordBreak: "break-all" }}>
-                  <div>Seed hash (published before the round): <code>{r.serverSeedHash}</code></div>
-                  <div>Revealed seed: <code>{r.revealedServerSeed}</code></div>
-                  <button type="button" onClick={() => verifyRound(r)} style={{ justifySelf: "start", background: "#f97316", color: "#1c0a00", border: 0, borderRadius: 9, padding: "7px 14px", fontWeight: 900, cursor: "pointer", marginTop: 2 }}>Verify this round</button>
-                  {verifyOut[r.number] && <div style={{ fontWeight: 700 }}>{verifyOut[r.number]}</div>}
+      {/* ----- round detail modal (item 3) ----- */}
+      {detail !== null && (() => {
+        const info = rounds.find((r) => r.number === detail) ?? null;
+        const chipInfo = (st?.recentCrashes ?? []).find((r) => r.number === detail) ?? null;
+        const cp = info?.crashPoint ?? chipInfo?.crashPoint ?? null;
+        return (
+          <div style={{ position: "fixed", inset: 0, zIndex: 60 }} role="dialog" aria-label={`Round ${detail} details`}>
+            <div onClick={() => setDetail(null)} style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.65)" }} />
+            <div style={{ position: "absolute", left: "50%", top: "50%", transform: "translate(-50%, -50%)", width: "min(92vw, 480px)", maxHeight: "86vh", overflowY: "auto", background: "#1c1917", border: "1px solid #292524", borderRadius: 18, padding: 18, boxSizing: "border-box" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <b style={{ fontSize: 17 }}>Round #{detail}</b>
+                <button type="button" onClick={() => setDetail(null)} aria-label="Close round details" style={{ background: "#292524", color: "#fafaf9", border: 0, borderRadius: 9, width: 34, height: 34, fontWeight: 900, cursor: "pointer" }}>✕</button>
+              </div>
+              <div style={{ textAlign: "center", fontSize: 46, fontWeight: 900, color: cp !== null && cp >= 2 ? "#4ade80" : "#f43f5e", margin: "10px 0 2px" }}>
+                {cp !== null ? `${cp.toFixed(2)}×` : "…"}
+              </div>
+              <div style={{ textAlign: "center", color: "#a8a29e", fontSize: 13, fontWeight: 700, marginBottom: 14 }}>crashed</div>
+
+              <div style={{ display: "grid", gap: 10, fontSize: 12.5, wordBreak: "break-all" }}>
+                <div style={{ background: "#0c0a09", borderRadius: 10, padding: "9px 12px" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                    <b>Server seed hash</b>
+                    {info && <button type="button" onClick={() => void copyText(info.serverSeedHash, "hash")} style={{ background: "#292524", color: "#fafaf9", border: 0, borderRadius: 8, padding: "5px 10px", fontWeight: 800, cursor: "pointer", flexShrink: 0 }}>{copied === "hash" ? "✓ Copied" : "Copy"}</button>}
+                  </div>
+                  <code style={{ color: "#d6d3d1" }}>{info?.serverSeedHash ?? "—"}</code>
                 </div>
+                <div style={{ background: "#0c0a09", borderRadius: 10, padding: "9px 12px" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                    <b>Revealed seed</b>
+                    {info && <button type="button" onClick={() => void copyText(info.revealedServerSeed, "seed")} style={{ background: "#292524", color: "#fafaf9", border: 0, borderRadius: 8, padding: "5px 10px", fontWeight: 800, cursor: "pointer", flexShrink: 0 }}>{copied === "seed" ? "✓ Copied" : "Copy"}</button>}
+                  </div>
+                  <code style={{ color: "#d6d3d1" }}>{info?.revealedServerSeed ?? "—"}</code>
+                </div>
+              </div>
+
+              <div style={{ color: "#a8a29e", fontSize: 12, fontWeight: 800, margin: "16px 0 8px" }}>BETS THIS ROUND</div>
+              {detailBets === null && <div style={{ color: "#a8a29e", fontSize: 13.5 }}>Loading bets…</div>}
+              {detailBets !== null && detailBets.length === 0 && <div style={{ color: "#a8a29e", fontSize: 13.5 }}>No settled bets on this round.</div>}
+              <div style={{ display: "grid", gap: 5 }}>
+                {(detailBets ?? []).map((r, i) => (
+                  <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "#0c0a09", borderRadius: 9, padding: "7px 11px", fontSize: 13.5, fontWeight: 700, gap: 8 }}>
+                    <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.name}</span>
+                    <span style={{ color: "#a8a29e" }}>{r.stake} pts</span>
+                    <span>{r.state === "cashed_out" ? `${r.multiplier?.toFixed(2)}×` : "Busted"}</span>
+                    <span style={{ color: r.payout > 0 ? "#22c55e" : "#ef4444" }}>{r.payout > 0 ? `${r.payout.toLocaleString()} pts` : "0"}</span>
+                  </div>
+                ))}
+              </div>
+
+              {info ? (
+                <button type="button" onClick={() => verifyFromModal(info)} style={{ width: "100%", background: "#f97316", color: "#1c0a00", border: 0, borderRadius: 11, padding: 12, fontWeight: 900, cursor: "pointer", marginTop: 16 }}>Verify this round</button>
+              ) : (
+                <div style={{ color: "#a8a29e", fontSize: 12.5, marginTop: 14, textAlign: "center" }}>Open this round in the Rounds tab below to verify it.</div>
               )}
             </div>
-          ))}
-        </div>
-        <div style={{ marginTop: 16, borderTop: "1px solid #292524", paddingTop: 14 }}>
-          <div style={{ fontWeight: 800, marginBottom: 8 }}>Verify any round yourself</div>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <input style={{ ...input, flex: "2 1 220px", width: "auto" }} placeholder="Revealed server seed" value={vSeed} onChange={(e) => setVSeed(e.target.value)} aria-label="Revealed server seed" />
-            <input style={{ ...input, flex: "1 1 110px", width: "auto" }} placeholder="Round #" inputMode="numeric" value={vRound} onChange={(e) => setVRound(e.target.value.replace(/[^0-9]/g, ""))} aria-label="Round number" />
-            <button type="button" onClick={verifyCustom} style={{ background: "#292524", color: "#fafaf9", border: 0, borderRadius: 10, padding: "0 18px", fontWeight: 900, cursor: "pointer" }}>Compute</button>
           </div>
-          {vResult && <div style={{ fontSize: 12.5, marginTop: 8, wordBreak: "break-all", fontWeight: 700 }}>{vResult}</div>}
-        </div>
-      </div>
+        );
+      })()}
 
     </div>
   );
