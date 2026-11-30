@@ -617,32 +617,54 @@ export default function TowerGame({ onBalance }: { onBalance: (n: number) => voi
       {/* ----- my bets ----- */}
       <div style={{ background: "#1c1917", border: "1px solid #292524", borderRadius: 18, padding: 18, marginTop: 14 }}>
         <h3 style={{ margin: "0 0 4px", fontSize: 16 }}>My bets</h3>
-        <p style={{ color: "#a8a29e", fontSize: 12.5, margin: "0 0 12px" }}>Your last 20 bets — 15 shown, scroll for the rest. Your full bet history is in your Profile.</p>
-        {/* Scroll box height is EXACTLY 15 rows by construction: every collapsed row is a fixed 88px tall (height + border-box, single-line nowrap content, so phone wrapping cannot change it) and the grid gap is 6px: 15 x 88 + 14 x 6 = 1404px. Rows 16-20 scroll inside the box at every width. An expanded trap-grid row grows to auto height (detail view only). */}
+        <p style={{ color: "#a8a29e", fontSize: 12.5, margin: "0 0 12px" }}>Your last 20 bets — 15 shown, scroll for the rest. Your full bet history is in your Profile. Tap a bet for its stake, time and trap grid.</p>
+        {/* BC.Game-style history: header Game | Multiplier | Profit, one spacious card per bet.
+            Scroll box height is EXACTLY 15 rows by construction: every collapsed row is a fixed
+            68px tall (height + border-box, single-line nowrap face, so phone wrapping cannot
+            change it) and the grid gap is 6px: 15 x 68 + 14 x 6 = 1104px. Rows 16-20 scroll
+            inside the box at every width. An expanded row grows to auto height (detail only). */}
         {history.length === 0 && <div style={{ color: "#a8a29e", fontSize: 13.5 }}>No Tower Legend bets yet — your finished climbs will appear here with their full trap grids.</div>}
-        <div style={{ display: "grid", gap: 6, maxHeight: 1404, overflowY: "auto", overscrollBehavior: "contain", paddingRight: 4 }}>
-          {history.map((b) => (
-            <div key={b.id} style={{ background: "#0c0a09", borderRadius: 11, padding: "10px 12px", fontSize: 13.5, boxSizing: "border-box", height: detailId === b.id ? "auto" : 88, overflow: detailId === b.id ? "visible" : "hidden", flexShrink: 0 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "nowrap", whiteSpace: "nowrap", overflow: "hidden" }}>
-                <span style={{ fontWeight: 800 }}>{b.stake} pts · {TOWER_DIFFICULTIES[b.result?.difficulty ?? b.params.difficulty ?? "easy"].label}</span>
-                <span style={{ color: "#a8a29e" }}>{b.result?.cleared ?? 0} floors · {mult(b.result?.multiplierCents ?? 0)}</span>
-                {b.state === "cashed_out"
-                  ? <span style={{ color: "#4ade80", fontWeight: 900 }}>+{b.payout} pts</span>
-                  : <span style={{ color: "#f87171", fontWeight: 900 }}>Busted</span>}
+        {history.length > 0 && (
+          <div style={{ display: "grid", gridTemplateColumns: "auto 1fr auto", padding: "0 14px 8px", color: "#a8a29e", fontSize: 12, fontWeight: 700, letterSpacing: 0.4 }}>
+            <span>Game</span>
+            <span style={{ textAlign: "center" }}>Multiplier</span>
+            <span style={{ textAlign: "right" }}>Profit</span>
+          </div>
+        )}
+        <div style={{ display: "grid", gap: 6, maxHeight: 1104, overflowY: "auto", overscrollBehavior: "contain", paddingRight: 4 }}>
+          {history.map((b) => {
+            const won = b.state === "cashed_out";
+            const diffKey = b.result?.difficulty ?? b.params.difficulty ?? "easy";
+            return (
+              <div key={b.id} style={{ background: "#0c0a09", borderRadius: 14, padding: detailId === b.id ? "12px 14px" : "0 14px", fontSize: 14, boxSizing: "border-box", height: detailId === b.id ? "auto" : 68, overflow: detailId === b.id ? "visible" : "hidden", flexShrink: 0, display: "flex", flexDirection: "column", justifyContent: "center" }}>
+                <div onClick={() => setDetailId(detailId === b.id ? null : b.id)} style={{ display: "grid", gridTemplateColumns: "auto 1fr auto", alignItems: "center", gap: 8, whiteSpace: "nowrap", overflow: "hidden", cursor: "pointer" }} role="button" aria-label="Bet details">
+                  <span style={{ display: "flex", alignItems: "center", gap: 9, fontWeight: 800, minWidth: 0 }}>
+                    <span aria-hidden style={{ background: "#292524", borderRadius: 9, width: 34, height: 34, display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 17, flexShrink: 0 }}>🗼</span>
+                    Tower Legend
+                  </span>
+                  <span style={{ textAlign: "center", fontWeight: 800, color: won ? "#fafaf9" : "#a8a29e" }}>{mult(b.result?.multiplierCents ?? 0)}</span>
+                  {won
+                    ? <span style={{ textAlign: "right", color: "#4ade80", fontWeight: 900 }}>+{b.payout - b.stake} pts</span>
+                    : <span style={{ textAlign: "right", color: "#d6d3d1", fontWeight: 800 }}>−{b.stake} pts</span>}
+                </div>
+                {detailId === b.id && (
+                  <div style={{ marginTop: 10 }}>
+                    <div style={{ color: "#d6d3d1", fontSize: 13 }}>
+                      Stake {b.stake} pts · {TOWER_DIFFICULTIES[diffKey].label} · {b.result?.cleared ?? 0} floors cleared{won ? ` · paid out ${b.payout} pts` : " · busted"}
+                    </div>
+                    <div style={{ color: "#a8a29e", fontSize: 12, marginTop: 4 }}>{new Date(b.createdAt).toLocaleString()}</div>
+                    {b.result?.board && (
+                      <>
+                        <BoardGrid diff={diffKey} board={b.result.board} picks={b.result.picks ?? []} />
+                        <button type="button" onClick={() => void verifyBet(b)} style={{ background: "none", border: 0, color: "#fb923c", fontWeight: 800, cursor: "pointer", padding: "8px 0 0", fontSize: 12.5 }}>Verify fairness</button>
+                        {verifyOut[b.id] && <div style={{ color: "#d6d3d1", fontSize: 12.5, marginTop: 2 }}>{verifyOut[b.id]}</div>}
+                      </>
+                    )}
+                  </div>
+                )}
               </div>
-              <div style={{ color: "#a8a29e", fontSize: 12, marginTop: 4 }}>{new Date(b.createdAt).toLocaleString()}</div>
-              <button type="button" onClick={() => setDetailId(detailId === b.id ? null : b.id)} style={{ background: "none", border: 0, color: "#fb923c", fontWeight: 800, cursor: "pointer", padding: "4px 0 0", fontSize: 12.5 }}>
-                {detailId === b.id ? "Hide board" : "Show trap grid"}
-              </button>
-              {detailId === b.id && b.result?.board && (
-                <>
-                  <BoardGrid diff={b.result.difficulty ?? "easy"} board={b.result.board} picks={b.result.picks ?? []} />
-                  <button type="button" onClick={() => void verifyBet(b)} style={{ background: "none", border: 0, color: "#fb923c", fontWeight: 800, cursor: "pointer", padding: "8px 0 0", fontSize: 12.5 }}>Verify fairness</button>
-                  {verifyOut[b.id] && <div style={{ color: "#d6d3d1", fontSize: 12.5, marginTop: 2 }}>{verifyOut[b.id]}</div>}
-                </>
-              )}
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 
