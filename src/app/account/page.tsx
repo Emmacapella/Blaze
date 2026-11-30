@@ -54,6 +54,7 @@ const GAME_CARDS = [
   { cat: "Memory", href: "/games/pattern-recall", art: "🧠", name: "Pattern Recall", tag: "MEMORY · LEVELS", badge: "ENDLESS", grad: "linear-gradient(140deg,#0f766e,#22c55e)" },
   { cat: "Precision", href: "/games/perfect-timing", art: "🎯", name: "Perfect Timing", tag: "PRECISION · 1 TAP", badge: "BONUS ×4", grad: "linear-gradient(140deg,#ea580c,#dc2626)" },
   { cat: "Arcade", href: "/games/bubble-shooter", art: "🫧", name: "Bubble Shooter", tag: "ARCADE · AIM & POP", badge: "NEW", grad: "linear-gradient(140deg,#2563eb,#06b6d4,#ec4899)" },
+  { cat: "Arcade", href: "/games/bubble-blast", art: "🔮", name: "Bubble Blast", tag: "ARCADE · MARBLE CHAIN", badge: "NEW", grad: "linear-gradient(140deg,#7c3aed,#ec4899,#f59e0b)", sub: "Stop the marble chain · Match 3+ to pop" },
   { cat: "Logic", href: "/games/minesweeper", art: "💣", name: "Minesweeper", tag: "LOGIC · DODGE & CLEAR", badge: "NEW", grad: "linear-gradient(140deg,#334155,#ef4444)" },
   { cat: "Action", href: "/games/fruit-slash", art: "🍉", name: "Fruit Slash", tag: "ACTION · SLICE & COMBO", badge: "NEW", grad: "linear-gradient(140deg,#16a34a,#f97316)" },
   { cat: "Arcade", href: "/games/maze-chase", art: "👾", name: "Maze Chase", tag: "ARCADE · MAZE RUN", badge: "NEW", grad: "linear-gradient(140deg,#312e81,#7c3aed,#eab308)" },
