@@ -303,6 +303,17 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
   const [flash, setFlash] = useState<{ number: number; crashPoint: number } | null>(null);
   const [openRound, setOpenRound] = useState<number | null>(null);
   const [openBet, setOpenBet] = useState<string | null>(null);
+  // My bets scroll box: sized from the MEASURED first-row height so
+  // exactly 15 rows are visible at whatever height rows render at on
+  // this device (rows wrap taller on narrow phones). 15 rows + 14 gaps.
+  const mineBoxRef = useRef<HTMLDivElement>(null);
+  const [mineBoxH, setMineBoxH] = useState<number | null>(null);
+  useEffect(() => {
+    const el = mineBoxRef.current;
+    if (!el || el.children.length === 0) return;
+    const rowH = (el.children[0] as HTMLElement).offsetHeight;
+    if (rowH > 0) setMineBoxH(15 * rowH + 14 * 6);
+  }, [tab, history]);
   const [verifyOut, setVerifyOut] = useState<Record<string, string>>({});
   const [vSeed, setVSeed] = useState("");
   const [vRound, setVRound] = useState("");
@@ -972,7 +983,7 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
                 the page. Full history lives in the Profile section.
                 Slicing is render-only — Live Stats still reads the full
                 loaded history. */}
-            <div style={{ display: "grid", gap: 6, maxHeight: 640, overflowY: "auto" }}>
+            <div ref={mineBoxRef} style={{ display: "grid", gap: 6, maxHeight: mineBoxH ?? 640, overflowY: "auto" }}>
               {history.slice(0, 20).map((b) => (
                 <div key={b.id} style={{ background: "#0c0a09", borderRadius: 10, padding: "8px 12px" }}>
                   <button type="button" onClick={() => setOpenBet(openBet === b.id ? null : b.id)} aria-expanded={openBet === b.id} style={{ all: "unset", cursor: "pointer", display: "flex", justifyContent: "space-between", width: "100%", fontWeight: 800 }}>
