@@ -35,6 +35,26 @@ export async function GET(req: Request) {
 
   const sel = "stake_points, payout_points, state, round_id, created_at, result, profiles(display_name)";
 
+  // ?round=N — the per-round bets leaderboard for the round detail modal
+  // (Batch B item 3): settled bets for that one round only, biggest
+  // payout first (busted bets pay 0, so they sort last). Display names
+  // only — never user ids or emails.
+  const roundParam = new URL(req.url).searchParams.get("round");
+  if (roundParam !== null) {
+    if (!/^\d+$/.test(roundParam) || Number(roundParam) <= 0) {
+      return NextResponse.json({ error: "Invalid round" }, { status: 400 });
+    }
+    const { data: roundBets } = await svc.from("bets").select(sel)
+      .eq("game", "crash").eq("round_id", Number(roundParam))
+      .in("state", ["cashed_out", "busted"])
+      .order("payout_points", { ascending: false }).limit(100);
+    return NextResponse.json({
+      round: Number(roundParam),
+      bets: ((roundBets ?? []) as unknown as Row[]).map(view),
+      serverNow: Date.now(),
+    });
+  }
+
   const { data: recent } = await svc.from("bets").select(sel)
     .eq("game", "crash").in("state", ["cashed_out", "busted"])
     .order("created_at", { ascending: false }).limit(40);
