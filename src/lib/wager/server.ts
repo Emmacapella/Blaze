@@ -4,6 +4,7 @@ import { createServiceSupabase } from "@/lib/supabase";
 import { pointsSummary, userFromToken } from "@/lib/accounts";
 import { newDefaultClientSeed, newServerSeed, rFor, sha256Hex } from "./fair";
 import { payoutFor, planCrash, planFromCrashCents, resolveCrash } from "./crash";
+import { isLimboWin, limboResultCents, MAX_TARGET_CENTS, MIN_TARGET_CENTS } from "./limbo";
 import { flipFor, isCoinSide, liveState, seriesMultiplierCents, type CoinFlipLive, type CoinSide, type FlipRecord } from "./coinflip";
 import { buildRound, phaseAt, type CrashRound } from "./rounds";
 
@@ -13,7 +14,7 @@ import { buildRound, phaseAt, type CrashRound } from "./rounds";
 export const WAGER_GAMES = ["crash", "dice", "limbo", "plinko", "wheel", "coin_flip", "hi_lo"] as const;
 export type WagerGame = (typeof WAGER_GAMES)[number];
 /** Games whose engines are live. Add each game here only when it passes its test gates. */
-export const LIVE_GAMES: WagerGame[] = ["crash", "coin_flip"];
+export const LIVE_GAMES: WagerGame[] = ["crash", "coin_flip", "limbo"];
 
 export type WagerSettings = {
   enabled: boolean; minStake: number; maxStake: number; maxPayoutPoints: number;
@@ -144,6 +145,7 @@ export async function advanceBet(svc: SupabaseClient, bet: BetRow, settings: Wag
   if (bet.state !== "placed") return bet;
   if (bet.round_id != null) return advanceRoundBet(svc, bet, settings, opts);
   if (bet.game === "coin_flip") return advanceCoinFlip(svc, bet, settings, opts);
+  if (bet.game === "limbo") return advanceLimboBet(svc, bet, settings);
   if (bet.game !== "crash") return bet; // other engines arrive in later change-sets
   if (bet.seed_id == null || bet.client_seed == null || bet.nonce == null) return bet; // solo bets always carry seed fields
   const { data: seedRow } = await svc.from("user_seeds").select("server_seed").eq("id", bet.seed_id).maybeSingle();
@@ -161,6 +163,29 @@ export async function advanceBet(svc: SupabaseClient, bet: BetRow, settings: Wag
   return settle(svc, bet.id, "cashed_out", payout, {
     crashPoint: plan.rawCrashCents / 100, cashedOutAt: res.cents / 100, reason: res.reason,
   });
+}
+
+// ---------- Limbo (instant game) ----------
+
+/**
+ * Limbo settles the moment it is touched: the roll is re-derived from the
+ * stored seed + nonce, compared with the target stored in params at
+ * placement, and the bet is settled in the same request that placed it
+ * (the bet route calls advanceBet immediately after place_bet). There is
+ * no clock and no player action after placement, so every call finalises.
+ */
+async function advanceLimboBet(svc: SupabaseClient, bet: BetRow, settings: WagerSettings): Promise<BetRow> {
+  if (bet.seed_id == null || bet.client_seed == null || bet.nonce == null) return bet;
+  const targetCents = typeof bet.params?.targetCents === "number" ? (bet.params.targetCents as number) : null;
+  if (targetCents === null || !Number.isInteger(targetCents) || targetCents < MIN_TARGET_CENTS || targetCents > MAX_TARGET_CENTS) return bet;
+  const { data: seedRow } = await svc.from("user_seeds").select("server_seed").eq("id", bet.seed_id).maybeSingle();
+  if (!seedRow) throw new Error("seed missing");
+  const r = rFor(seedRow.server_seed as string, bet.client_seed, bet.nonce);
+  const resultCents = limboResultCents(r);
+  const result = { roll: resultCents / 100, target: targetCents / 100, win: isLimboWin(resultCents, targetCents) };
+  if (!result.win) return settle(svc, bet.id, "busted", 0, result);
+  const payout = payoutFor(bet.stake_points, targetCents, settings.maxPayoutPoints);
+  return settle(svc, bet.id, "cashed_out", payout, result);
 }
 
 // ---------- Coin Flip (step game) ----------
