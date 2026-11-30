@@ -41,6 +41,15 @@ export async function POST(req: Request) {
   const params: Record<string, unknown> = {};
   if (game === "crash") {
     const p = (body.params ?? {}) as Record<string, unknown>;
+    // Side Bet slot (migration-012): 'main' (default) or 'side', carried
+    // in bets.params. Anything else is rejected here; place_crash_bet
+    // re-validates server-side.
+    if (p.slot !== undefined && p.slot !== null && p.slot !== "") {
+      if (p.slot !== "main" && p.slot !== "side") {
+        return NextResponse.json({ error: "Invalid bet slot" }, { status: 400 });
+      }
+      params.slot = p.slot;
+    }
     if (p.autoCashout !== undefined && p.autoCashout !== null && p.autoCashout !== "") {
       const x = Number(p.autoCashout);
       const cents = Math.round(x * 100);

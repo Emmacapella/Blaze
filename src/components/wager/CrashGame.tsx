@@ -14,7 +14,7 @@ type Bet = {
   id: string; game: string; stake: number; payout: number;
   state: "placed" | "settled" | "cashed_out" | "busted";
   roundNumber: number | null;
-  params: { autoCashoutCents?: number };
+  params: { autoCashoutCents?: number; slot?: string };
   result: { crashPoint?: number; cashedOutAt?: number | null; reason?: string; round?: number } | null;
   serverSeedHash: string;
   round: { crashPoint: number; revealedServerSeed: string | null } | null;
@@ -264,6 +264,12 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
   const [statsSince, setStatsSince] = useState(() => Date.now());
   const [sfxOn, setSfxOn] = useState(() => { try { return localStorage.getItem("blaze-sfx") !== "off"; } catch { return true; } });
   const [hotkeysOn, setHotkeysOn] = useState(() => { try { return localStorage.getItem("blaze-hotkeys") === "on"; } catch { return false; } });
+  const [sideBetOn, setSideBetOn] = useState(() => { try { return localStorage.getItem("blaze-sidebet") === "on"; } catch { return false; } });
+  const [sideStake, setSideStake] = useState("25");
+  const [sideAuto, setSideAuto] = useState("");
+  const [sideBusy, setSideBusy] = useState(false);
+  const sideIdem = useRef<string | null>(null);
+  useEffect(() => { try { localStorage.setItem("blaze-sidebet", sideBetOn ? "on" : "off"); } catch { /* private mode */ } }, [sideBetOn]);
   const sfxPlayedRef = useRef<Set<string>>(new Set());
   useEffect(() => { setSfxEnabled(sfxOn); try { localStorage.setItem("blaze-sfx", sfxOn ? "on" : "off"); } catch { /* private mode */ } }, [sfxOn]);
   useEffect(() => { try { localStorage.setItem("blaze-hotkeys", hotkeysOn ? "on" : "off"); } catch { /* private mode */ } }, [hotkeysOn]);
@@ -463,6 +469,27 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
     setBusy(false);
   }
 
+  // Side Bet placement (item 2): same endpoint, same bettable round, with
+  // params.slot = "side" and its own idempotency key. Settlement and
+  // cash-out are the ordinary per-bet paths — cashOut(betId) serves both.
+  async function placeSide() {
+    if (!st) return;
+    setError(""); setSideBusy(true);
+    if (!sideIdem.current) sideIdem.current = newKey();
+    try {
+      const params: Record<string, unknown> = { slot: "side" };
+      if (sideAuto.trim()) params.autoCashout = Number(sideAuto);
+      const { res, data } = await api("/api/wager/bet", { method: "POST", body: JSON.stringify({ game: "crash", stake: Number(sideStake), idempotencyKey: sideIdem.current, params }) });
+      if (res.ok || res.status === 409 || res.status === 400 || res.status === 403) sideIdem.current = null;
+      if (data.balance !== undefined) applyBalance(data.balance);
+      syncClock(data.serverNow);
+      if (!res.ok) setError(data.error || "Could not place side bet");
+      else sfx.click();
+      void poll();
+    } catch { setError("Network problem — tap again to retry safely"); }
+    setSideBusy(false);
+  }
+
   async function cashOut(betId: string) {
     setBusy(true); setError("");
     try {
@@ -518,11 +545,17 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
     : 0;
   const mult = phase === "flying" ? Math.exp(GROWTH * elapsedEst) : 1;
 
-  const myLiveBet = st?.myBets.find((b) => b.state === "placed" && b.roundNumber === round?.number) ?? null;
-  const myNextBet = st?.myBets.find((b) => b.state === "placed" && b.roundNumber === st?.bettable.number) ?? null;
+  // Bet slots (item 2): main = slot absent or 'main'; side = 'side'.
+  const slotOf = (b: Bet) => (b.params?.slot === "side" ? "side" : "main");
+  const myLiveBet = st?.myBets.find((b) => b.state === "placed" && b.roundNumber === round?.number && slotOf(b) === "main") ?? null;
+  const myNextBet = st?.myBets.find((b) => b.state === "placed" && b.roundNumber === st?.bettable.number && slotOf(b) === "main") ?? null;
+  const myLiveSideBet = st?.myBets.find((b) => b.state === "placed" && b.roundNumber === round?.number && slotOf(b) === "side") ?? null;
+  const myNextSideBet = st?.myBets.find((b) => b.state === "placed" && b.roundNumber === st?.bettable.number && slotOf(b) === "side") ?? null;
   const limits = st?.limits ?? { minStake: 10, maxStake: 1000, maxPayout: 10000 };
   const stakeNum = Number(stake);
   const stakeOk = Number.isInteger(stakeNum) && stakeNum >= limits.minStake && stakeNum <= limits.maxStake;
+  const sideStakeNum = Number(sideStake);
+  const sideStakeOk = Number.isInteger(sideStakeNum) && sideStakeNum >= limits.minStake && sideStakeNum <= limits.maxStake;
 
   const card: React.CSSProperties = { background: "#1c1917", border: "1px solid #292524", borderRadius: 18, padding: 18 };
   const input: React.CSSProperties = { width: "100%", boxSizing: "border-box", background: "#0c0a09", color: "#fafaf9", border: "2px solid #44403c", borderRadius: 10, padding: "11px 12px", fontSize: 16, fontWeight: 700 };
@@ -805,6 +838,50 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
               {autoMsg && <div style={{ color: "#facc15", fontWeight: 700, fontSize: 13, marginTop: 8 }}>{autoMsg}</div>}
             </>
           )}
+          {/* ----- side bet panel (item 2): a second independent bet in
+              the same round, enabled from Settings → Side Bet ----- */}
+          {sideBetOn && (
+            <div style={{ border: "1px solid #44403c", borderRadius: 14, padding: 14, marginTop: 16 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+                <b style={{ fontSize: 15 }}>🎯 Side Bet</b>
+                <span style={{ color: "#a8a29e", fontSize: 12, fontWeight: 700 }}>Round #{st?.bettable.number ?? "—"}</span>
+              </div>
+              <label style={{ fontSize: 13, fontWeight: 800 }}>Side stake (points)</label>
+              <input style={input} inputMode="numeric" value={sideStake} disabled={sideBusy} onChange={(e) => setSideStake(e.target.value.replace(/[^0-9]/g, ""))} aria-label="Side bet stake in points" />
+              <div style={{ display: "flex", gap: 6, margin: "8px 0 12px", flexWrap: "wrap" }}>
+                {[limits.minStake, 50, 100, 500, limits.maxStake].filter((v, i, a) => a.indexOf(v) === i).map((v) => (
+                  <button key={v} type="button" disabled={sideBusy} onClick={() => setSideStake(String(v))} style={{ background: "#292524", color: "#fafaf9", border: 0, borderRadius: 8, padding: "6px 10px", fontWeight: 800, cursor: "pointer" }}>{v}</button>
+                ))}
+              </div>
+              <label style={{ fontSize: 13, fontWeight: 800 }}>Side auto cash-out at (optional, ×)</label>
+              <input style={input} inputMode="decimal" placeholder="e.g. 2.00" value={sideAuto} disabled={sideBusy} onChange={(e) => setSideAuto(e.target.value.replace(/[^0-9.]/g, ""))} aria-label="Side bet auto cash-out multiplier" />
+              <div style={{ display: "flex", gap: 6, margin: "8px 0 12px", flexWrap: "wrap" }}>
+                {[1.5, 2, 5, 10, 100].map((v) => (
+                  <button key={v} type="button" disabled={sideBusy} onClick={() => setSideAuto(String(v))} style={{ background: "#292524", color: "#fafaf9", border: 0, borderRadius: 8, padding: "6px 10px", fontWeight: 800, cursor: "pointer" }}>{v}×</button>
+                ))}
+                <button type="button" disabled={sideBusy} onClick={() => setSideAuto("")} style={{ background: "#292524", color: "#a8a29e", border: 0, borderRadius: 8, padding: "6px 10px", fontWeight: 800, cursor: "pointer" }}>Off</button>
+              </div>
+
+              {phase === "flying" && myLiveSideBet ? (
+                <button type="button" onClick={() => cashOut(myLiveSideBet.id)} disabled={busy} style={{ width: "100%", background: "#facc15", color: "#1c1400", border: 0, borderRadius: 12, padding: 13, fontSize: 16, fontWeight: 900, cursor: "pointer", marginBottom: 8 }}>
+                  {busy ? "…" : `Cash out side ≈ ${Math.floor(myLiveSideBet.stake * Math.floor(mult * 100) / 100)} pts`}
+                </button>
+              ) : null}
+
+              {myNextSideBet ? (
+                <div style={{ background: "#14532d", color: "#bbf7d0", borderRadius: 12, padding: 12, fontWeight: 800, textAlign: "center", fontSize: 14 }}>
+                  ✓ Side bet placed — {myNextSideBet.stake} pts on Round #{myNextSideBet.roundNumber}
+                  {myNextSideBet.params.autoCashoutCents ? ` · auto @ ${(myNextSideBet.params.autoCashoutCents / 100).toFixed(2)}×` : ""}
+                </div>
+              ) : (
+                <button type="button" onClick={placeSide} disabled={sideBusy || !sideStakeOk || !st} style={{ width: "100%", background: sideStakeOk ? "#38bdf8" : "#44403c", color: "#082f49", border: 0, borderRadius: 12, padding: 13, fontSize: 16, fontWeight: 900, cursor: sideStakeOk ? "pointer" : "not-allowed" }}>
+                  {sideBusy ? "Placing…" : `Place side bet — Round #${st?.bettable.number ?? ""}`}
+                </button>
+              )}
+              {mode === "auto" && <div style={{ color: "#a8a29e", fontSize: 12, marginTop: 8 }}>Note: the Auto tab drives your MAIN bet only — side bets are always placed from this panel.</div>}
+            </div>
+          )}
+
           <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
             <button type="button" onClick={() => setSheet(true)} style={{ flex: 1, background: "#292524", color: "#fafaf9", border: 0, borderRadius: 12, padding: 13, fontSize: 15, fontWeight: 900, cursor: "pointer" }}>⚙️ Settings</button>
             <button type="button" onClick={() => setStatsOpen(true)} style={{ flex: 1, background: "#292524", color: "#fafaf9", border: 0, borderRadius: 12, padding: 13, fontSize: 15, fontWeight: 900, cursor: "pointer" }}>📊 Live Stats</button>
@@ -1065,6 +1142,13 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
                   <span style={{ background: hotkeysOn ? "#22c55e" : "#44403c", color: "#fff", borderRadius: 999, padding: "3px 12px", fontSize: 12.5 }}>{hotkeysOn ? "On" : "Off"}</span>
                 </button>
                 <p style={{ color: "#a8a29e", fontSize: 12.5, lineHeight: 1.6, margin: "0 0 10px" }}>A = half stake · S = double stake · Space = place bet / cash out. Works when you are not typing in a field.</p>
+              </div>
+              <div style={{ background: "#0c0a09", borderRadius: 12, padding: "4px 14px" }}>
+                <button type="button" onClick={() => setSideBetOn(!sideBetOn)} aria-pressed={sideBetOn} style={{ all: "unset", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", fontWeight: 800, padding: "10px 0" }}>
+                  <span>🎯 Side Bet</span>
+                  <span style={{ background: sideBetOn ? "#22c55e" : "#44403c", color: "#fff", borderRadius: 999, padding: "3px 12px", fontSize: 12.5 }}>{sideBetOn ? "On" : "Off"}</span>
+                </button>
+                <p style={{ color: "#a8a29e", fontSize: 12.5, lineHeight: 1.6, margin: "0 0 10px" }}>A second, independent bet in the same round, with its own amount and auto cash-out. Turn it on and the Side Bet panel appears under the bet panel.</p>
               </div>
             </div>
             <div style={{ color: "#a8a29e", fontSize: 12, fontWeight: 800, margin: "16px 0 8px" }}>MORE</div>
