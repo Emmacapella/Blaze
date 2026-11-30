@@ -617,12 +617,13 @@ export default function TowerGame({ onBalance }: { onBalance: (n: number) => voi
       {/* ----- my bets ----- */}
       <div style={{ background: "#1c1917", border: "1px solid #292524", borderRadius: 18, padding: 18, marginTop: 14 }}>
         <h3 style={{ margin: "0 0 4px", fontSize: 16 }}>My bets</h3>
-        <p style={{ color: "#a8a29e", fontSize: 12.5, margin: "0 0 12px" }}>Your last 20 bets — your full bet history is in your Profile.</p>
+        <p style={{ color: "#a8a29e", fontSize: 12.5, margin: "0 0 12px" }}>Your last 20 bets — 15 shown, scroll for the rest. Your full bet history is in your Profile.</p>
+        {/* Scroll box height is EXACTLY 15 rows by construction: every collapsed row is a fixed 88px tall (height + border-box, single-line nowrap content, so phone wrapping cannot change it) and the grid gap is 6px: 15 x 88 + 14 x 6 = 1404px. Rows 16-20 scroll inside the box at every width. An expanded trap-grid row grows to auto height (detail view only). */}
         {history.length === 0 && <div style={{ color: "#a8a29e", fontSize: 13.5 }}>No Tower Legend bets yet — your finished climbs will appear here with their full trap grids.</div>}
-        <div style={{ display: "grid", gap: 6, maxHeight: 1260, overflowY: "auto", overscrollBehavior: "contain", paddingRight: 4 }}>
+        <div style={{ display: "grid", gap: 6, maxHeight: 1404, overflowY: "auto", overscrollBehavior: "contain", paddingRight: 4 }}>
           {history.map((b) => (
-            <div key={b.id} style={{ background: "#0c0a09", borderRadius: 11, padding: "10px 12px", fontSize: 13.5 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+            <div key={b.id} style={{ background: "#0c0a09", borderRadius: 11, padding: "10px 12px", fontSize: 13.5, boxSizing: "border-box", height: detailId === b.id ? "auto" : 88, overflow: detailId === b.id ? "visible" : "hidden", flexShrink: 0 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "nowrap", whiteSpace: "nowrap", overflow: "hidden" }}>
                 <span style={{ fontWeight: 800 }}>{b.stake} pts · {TOWER_DIFFICULTIES[b.result?.difficulty ?? b.params.difficulty ?? "easy"].label}</span>
                 <span style={{ color: "#a8a29e" }}>{b.result?.cleared ?? 0} floors · {mult(b.result?.multiplierCents ?? 0)}</span>
                 {b.state === "cashed_out"
