@@ -642,12 +642,17 @@ export default function KenoGame({ onBalance }: { onBalance: (n: number) => void
         </div>
       </div>
 
-      {/* ----- my bets ----- */}
+      {/* ----- my bets: recent-20 window in an internal scroll box
+           (Emmanuel, 30 Nov 2026 — the full history lives in Profile;
+           this list never shows more than the last 20 bets and the
+           page never grows with it: ~14-15 rows visible, the rest
+           scroll inside the box) ----- */}
       <div style={card}>
-        <h3 style={{ margin: "0 0 12px", fontSize: 16 }}>My bets</h3>
+        <h3 style={{ margin: "0 0 4px", fontSize: 16 }}>My bets</h3>
+        <div style={{ color: "#a8a29e", fontSize: 12.5, marginBottom: 12 }}>Your last 20 bets — your full bet history is in your Profile.</div>
         {history.length === 0 && <div style={{ color: "#a8a29e" }}>No bets yet.</div>}
-        <div style={{ display: "grid", gap: 6 }}>
-          {history.map((b) => (
+        <div style={{ display: "grid", gap: 6, maxHeight: 660, overflowY: "auto", overscrollBehavior: "contain", paddingRight: 2 }} aria-label="Your last 20 bets">
+          {history.slice(0, 20).map((b) => (
             <div key={b.id} style={{ background: "#0c0a09", borderRadius: 10, padding: "8px 12px" }}>
               <button type="button" onClick={() => setOpenBet(openBet === b.id ? null : b.id)} aria-expanded={openBet === b.id} style={{ all: "unset", cursor: "pointer", display: "flex", justifyContent: "space-between", width: "100%", fontWeight: 800, gap: 8 }}>
                 <span>{b.state === "cashed_out" ? "✅" : b.state === "placed" ? "⏳" : "💥"} {b.stake} pts · {(b.params?.picks ?? []).join(", ") || "—"} ({RISKS.find((r) => r.id === b.params?.risk)?.label ?? "Classic"}) → {b.result?.hits ?? 0} hits</span>
