@@ -236,7 +236,10 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
   const [st, setSt] = useState<StateData | null>(null);
   const [rounds, setRounds] = useState<HistRound[]>([]);
   const [history, setHistory] = useState<Bet[]>([]);
-  const [tab, setTab] = useState<"mine" | "all" | "top" | "analysis">("mine");
+  const [tab, setTab] = useState<"mine" | "rounds" | "all" | "top">("mine");
+  const [roundsTab, setRoundsTab] = useState<"history" | "analysis">("history");
+  const [roundsLimit, setRoundsLimit] = useState(30);
+  const roundsLimitRef = useRef(30);
   const [tables, setTables] = useState<Tables>({ history: [], highRollers: [], biggestWin: null });
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
   const [detail, setDetail] = useState<number | null>(null);
@@ -318,11 +321,25 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
 
   const loadRounds = useCallback(async () => {
     try {
-      const res = await fetch("/api/wager/crash-rounds", { cache: "no-store" });
+      const res = await fetch(`/api/wager/crash-rounds?limit=${roundsLimitRef.current}`, { cache: "no-store" });
       const data = await res.json().catch(() => ({}));
       if (res.ok) setRounds(data.rounds as HistRound[]);
     } catch { /* history is best-effort */ }
   }, []);
+
+  // "Show More" in Rounds → History: page back 30 rounds at a time.
+  function showMoreRounds() {
+    const next = roundsLimitRef.current + 30;
+    roundsLimitRef.current = next;
+    setRoundsLimit(next);
+    void (async () => {
+      try {
+        const res = await fetch(`/api/wager/crash-rounds?limit=${next}`, { cache: "no-store" });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) setRounds(data.rounds as HistRound[]);
+      } catch { /* best-effort */ }
+    })();
+  }
 
   useEffect(() => { setToken(localStorage.getItem("blaze_token")); }, []);
 
@@ -615,6 +632,11 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
 
   function verifyFromModal(r: HistRound) {
     setDetail(null);
+    // The verifier lives in the Rounds → History sub-tab now (the old
+    // standalone Round History card is gone): switch to it, expand the
+    // round there, run the verifier and scroll to the tables card.
+    setTab("rounds");
+    setRoundsTab("history");
     setOpenRound(r.number);
     void verifyRound(r);
     requestAnimationFrame(() => historyCardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
@@ -901,8 +923,8 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
         </div>
       </div>
 
-      {/* ----- bet tables: My bets / History / High Roller (BC.Game arrangement) ----- */}
-      <div style={card}>
+      {/* ----- bet tables: My bets / Rounds / All bets / High Roller (BC.Game arrangement) ----- */}
+      <div style={card} ref={historyCardRef}>
         {tables.biggestWin && (
           <div style={{ display: "flex", alignItems: "center", gap: 10, background: "#292524", borderRadius: 12, padding: "10px 14px", marginBottom: 14, fontWeight: 800 }}>
             <span aria-hidden="true" style={{ fontSize: 20 }}>🏆</span>
@@ -913,9 +935,9 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
         )}
         <div style={{ display: "flex", gap: 8, marginBottom: 14 }} role="tablist" aria-label="Bet tables">
           <button type="button" role="tab" aria-selected={tab === "mine"} style={tabBtn(tab === "mine")} onClick={() => setTab("mine")}>My bets</button>
-          <button type="button" role="tab" aria-selected={tab === "all"} style={tabBtn(tab === "all")} onClick={() => setTab("all")}>History</button>
+          <button type="button" role="tab" aria-selected={tab === "rounds"} style={tabBtn(tab === "rounds")} onClick={() => setTab("rounds")}>Rounds</button>
+          <button type="button" role="tab" aria-selected={tab === "all"} style={tabBtn(tab === "all")} onClick={() => setTab("all")}>All bets</button>
           <button type="button" role="tab" aria-selected={tab === "top"} style={tabBtn(tab === "top")} onClick={() => setTab("top")}>High Roller</button>
-          <button type="button" role="tab" aria-selected={tab === "analysis"} style={tabBtn(tab === "analysis")} onClick={() => setTab("analysis")}>Analysis</button>
         </div>
 
         {tab === "mine" && (
@@ -974,8 +996,66 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
           </>
         )}
 
-        {tab === "analysis" && (
+        {tab === "rounds" && (
           <>
+            <div style={{ display: "flex", gap: 8, marginBottom: 14 }} role="tablist" aria-label="Rounds views">
+              <button type="button" role="tab" aria-selected={roundsTab === "history"} style={tabBtn(roundsTab === "history")} onClick={() => setRoundsTab("history")}>History</button>
+              <button type="button" role="tab" aria-selected={roundsTab === "analysis"} style={tabBtn(roundsTab === "analysis")} onClick={() => setRoundsTab("analysis")}>Analysis</button>
+            </div>
+
+            {roundsTab === "history" && (
+              <>
+                <p style={{ color: "#a8a29e", fontSize: 13, margin: "0 0 12px" }}>
+                  Every round is recognised by its Game ID — its round number. Each crash point is fixed before betting opens: the seed hash is published in advance, the seed is revealed when the round crashes, and the crash point is HMAC-SHA256(seed, &quot;crash:&quot; + round number) → max(1, floor(0.97 ÷ (1 − r) × 100) ÷ 100), capped at 1000×. Click a Game ID for the full round detail.
+                </p>
+                {rounds.length === 0 && <div style={{ color: "#a8a29e" }}>No finished rounds yet.</div>}
+                {rounds.length > 0 && (
+                  <div style={{ display: "grid", gap: 5 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", color: "#a8a29e", fontSize: 12, fontWeight: 800, padding: "0 11px", gap: 8 }}>
+                      <span style={{ flex: 1 }}>Game ID</span><span style={{ flex: 1, textAlign: "center" }}>Result</span><span style={{ flex: 2, textAlign: "right" }}>Hash</span>
+                    </div>
+                    {rounds.map((r) => (
+                      <div key={r.number} style={{ background: "#0c0a09", borderRadius: 9, padding: "7px 11px" }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 13.5, fontWeight: 700, gap: 8 }}>
+                          <span style={{ flex: 1 }}>
+                            <button type="button" onClick={() => void openDetail(r.number)} style={{ all: "unset", cursor: "pointer", color: "#fb923c", fontWeight: 800 }} aria-label={`Open round ${r.number} details`}>{r.number}</button>
+                            <button type="button" onClick={() => setOpenRound(openRound === r.number ? null : r.number)} aria-expanded={openRound === r.number} aria-label={`Toggle verification for round ${r.number}`} style={{ background: "none", border: 0, color: "#a8a29e", cursor: "pointer", fontWeight: 900, padding: "0 4px" }}>{openRound === r.number ? "▾" : "▸"}</button>
+                          </span>
+                          <span style={{ flex: 1, textAlign: "center" }}>{r.crashPoint.toFixed(2)}</span>
+                          <span style={{ flex: 2, textAlign: "right", display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 7, minWidth: 0 }}>
+                            <span aria-hidden="true" style={{ width: 9, height: 9, borderRadius: 99, flexShrink: 0, background: r.crashPoint < 2 ? "#f97316" : r.crashPoint < 10 ? "#22c55e" : "#facc15" }} />
+                            <code style={{ color: "#a8a29e", fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.serverSeedHash.slice(0, 14)}…</code>
+                          </span>
+                        </div>
+                        {openRound === r.number && (
+                          <div style={{ fontSize: 12, color: "#d6d3d1", marginTop: 8, display: "grid", gap: 4, wordBreak: "break-all" }}>
+                            <div>Seed hash (published before the round): <code>{r.serverSeedHash}</code></div>
+                            <div>Revealed seed: <code>{r.revealedServerSeed}</code></div>
+                            <button type="button" onClick={() => verifyRound(r)} style={{ justifySelf: "start", background: "#f97316", color: "#1c0a00", border: 0, borderRadius: 9, padding: "7px 14px", fontWeight: 900, cursor: "pointer", marginTop: 2 }}>Verify this round</button>
+                            {verifyOut[r.number] && <div style={{ fontWeight: 700 }}>{verifyOut[r.number]}</div>}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {rounds.length >= roundsLimit && (
+                  <button type="button" onClick={showMoreRounds} style={{ width: "100%", background: "#292524", color: "#fafaf9", border: 0, borderRadius: 11, padding: 12, fontWeight: 900, cursor: "pointer", marginTop: 12 }}>Show More</button>
+                )}
+                <div style={{ marginTop: 16, borderTop: "1px solid #292524", paddingTop: 14 }}>
+                  <div style={{ fontWeight: 800, marginBottom: 8 }}>Verify any round yourself</div>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                    <input style={{ ...input, flex: "2 1 220px", width: "auto" }} placeholder="Revealed server seed" value={vSeed} onChange={(e) => setVSeed(e.target.value)} aria-label="Revealed server seed" />
+                    <input style={{ ...input, flex: "1 1 110px", width: "auto" }} placeholder="Round #" inputMode="numeric" value={vRound} onChange={(e) => setVRound(e.target.value.replace(/[^0-9]/g, ""))} aria-label="Round number" />
+                    <button type="button" onClick={verifyCustom} style={{ background: "#292524", color: "#fafaf9", border: 0, borderRadius: 10, padding: "0 18px", fontWeight: 900, cursor: "pointer" }}>Compute</button>
+                  </div>
+                  {vResult && <div style={{ fontSize: 12.5, marginTop: 8, wordBreak: "break-all", fontWeight: 700 }}>{vResult}</div>}
+                </div>
+              </>
+            )}
+
+            {roundsTab === "analysis" && (
+              <>
             {!analysis && <div style={{ color: "#a8a29e" }}>Loading analysis…</div>}
             {analysis && analysis.total === 0 && <div style={{ color: "#a8a29e" }}>No finished rounds yet.</div>}
             {analysis && analysis.total > 0 && (
@@ -1000,6 +1080,8 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
                     <span key={r.number} title={`Round #${r.number}`} style={{ background: r.crashPoint < 2 ? "#7c2d12" : "#14532d", color: r.crashPoint < 2 ? "#fdba74" : "#86efac", borderRadius: 999, padding: "3px 9px", fontWeight: 800, fontSize: 12 }}>{r.crashPoint.toFixed(2)}×</span>
                   ))}
                 </div>
+              </>
+            )}
               </>
             )}
           </>
@@ -1160,49 +1242,12 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
               {info ? (
                 <button type="button" onClick={() => verifyFromModal(info)} style={{ width: "100%", background: "#f97316", color: "#1c0a00", border: 0, borderRadius: 11, padding: 12, fontWeight: 900, cursor: "pointer", marginTop: 16 }}>Verify this round</button>
               ) : (
-                <div style={{ color: "#a8a29e", fontSize: 12.5, marginTop: 14, textAlign: "center" }}>Open this round in Round History below to verify it.</div>
+                <div style={{ color: "#a8a29e", fontSize: 12.5, marginTop: 14, textAlign: "center" }}>Open this round in the Rounds tab below to verify it.</div>
               )}
             </div>
           </div>
         );
       })()}
-
-      {/* ----- round history + verification ----- */}
-      <div style={card} ref={historyCardRef}>
-        <h3 style={{ margin: "0 0 6px" }}>Round history — provably fair</h3>
-        <p style={{ color: "#a8a29e", fontSize: 13, margin: "0 0 12px" }}>
-          Every round&apos;s crash point is fixed before betting opens: the round&apos;s seed hash is published in advance,
-          the seed is revealed when the round crashes, and the crash point is HMAC-SHA256(seed, &quot;crash:&quot; + round number) → max(1, floor(0.97 ÷ (1 − r) × 100) ÷ 100), capped at 1000×. Expand any round and tap Verify to recompute it here in your browser.
-        </p>
-        {rounds.length === 0 && <div style={{ color: "#a8a29e" }}>No finished rounds yet.</div>}
-        <div style={{ display: "grid", gap: 6 }}>
-          {rounds.map((r) => (
-            <div key={r.number} style={{ background: "#0c0a09", borderRadius: 10, padding: "8px 12px" }}>
-              <button type="button" onClick={() => setOpenRound(openRound === r.number ? null : r.number)} aria-expanded={openRound === r.number} style={{ all: "unset", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", fontWeight: 800 }}>
-                <span>Round #{r.number}</span>
-                <span style={chip(r.crashPoint)}>{r.crashPoint.toFixed(2)}×</span>
-              </button>
-              {openRound === r.number && (
-                <div style={{ fontSize: 12, color: "#d6d3d1", marginTop: 8, display: "grid", gap: 4, wordBreak: "break-all" }}>
-                  <div>Seed hash (published before the round): <code>{r.serverSeedHash}</code></div>
-                  <div>Revealed seed: <code>{r.revealedServerSeed}</code></div>
-                  <button type="button" onClick={() => verifyRound(r)} style={{ justifySelf: "start", background: "#f97316", color: "#1c0a00", border: 0, borderRadius: 9, padding: "7px 14px", fontWeight: 900, cursor: "pointer", marginTop: 2 }}>Verify this round</button>
-                  {verifyOut[r.number] && <div style={{ fontWeight: 700 }}>{verifyOut[r.number]}</div>}
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-        <div style={{ marginTop: 16, borderTop: "1px solid #292524", paddingTop: 14 }}>
-          <div style={{ fontWeight: 800, marginBottom: 8 }}>Verify any round yourself</div>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <input style={{ ...input, flex: "2 1 220px", width: "auto" }} placeholder="Revealed server seed" value={vSeed} onChange={(e) => setVSeed(e.target.value)} aria-label="Revealed server seed" />
-            <input style={{ ...input, flex: "1 1 110px", width: "auto" }} placeholder="Round #" inputMode="numeric" value={vRound} onChange={(e) => setVRound(e.target.value.replace(/[^0-9]/g, ""))} aria-label="Round number" />
-            <button type="button" onClick={verifyCustom} style={{ background: "#292524", color: "#fafaf9", border: 0, borderRadius: 10, padding: "0 18px", fontWeight: 900, cursor: "pointer" }}>Compute</button>
-          </div>
-          {vResult && <div style={{ fontSize: 12.5, marginTop: 8, wordBreak: "break-all", fontWeight: 700 }}>{vResult}</div>}
-        </div>
-      </div>
 
     </div>
   );
