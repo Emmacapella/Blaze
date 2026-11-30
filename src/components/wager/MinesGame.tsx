@@ -121,6 +121,7 @@ export default function MinesGame({ onBalance }: { onBalance: (n: number) => voi
   const [autoStats, setAutoStats] = useState({ placed: 0, profit: 0, nextStake: 0 });
   const [showAdv, setShowAdv] = useState(false);
   const autoRun = useRef(false);
+  const stripRef = useRef<HTMLDivElement | null>(null);
 
   const [showFair, setShowFair] = useState(false);
   const [sheet, setSheet] = useState(false);
@@ -163,6 +164,12 @@ export default function MinesGame({ onBalance }: { onBalance: (n: number) => voi
     const { res, data } = await api("/api/wager/seeds");
     if (res.ok) { setSeeds(data as Seeds); setClientSeedDraft((data as Seeds).clientSeed); }
   }, [api]);
+
+  // Keep the multiplier strip's upcoming-tile card in view as picks land.
+  useEffect(() => {
+    const el = stripRef.current?.querySelector('[data-upcoming="true"]');
+    if (el && "scrollIntoView" in el) (el as HTMLElement).scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
+  });
 
   useEffect(() => { setToken(localStorage.getItem("blaze_token")); }, []);
   useEffect(() => { if (token) { void loadHistory(); void loadSeeds(); } }, [token, loadHistory, loadSeeds]);
@@ -433,14 +440,49 @@ export default function MinesGame({ onBalance }: { onBalance: (n: number) => voi
     <div>
       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, fontWeight: 800 }}>
         <label htmlFor={id}>Number of Mines</label>
-        <span><b style={{ color: "#fca5a5" }}>{value} 💣</b> · <b style={{ color: "#86efac" }}>{25 - value} 💎 gems</b></span>
+        <span><b style={{ color: "#fca5a5" }}>{value} 💣</b></span>
       </div>
       <input id={id} type="range" min={1} max={24} step={1} value={value} disabled={disabled}
         onChange={(e) => set(Number(e.target.value))} style={{ width: "100%", accentColor: "#f97316", marginTop: 6 }} aria-label="Number of mines" />
-      <div style={{ display: "flex", justifyContent: "space-between", color: "#a8a29e", fontSize: 11.5, fontWeight: 700 }}><span>1</span><span>24</span></div>
-      <div style={{ color: "#a8a29e", fontSize: 12.5, marginTop: 4 }}>
-        First gem pays <b style={{ color: "#fafaf9" }}>{mult(previewMultCents(value, 1))}</b> · 5 gems pay <b style={{ color: "#fafaf9" }}>{mult(previewMultCents(value, Math.min(5, 25 - value)))}</b>
-      </div>
+      <div style={{ display: "flex", justifyContent: "space-between", color: "#a8a29e", fontSize: 11.5, fontWeight: 700 }}><span>{value}</span><span>24</span></div>
+    </div>
+  );
+
+  // Number of Gems — read-only count (25 - mines), its own row per BC.Game.
+  const gemsRow = (mines: number) => (
+    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "#0c0a09", border: "2px solid #44403c", borderRadius: 10, padding: "11px 12px", marginTop: 12 }}>
+      <span style={{ fontSize: 13, fontWeight: 800 }}>Number of Gems</span>
+      <span style={{ fontWeight: 900 }}>💎 {25 - mines}</span>
+    </div>
+  );
+
+  // Per-tile multiplier strip (BC.Game, both tabs, under the grid): one
+  // horizontally scrolling card per pick count — "Tile N 💎 X.XXx · V pts"
+  // where V is the cash-out value for the CURRENT stake, from OUR 0.97
+  // ladder. The upcoming tile's card is solid-outlined, the one after it
+  // dashed (as in Emmanuel's screenshots). Updates live with stake/mines.
+  const stripStake = inRound ? (current?.stake ?? 0) : mode === "auto" ? (Number(autoCfg.stake) || 0) : (Number(stake) || 0);
+  const upcomingTile = inRound ? live.picks.length + 1 : mode === "auto" ? pattern.length + 1 : 1;
+  const strip = (
+    <div ref={stripRef} style={{ display: "flex", gap: 8, overflowX: "auto", padding: "4px 2px 6px", marginTop: 12 }} aria-label="Multiplier per tile">
+      {Array.from({ length: gems }, (_, idx) => {
+        const k = idx + 1;
+        const mc = previewMultCents(shownMines, k);
+        const value = Math.min(limits.maxPayout, Math.floor((stripStake * mc) / 100));
+        const isNext = k === upcomingTile;
+        const isAfter = k === upcomingTile + 1;
+        const done = inRound && k <= live.picks.length;
+        return (
+          <div key={k} data-upcoming={isNext ? "true" : undefined} style={{
+            minWidth: 92, flexShrink: 0, background: done ? "#14532d" : "#0c0a09", borderRadius: 12, padding: "8px 10px", textAlign: "center",
+            border: isNext ? "2px solid #facc15" : isAfter ? "2px dashed #78716c" : "2px solid #292524",
+          }}>
+            <div style={{ fontSize: 12, fontWeight: 800, color: "#a8a29e" }}>Tile {k}</div>
+            <div style={{ fontWeight: 900, fontSize: 14.5 }}>💎 {mult(mc)}</div>
+            <div style={{ fontSize: 12, color: "#d6d3d1", fontWeight: 700 }}>{value} pts</div>
+          </div>
+        );
+      })}
     </div>
   );
 
@@ -448,7 +490,8 @@ export default function MinesGame({ onBalance }: { onBalance: (n: number) => voi
     <div style={{ marginTop: 20, display: "grid", gap: 16 }}>
       <style>{`
         .mines-grid{display:grid;gap:16px}
-        @media(min-width:900px){.mines-grid{grid-template-columns:320px 1fr}}
+        .mines-stage{order:-1}
+        @media(min-width:900px){.mines-grid{grid-template-columns:320px 1fr}.mines-stage{order:0}}
       `}</style>
 
       <div className="mines-grid">
@@ -464,6 +507,18 @@ export default function MinesGame({ onBalance }: { onBalance: (n: number) => voi
 
           {mode === "manual" && (
             <>
+              {/* BC.Game order (after grid + strip, which sit in the stage):
+                  Bet button → Amount → Number of Mines → Number of Gems. */}
+              {!inRound ? (
+                <button type="button" onClick={() => void startManual()} disabled={busy || !stakeOk} style={{ width: "100%", background: stakeOk ? "#22c55e" : "#44403c", color: "#052e16", border: 0, borderRadius: 12, padding: 15, fontSize: 17, fontWeight: 900, cursor: stakeOk ? "pointer" : "not-allowed", marginBottom: 14 }}>
+                  Bet
+                </button>
+              ) : (
+                <button type="button" onClick={() => void doCashOut()} disabled={busy || live.picks.length < 1} style={{ width: "100%", background: live.picks.length >= 1 ? "#22c55e" : "#44403c", color: "#052e16", border: 0, borderRadius: 12, padding: 15, fontSize: 17, fontWeight: 900, cursor: live.picks.length >= 1 ? "pointer" : "not-allowed", marginBottom: 14 }}>
+                  Cash Out {live.picks.length >= 1 ? `${live.cashoutPoints} pts` : ""}
+                </button>
+              )}
+
               <label style={{ fontSize: 13, fontWeight: 800 }}>Amount (points)</label>
               <input style={input} inputMode="numeric" value={stake} disabled={busy || inRound} onChange={(e) => setStake(e.target.value.replace(/[^0-9]/g, ""))} aria-label="Amount in points" />
               <div style={{ display: "flex", gap: 6, margin: "8px 0 12px", flexWrap: "wrap" }}>
@@ -475,27 +530,36 @@ export default function MinesGame({ onBalance }: { onBalance: (n: number) => voi
               </div>
 
               {minesSlider(minesCount, setMinesCount, busy || inRound, "mines-count")}
-
-              {!inRound ? (
-                <button type="button" onClick={() => void startManual()} disabled={busy || !stakeOk} style={{ width: "100%", background: stakeOk ? "#22c55e" : "#44403c", color: "#052e16", border: 0, borderRadius: 12, padding: 15, fontSize: 17, fontWeight: 900, cursor: stakeOk ? "pointer" : "not-allowed", marginTop: 14 }}>
-                  Bet
-                </button>
-              ) : (
-                <button type="button" onClick={() => void doCashOut()} disabled={busy || live.picks.length < 1} style={{ width: "100%", background: live.picks.length >= 1 ? "#22c55e" : "#44403c", color: "#052e16", border: 0, borderRadius: 12, padding: 15, fontSize: 17, fontWeight: 900, cursor: live.picks.length >= 1 ? "pointer" : "not-allowed", marginTop: 14 }}>
-                  Cash Out {live.picks.length >= 1 ? `${live.cashoutPoints} pts` : ""}
-                </button>
-              )}
+              {gemsRow(minesCount)}
               <div style={{ color: "#a8a29e", fontSize: 12, marginTop: 8, textAlign: "center" }}>Stake {limits.minStake}–{limits.maxStake} pts. Max win per bet {limits.maxPayout} pts.</div>
             </>
           )}
 
           {mode === "auto" && (
             <>
-              <label style={{ fontSize: 13, fontWeight: 800 }}>Amount (points)</label>
-              <input style={input} inputMode="numeric" value={autoCfg.stake} disabled={autoOn} onChange={(e) => setAutoCfg({ ...autoCfg, stake: e.target.value.replace(/[^0-9]/g, "") })} aria-label="Auto bet amount in points" />
-              <div style={{ margin: "12px 0" }}>{minesSlider(autoMines, setAutoMines, autoOn, "mines-auto-count")}</div>
+              {/* BC.Game order (after grid + strip, which sit in the stage):
+                  big green button → Amount → Number of Mines → Number of
+                  Gems → Number of Bets → status bar → Advanced Options →
+                  responsibility note. */}
+              {!autoOn ? (
+                <button type="button" onClick={() => { if (pattern.length === 0) { setAutoMsg("Select tiles on the board first — tap them in the order auto should pick them."); } else void startAuto(); }} style={{ width: "100%", background: "#22c55e", color: "#052e16", border: 0, borderRadius: 12, padding: 15, fontSize: 17, fontWeight: 900, cursor: "pointer", marginBottom: 14 }}>
+                  {pattern.length === 0 ? "Select tiles to begin" : `Start Auto Bet (${pattern.length} tiles)`}
+                </button>
+              ) : (
+                <button type="button" onClick={() => stopAuto("Auto bet stopped.")} style={{ width: "100%", background: "#ef4444", color: "#450a0a", border: 0, borderRadius: 12, padding: 15, fontSize: 17, fontWeight: 900, cursor: "pointer", marginBottom: 14 }}>Stop Auto Bet</button>
+              )}
 
-              <div style={{ fontSize: 13, fontWeight: 800, marginBottom: 6 }}>Pattern — {pattern.length} tile{pattern.length === 1 ? "" : "s"}</div>
+              <label style={{ fontSize: 13, fontWeight: 800 }}>Amount (points)</label>
+              <div style={{ display: "flex", gap: 6, marginBottom: 12 }}>
+                <input style={{ ...input, flex: 1 }} inputMode="numeric" value={autoCfg.stake} disabled={autoOn} onChange={(e) => setAutoCfg({ ...autoCfg, stake: e.target.value.replace(/[^0-9]/g, "") })} aria-label="Auto bet amount in points" />
+                <button type="button" disabled={autoOn} onClick={() => setAutoCfg({ ...autoCfg, stake: String(Math.max(limits.minStake, Math.floor((Number(autoCfg.stake) || 0) / 2))) })} style={chipBtn}>½</button>
+                <button type="button" disabled={autoOn} onClick={() => setAutoCfg({ ...autoCfg, stake: String(Math.min(limits.maxStake, Math.max(limits.minStake, (Number(autoCfg.stake) || 0) * 2))) })} style={chipBtn}>2×</button>
+              </div>
+
+              {minesSlider(autoMines, setAutoMines, autoOn, "mines-auto-count")}
+              {gemsRow(autoMines)}
+
+              <div style={{ fontSize: 13, fontWeight: 800, margin: "12px 0 6px" }}>Pattern — {pattern.length} tile{pattern.length === 1 ? "" : "s"}</div>
               <div style={{ color: "#a8a29e", fontSize: 12.5, marginBottom: 8 }}>Tap tiles on the board in pick order. Each auto round replays the pattern, stops at a mine, and cashes out if it found at least one gem.</div>
               <button type="button" disabled={autoOn || pattern.length === 0} onClick={() => setPattern([])} style={{ ...chipBtn, marginBottom: 12 }}>Clear pattern</button>
 
@@ -506,6 +570,17 @@ export default function MinesGame({ onBalance }: { onBalance: (n: number) => voi
                 <button type="button" disabled={autoOn} onClick={() => setAutoCfg({ ...autoCfg, count: "10" })} style={{ ...chipBtn, background: autoCfg.count === "10" ? "#f97316" : "#292524", color: autoCfg.count === "10" ? "#1c0a00" : "#fafaf9" }}>10</button>
                 <button type="button" disabled={autoOn} onClick={() => setAutoCfg({ ...autoCfg, count: "100" })} style={{ ...chipBtn, background: autoCfg.count === "100" ? "#f97316" : "#292524", color: autoCfg.count === "100" ? "#1c0a00" : "#fafaf9" }}>100</button>
               </div>
+
+              {/* status bar: "Auto Bet stopped" + "N Bets" counter chip */}
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "#0c0a09", borderRadius: 10, padding: "10px 12px", marginBottom: 12 }} aria-live="polite">
+                <span style={{ fontWeight: 800, fontSize: 13.5 }}>{autoOn ? "Auto Bet running" : "Auto Bet stopped"}</span>
+                <span style={{ background: "#292524", borderRadius: 999, padding: "3px 12px", fontWeight: 900, fontSize: 12.5 }}>{autoStats.placed} Bets</span>
+              </div>
+              {(autoOn || autoStats.placed > 0) && (
+                <div style={{ color: "#a8a29e", fontSize: 12, marginTop: -6, marginBottom: 12 }}>
+                  Next stake: <b style={{ color: "#fafaf9" }}>{autoStats.nextStake} pts</b> · session P/L: <b style={{ color: autoStats.profit >= 0 ? "#22c55e" : "#ef4444" }}>{autoStats.profit >= 0 ? "+" : ""}{autoStats.profit} pts</b>
+                </div>
+              )}
 
               <button type="button" onClick={() => setShowAdv(!showAdv)} aria-expanded={showAdv} style={{ all: "unset", cursor: "pointer", display: "flex", justifyContent: "space-between", width: "100%", fontWeight: 900, margin: "2px 0 4px", color: "#fafaf9" }}>
                 <span>Advanced Options</span><span aria-hidden="true">{showAdv ? "▾" : "▸"}</span>
@@ -539,17 +614,8 @@ export default function MinesGame({ onBalance }: { onBalance: (n: number) => voi
                 </div>
               )}
 
-              {!autoOn ? (
-                <button type="button" onClick={() => void startAuto()} disabled={pattern.length === 0} style={{ width: "100%", background: pattern.length ? "#22c55e" : "#44403c", color: "#052e16", border: 0, borderRadius: 12, padding: 15, fontSize: 17, fontWeight: 900, cursor: pattern.length ? "pointer" : "not-allowed" }}>
-                  Start Auto Bet{pattern.length ? ` (${pattern.length} tiles)` : ""}
-                </button>
-              ) : (
-                <button type="button" onClick={() => stopAuto("Auto bet stopped.")} style={{ width: "100%", background: "#ef4444", color: "#450a0a", border: 0, borderRadius: 12, padding: 15, fontSize: 17, fontWeight: 900, cursor: "pointer" }}>Stop Auto Bet</button>
-              )}
-              <div style={{ color: "#a8a29e", fontSize: 12, marginTop: 12 }} aria-live="polite">
-                {autoOn
-                  ? <>Running — rounds placed: <b style={{ color: "#fafaf9" }}>{autoStats.placed}</b> · next stake: <b style={{ color: "#fafaf9" }}>{autoStats.nextStake} pts</b> · session P/L: <b style={{ color: autoStats.profit >= 0 ? "#22c55e" : "#ef4444" }}>{autoStats.profit >= 0 ? "+" : ""}{autoStats.profit} pts</b></>
-                  : <>Auto bet runs while this page is open — closing the page stops it.</>}
+              <div style={{ color: "#a8a29e", fontSize: 12, marginTop: 4 }}>
+                Auto Bet is optional and should be used responsibly, in line with your limits. Auto bet runs only while this page is open — closing the page stops it.
               </div>
               {autoMsg && <div style={{ color: "#facc15", fontWeight: 700, fontSize: 13, marginTop: 8 }}>{autoMsg}</div>}
             </>
@@ -563,7 +629,7 @@ export default function MinesGame({ onBalance }: { onBalance: (n: number) => voi
         </div>
 
         {/* ----- stage ----- */}
-        <div style={card}>
+        <div style={card} className="mines-stage">
           <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8, marginBottom: 12, fontWeight: 800, fontSize: 14 }}>
             <span>💣 Mines <b style={{ color: "#fca5a5" }}>{shownMines}</b></span>
             <span>💎 Gems <b style={{ color: "#86efac" }}>{gems}</b></span>
@@ -582,6 +648,7 @@ export default function MinesGame({ onBalance }: { onBalance: (n: number) => voi
             )}
           </div>
           {board}
+          {strip}
           <div style={{ color: "#a8a29e", fontSize: 12, marginTop: 10, textAlign: "center" }}>
             {inRound ? "Tap a tile to reveal it. Cash out any time after your first gem." : "Multiplier = 0.97 × C(25, picks) ÷ C(25 − mines, picks), rounded down."}
           </div>
