@@ -967,8 +967,13 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
         {tab === "mine" && (
           <>
             {history.length === 0 && <div style={{ color: "#a8a29e" }}>No bets yet.</div>}
-            <div style={{ display: "grid", gap: 6 }}>
-              {history.map((b) => (
+            {/* My bets is a recent-20 window: capped list in an internal
+                scroll box (~15 rows visible) so the tab never stretches
+                the page. Full history lives in the Profile section.
+                Slicing is render-only — Live Stats still reads the full
+                loaded history. */}
+            <div style={{ display: "grid", gap: 6, maxHeight: 640, overflowY: "auto" }}>
+              {history.slice(0, 20).map((b) => (
                 <div key={b.id} style={{ background: "#0c0a09", borderRadius: 10, padding: "8px 12px" }}>
                   <button type="button" onClick={() => setOpenBet(openBet === b.id ? null : b.id)} aria-expanded={openBet === b.id} style={{ all: "unset", cursor: "pointer", display: "flex", justifyContent: "space-between", width: "100%", fontWeight: 800 }}>
                     <span>{b.state === "busted" ? "💥" : b.state === "placed" ? "⏳" : "✅"} {b.stake} pts{b.roundNumber ? ` · Round #${b.roundNumber}` : ""}</span>
