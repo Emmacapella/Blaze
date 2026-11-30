@@ -91,22 +91,29 @@ function writeCachedAdsConfig(cfg: AdsConfig) {
 // a server-rendering mismatch: on the server this is a plain effect.
 const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
-// Ad frames are served by Blaze itself from /ad-frame.html (a static page
-// containing nothing but the ad snippet, which re-validates these params).
-// A srcDoc iframe has an opaque origin and an empty referrer, and Adsterra
-// will not fill ads it cannot attribute to the approved domain — so the
-// frame needs a real https address on our own domain. The iframe stays
-// sandbox="allow-scripts" (no allow-same-origin, no allow-popups), so the
-// containment rule is unchanged: ad code still cannot touch the parent
-// page, navigate it, or pop anything.
-function bannerFrameUrl(unit: AdBannerUnit): string {
-  return `/ad-frame.html?type=banner&key=${unit.key}&w=${unit.width}&h=${unit.height}`;
+// Ad frames are served from /ad-frame.html (a static page containing
+// nothing but the ad snippet, which re-validates these params). Where the
+// frame lives decides the sandbox (Part 8 traces, 30 Nov 2026):
+// - Same-origin (no frameBase in the ads config): sandbox="allow-scripts"
+//   only. Strict — but Adsterra's banner loader reads document.cookie,
+//   which throws in an opaque-origin sandbox, so banners do not fill.
+// - Cross-origin (frameBase set to a SEPARATE origin that serves the
+//   same ad-frame.html): sandbox="allow-scripts allow-same-origin". The
+//   frame gets a real origin so the loader works and ads fill, while the
+//   browser's cross-origin policy still bars the ad code from touching
+//   the parent page, navigating it, or popping anything. The loader
+//   sends the parent page as its refer parameter, so Adsterra's domain
+//   check still sees the approved site.
+// allow-same-origin is used ONLY in the cross-origin case — on a
+// same-origin frame it would hand the ad code the keys to the page.
+function bannerFrameUrl(base: string, unit: AdBannerUnit): string {
+  return `${base}/ad-frame.html?type=banner&key=${unit.key}&w=${unit.width}&h=${unit.height}`;
 }
 
-function nativeFrameUrl(script: string, container: string): string {
+function nativeFrameUrl(base: string, script: string, container: string): string {
   // `container` is the native snippet's container div id, copied verbatim
   // (Adsterra ids already include their "container-" prefix).
-  return `/ad-frame.html?type=native&script=${encodeURIComponent(script)}&container=${encodeURIComponent(container)}`;
+  return `${base}/ad-frame.html?type=native&script=${encodeURIComponent(script)}&container=${encodeURIComponent(container)}`;
 }
 
 // Empty reserved space at a unit's exact size — what a cell shows when no
@@ -123,7 +130,7 @@ function EmptyCell({ width, height }: { width: number; height: number }) {
   );
 }
 
-function AdFrame({ frameUrl, width, height, label }: { frameUrl: string | null; width: number; height: number; label: string }) {
+function AdFrame({ frameUrl, sandbox, width, height, label }: { frameUrl: string | null; sandbox: string; width: number; height: number; label: string }) {
   return (
     <div
       style={{
@@ -140,7 +147,7 @@ function AdFrame({ frameUrl, width, height, label }: { frameUrl: string | null; 
         src={frameUrl ?? undefined}
         width={width}
         height={height}
-        sandbox="allow-scripts"
+        sandbox={sandbox}
         loading="lazy"
         style={{ border: 0, display: "block", maxWidth: "100%" }}
       />
@@ -199,6 +206,18 @@ export default function AdSlot({
   // its src stays unset, so nothing is fetched early (lazy as ever).
   const active = cfg !== null && adsActive(cfg);
 
+  // Frame base + sandbox (see the note above the URL builders). frameBase
+  // only counts when it is genuinely a DIFFERENT origin than this page —
+  // if it ever pointed back at Blaze's own origin, the relaxed sandbox
+  // would hand ad code same-origin reach, so that misconfiguration falls
+  // back to same-origin strict mode. The frame src is only ever assigned
+  // client-side after mount, so this window check always runs before any
+  // frame document loads.
+  const rawBase = cfg?.frameBase ?? "";
+  const frameBase =
+    rawBase && (typeof window === "undefined" || new URL(rawBase).origin !== window.location.origin) ? rawBase : "";
+  const sandbox = frameBase ? "allow-scripts allow-same-origin" : "allow-scripts";
+
   // What fills cell i. When a unit is configured and ads are active, the
   // cell is an ad frame (frame URL once the slot nears the viewport, null
   // while the frame is still reserved). In EVERY other state — loading,
@@ -209,14 +228,14 @@ export default function AdSlot({
     const u = cfg?.units ?? DEFAULT_ADS_CONFIG.units;
     if (placement === "top") {
       const b = isMobile ? u.topMobile : u.topDesktop;
-      return { width: b.width, height: b.height, frameUrl: active && b.key ? (nearViewport ? bannerFrameUrl(b) : null) : undefined };
+      return { width: b.width, height: b.height, frameUrl: active && b.key ? (nearViewport ? bannerFrameUrl(frameBase, b) : null) : undefined };
     }
     if (u.native.script && i % 4 === 3) {
       const w = isMobile ? 320 : 300;
-      return { width: w, height: 250, frameUrl: active ? (nearViewport ? nativeFrameUrl(u.native.script, u.native.container) : null) : undefined };
+      return { width: w, height: 250, frameUrl: active ? (nearViewport ? nativeFrameUrl(frameBase, u.native.script, u.native.container) : null) : undefined };
     }
     const b = isMobile ? u.stackMobile : u.stackDesktop;
-    return { width: b.width, height: b.height, frameUrl: active && b.key ? (nearViewport ? bannerFrameUrl(b) : null) : undefined };
+    return { width: b.width, height: b.height, frameUrl: active && b.key ? (nearViewport ? bannerFrameUrl(frameBase, b) : null) : undefined };
   };
 
   return (
@@ -238,7 +257,7 @@ export default function AdSlot({
         {Array.from({ length: n }, (_, i) => {
           const spec = specFor(i);
           if (spec.frameUrl === undefined) return <EmptyCell key={i} width={spec.width} height={spec.height} />;
-          return <AdFrame key={i} frameUrl={spec.frameUrl} width={spec.width} height={spec.height} label="Advertisement" />;
+          return <AdFrame key={i} frameUrl={spec.frameUrl} sandbox={sandbox} width={spec.width} height={spec.height} label="Advertisement" />;
         })}
       </div>
     </div>
