@@ -6,6 +6,7 @@ import { DEFAULT_MINES, isMinesCount } from "@/lib/wager/mines";
 import { MAX_PAYOUT_CENTS as HD_MAX_CENTS, MIN_PAYOUT_CENTS as HD_MIN_CENTS, isHashDiceSide } from "@/lib/wager/hashdice";
 import { isKenoRisk, validPicks } from "@/lib/wager/keno";
 import { isTowerDifficulty } from "@/lib/wager/tower";
+import { DICE_MAX_CHANCE, DICE_MIN_CHANCE, isDiceChance } from "@/lib/wager/dice";
 import {
   LIVE_GAMES, WAGER_GAMES, advanceBet, availableBalance, betView, ensureRounds, ensureSeeds, readJson, rpcError, wagerGuard,
   type BetRow, type WagerGame,
@@ -63,6 +64,21 @@ export async function POST(req: Request) {
       }
       params.autoCashoutCents = cents;
     }
+  }
+
+  if (game === "dice") {
+    // The player's Roll Under / Roll Over mode and integer win chance
+    // (1-96%). The roll, the target and the payout are never taken from
+    // the client — the server derives all three from the stored params.
+    const p = (body.params ?? {}) as Record<string, unknown>;
+    if (p.mode !== "under" && p.mode !== "over") {
+      return NextResponse.json({ error: "Mode must be Roll Under or Roll Over" }, { status: 400 });
+    }
+    if (!isDiceChance(p.chance)) {
+      return NextResponse.json({ error: `Win chance must be a whole percent between ${DICE_MIN_CHANCE} and ${DICE_MAX_CHANCE}` }, { status: 400 });
+    }
+    params.mode = p.mode;
+    params.chance = p.chance;
   }
 
   if (game === "limbo") {

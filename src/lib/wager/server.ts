@@ -5,6 +5,7 @@ import { pointsSummary, userFromToken } from "@/lib/accounts";
 import { newDefaultClientSeed, newServerSeed, rFor, sha256Hex } from "./fair";
 import { payoutFor, planCrash, planFromCrashCents, resolveCrash } from "./crash";
 import { isLimboWin, limboResultCents, MAX_TARGET_CENTS, MIN_TARGET_CENTS } from "./limbo";
+import { diceOutcome, isDiceChance, type DiceMode } from "./dice";
 import { flipFor, isCoinSide, liveState, seriesMultiplierCents, type CoinFlipLive, type CoinSide, type FlipRecord } from "./coinflip";
 import { countHits, drawFor, isKenoRisk, kenoPayout, multiplierCents as kenoMultiplierCents, validPicks } from "./keno";
 import { isHashDiceWin, rollFor as hashDiceRollFor, winCountFor, MAX_PAYOUT_CENTS as HD_MAX_CENTS, MIN_PAYOUT_CENTS as HD_MIN_CENTS } from "./hashdice";
@@ -18,7 +19,7 @@ import { fullBoard, isTowerDifficulty, liveState as towerLiveState, multiplierCe
 export const WAGER_GAMES = ["crash", "dice", "limbo", "plinko", "wheel", "coin_flip", "hi_lo", "mines", "hash_dice", "keno", "tower_legend"] as const;
 export type WagerGame = (typeof WAGER_GAMES)[number];
 /** Games whose engines are live. Add each game here only when it passes its test gates. */
-export const LIVE_GAMES: WagerGame[] = ["crash", "coin_flip", "limbo", "mines", "hash_dice", "keno", "tower_legend"];
+export const LIVE_GAMES: WagerGame[] = ["crash", "coin_flip", "limbo", "mines", "hash_dice", "keno", "tower_legend", "dice"];
 
 export type WagerSettings = {
   enabled: boolean; minStake: number; maxStake: number; maxPayoutPoints: number;
@@ -154,6 +155,7 @@ export async function advanceBet(svc: SupabaseClient, bet: BetRow, settings: Wag
   if (bet.game === "limbo") return advanceLimboBet(svc, bet, settings);
   if (bet.game === "hash_dice") return advanceHashDiceBet(svc, bet, settings);
   if (bet.game === "keno") return advanceKenoBet(svc, bet, settings);
+  if (bet.game === "dice") return advanceDiceBet(svc, bet, settings);
   if (bet.game !== "crash") return bet; // other engines arrive in later change-sets
   if (bet.seed_id == null || bet.client_seed == null || bet.nonce == null) return bet; // solo bets always carry seed fields
   const { data: seedRow } = await svc.from("user_seeds").select("server_seed").eq("id", bet.seed_id).maybeSingle();
@@ -193,6 +195,34 @@ async function advanceLimboBet(svc: SupabaseClient, bet: BetRow, settings: Wager
   const result = { roll: resultCents / 100, target: targetCents / 100, win: isLimboWin(resultCents, targetCents) };
   if (!result.win) return settle(svc, bet.id, "busted", 0, result);
   const payout = payoutFor(bet.stake_points, targetCents, settings.maxPayoutPoints);
+  return settle(svc, bet.id, "cashed_out", payout, result);
+}
+
+// ---------- Dice (instant game) ----------
+
+/**
+ * Classic Dice settles the moment it is touched, exactly like Limbo: the
+ * roll is re-derived from the stored seed + nonce via BC.Game's published
+ * formula (first 8 hex of the HMAC digest -> roll 0.00-100.00, see
+ * src/lib/wager/dice.ts), compared with the mode + chance stored in
+ * params at placement, and the bet is settled in the same request that
+ * placed it. Mode and chance are re-validated here — the client never
+ * supplies a roll, a target, a win flag or a payout.
+ */
+async function advanceDiceBet(svc: SupabaseClient, bet: BetRow, settings: WagerSettings): Promise<BetRow> {
+  if (bet.seed_id == null || bet.client_seed == null || bet.nonce == null) return bet;
+  const mode = bet.params?.mode === "over" ? "over" : bet.params?.mode === "under" ? "under" : null;
+  const chance = bet.params?.chance;
+  if (mode === null || !isDiceChance(chance)) return bet;
+  const { data: seedRow } = await svc.from("user_seeds").select("server_seed").eq("id", bet.seed_id).maybeSingle();
+  if (!seedRow) throw new Error("seed missing");
+  const out = diceOutcome(seedRow.server_seed as string, bet.client_seed, bet.nonce, mode as DiceMode, chance);
+  const result = {
+    roll: out.roll, roll10001: out.roll10001, mode, chance, target: out.target,
+    payoutMultiplier: out.payoutCents / 100, win: out.win,
+  };
+  if (!out.win) return settle(svc, bet.id, "busted", 0, result);
+  const payout = payoutFor(bet.stake_points, out.payoutCents, settings.maxPayoutPoints);
   return settle(svc, bet.id, "cashed_out", payout, result);
 }
 
