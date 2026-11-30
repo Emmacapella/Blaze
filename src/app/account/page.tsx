@@ -161,7 +161,8 @@ export default function AccountPage() {
     <main className="shell">
       <style>{`
         .shell{width:min(480px,94vw);margin:0 auto;padding:28px 0 48px}
-        .games-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+        .games-grid{display:grid;grid-template-rows:repeat(2,auto);grid-auto-flow:column;grid-auto-columns:min(44vw,168px);gap:12px;overflow-x:auto;overflow-y:hidden;padding-bottom:10px;scroll-snap-type:x mandatory;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
+        .games-grid>a{scroll-snap-align:start}
         .game-art{height:104px}
         .hero-title{font-size:24px;font-weight:900;line-height:1.15;margin-top:10px;max-width:240px}
         .hero-sub{max-width:250px}
@@ -172,7 +173,7 @@ export default function AccountPage() {
         select option{color:#1E1B4B}
         @media (min-width:900px){
           .shell{width:min(1140px,94vw);padding-top:36px}
-          .games-grid{grid-template-columns:repeat(4,1fr);gap:16px}
+          .games-grid{grid-auto-columns:252px;gap:16px}
           .game-art{height:150px}
           .hero-title{font-size:42px;max-width:520px}
           .hero-sub{max-width:430px;font-size:16px}
@@ -292,7 +293,10 @@ export default function AccountPage() {
           {/* Games grid */}
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "16px 0 10px" }}>
             <h2 style={{ fontSize: 18, margin: 0 }}>Hot games</h2>
-            <a href="/hub" style={{ color: "#FCD34D", fontSize: 13.5, fontWeight: 800, textDecoration: "none" }}>All →</a>
+            <span style={{ display: "flex", alignItems: "center", gap: 12 }}>
+              <span style={{ color: "#DDD6FE", fontSize: 12.5, fontWeight: 700 }} aria-hidden="true">Swipe →</span>
+              <a href="/hub" style={{ color: "#FCD34D", fontSize: 13.5, fontWeight: 800, textDecoration: "none" }}>All →</a>
+            </span>
           </div>
           <div className="games-grid">
             {GAME_CARDS.filter(g => chip === "All games" || g.cat === chip).map(g => (
