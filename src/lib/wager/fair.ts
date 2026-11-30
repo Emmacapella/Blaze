@@ -61,6 +61,13 @@ export function rFromDigest(digest: string): number {
   return parseInt(digest.slice(0, 13), 16) / TWO_52;
 }
 
+/** HMAC_SHA512 variant for Hash Dice (BC.Game's published method for that
+ *  game: server seed as key, "clientSeed:nonce" as message). Added beside
+ *  the SHA-256 core WITHOUT changing any existing game's derivation. */
+export function hmacSha512Digest(serverSeed: string, clientSeed: string, nonce: number): string {
+  return createHmac("sha512", serverSeed).update(`${clientSeed}:${nonce}`, "utf8").digest("hex");
+}
+
 /** HMAC_SHA256(serverSeed, message) for callers that build their own message
  *  (shared Crash rounds use the message "crash:" + round_number). */
 export function hmacDigestForMessage(serverSeed: string, message: string): string {
