@@ -26,8 +26,8 @@ export default function FaqPage() {
 
   const qa: [string, string][] = [
     ["Is Blaze free to play?", "Yes. There is no deposit and no entry fee — including for the weekly tournament. Blaze is funded by advertising, so your rewards come from playing, not from paying."],
-    ["How do I earn?", "Play any Blaze game and finish with a good score. Validated scores earn Blaze Tokens (10 score = 1 token), credited to your account automatically."],
-    ["What's the difference between tokens and points?", "Tokens are what games pay you. Tokens convert to points automatically once approved — usually within a few hours. Points are the balance you can actually convert to data, naira or USDT. Tokens themselves can't be cashed out. Note: how many points your tokens convert into depends on the quality of your gameplay."],
+    ["How do I earn?", "Play any Blaze game and finish with a good score. Validated scores earn Blaze Tokens, credited to your account automatically."],
+    ["What's the difference between tokens and points?", "Tokens are what games pay you. Tokens convert to points automatically once approved — and approval currently settles immediately, so converted points land straight away. Points are the balance you can actually convert to data, naira or USDT. Tokens themselves can't be cashed out. Note: how many points your tokens convert into depends on the quality of your gameplay."],
     ["When do my points arrive?", "As soon as your tokens convert, your points are credited and ready to use — there is no waiting period. To keep things fair, each game has a maximum you can earn per play, so rewards are paced by skill, not by grinding."],
     ["What can I convert points to?", `USDT to your crypto wallet, naira to your bank account, or mobile data to your phone. Mobile data payouts are for Nigerian numbers only. The current rate is ${cfg.conv.points.toLocaleString()} pts = ${cfg.conv.usdt} USDT = ${cfg.conv.mb.toLocaleString()} MB.`],
     ["What are the minimum payouts?", `USDT: ${cfg.mins.payoutUsdtPoints.toLocaleString()} points (5 USDT). Naira: ${cfg.mins.payoutNairaPoints.toLocaleString()} points (₦5,000). Mobile data: ${cfg.mins.payoutDataPoints.toLocaleString()} points (1 GB). Only Available points count toward a payout.`],
@@ -35,7 +35,7 @@ export default function FaqPage() {
     ["Can I have more than one account?", "No. One account per person and per device. It's how we keep the rewards fair for real players."],
     ["How does the weekly tournament work?", "Every score from every game climbs one weekly leaderboard. When the week ends, the top 20 players win USDT prizes from the pool Blaze sets for that week. No entry fee — just play."],
     ["How are payouts processed?", "Payouts are reviewed and processed manually by the Blaze team after checks, so they aren't instant. You'll see the status of every request in your payout history."],
-    ["My tokens haven't converted yet — is something wrong?", "Probably not. Tokens convert once approved, usually within a few hours. If a full day passes with nothing moving, contact us via the Contact page and we'll check your account."],
+    ["My tokens haven't converted yet — is something wrong?", "Probably not. Tokens convert once approved, and approval currently settles immediately — so if a token hasn't converted yet, it means it hasn't been approved yet. Check back shortly, and if it still hasn't moved, contact us via the Contact page and we'll check your account."],
     ["I still need help. How do I reach you?", "Use the Contact page — send your name, the email on your account and what happened, and the team will get back to you."],
   ];
 
