@@ -218,6 +218,8 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
   const [showAdv, setShowAdv] = useState(false);
   const [showFair, setShowFair] = useState(false);
   const [sheet, setSheet] = useState(false);
+  const [statsOpen, setStatsOpen] = useState(false);
+  const [statsSince, setStatsSince] = useState(() => Date.now());
   const [topic, setTopic] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -456,6 +458,16 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
   const chip = (cp: number): React.CSSProperties => ({ background: cp < 2 ? "#3f1d1d" : "#14532d", color: cp < 2 ? "#fca5a5" : "#86efac", borderRadius: 999, padding: "4px 10px", fontWeight: 800, fontSize: 12.5, whiteSpace: "nowrap" });
   const tabBtn = (active: boolean): React.CSSProperties => ({ flex: 1, background: active ? "#f97316" : "#292524", color: active ? "#1c0a00" : "#fafaf9", border: 0, borderRadius: 10, padding: "10px 0", fontWeight: 900, cursor: "pointer" });
 
+  // Live Stats (BC.Game): this session's Crash numbers, from your bets
+  // since the page opened (or since the last reset inside the popup).
+  const sessionBets = history.filter((b) => Date.parse(b.createdAt) >= statsSince);
+  const liveStats = {
+    wagered: sessionBets.reduce((a, b) => a + b.stake, 0),
+    profit: sessionBets.filter((b) => b.state === "cashed_out" || b.state === "busted").reduce((a, b) => a + b.payout - b.stake, 0),
+    wins: sessionBets.filter((b) => b.state === "cashed_out").length,
+    losses: sessionBets.filter((b) => b.state === "busted").length,
+  };
+
   const fairnessCard = (
     <div style={card}>
       <button type="button" onClick={() => setShowFair(!showFair)} aria-expanded={showFair} style={{ all: "unset", cursor: "pointer", display: "flex", justifyContent: "space-between", width: "100%", fontWeight: 900, fontSize: 17 }}>
@@ -607,7 +619,10 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
               {autoMsg && <div style={{ color: "#facc15", fontWeight: 700, fontSize: 13, marginTop: 8 }}>{autoMsg}</div>}
             </>
           )}
-          <button type="button" onClick={() => setSheet(true)} style={{ width: "100%", background: "#292524", color: "#fafaf9", border: 0, borderRadius: 12, padding: 13, fontSize: 15, fontWeight: 900, cursor: "pointer", marginTop: 14 }}>⚙️ Settings</button>
+          <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
+            <button type="button" onClick={() => setSheet(true)} style={{ flex: 1, background: "#292524", color: "#fafaf9", border: 0, borderRadius: 12, padding: 13, fontSize: 15, fontWeight: 900, cursor: "pointer" }}>⚙️ Settings</button>
+            <button type="button" onClick={() => setStatsOpen(true)} style={{ flex: 1, background: "#292524", color: "#fafaf9", border: 0, borderRadius: 12, padding: 13, fontSize: 15, fontWeight: 900, cursor: "pointer" }}>📊 Live Stats</button>
+          </div>
           {error && <div role="alert" style={{ color: "#fca5a5", fontWeight: 700, marginTop: 10 }}>{error}</div>}
         </div>
 
@@ -755,6 +770,36 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
         </div>
       )}
 
+
+      {/* ----- live stats popup (BC.Game) ----- */}
+      {statsOpen && (
+        <div style={{ position: "fixed", inset: 0, zIndex: 60 }} role="dialog" aria-label="Live Stats">
+          <div onClick={() => setStatsOpen(false)} style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.65)" }} />
+          <div style={{ position: "absolute", left: "50%", top: "50%", transform: "translate(-50%, -50%)", width: "min(92vw, 430px)", background: "#1c1917", border: "1px solid #292524", borderRadius: 18, padding: 18, boxSizing: "border-box" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
+              <b style={{ fontSize: 17 }}>Live Stats</b>
+              <button type="button" onClick={() => setStatsOpen(false)} aria-label="Close live stats" style={{ background: "#292524", color: "#fafaf9", border: 0, borderRadius: 9, width: 34, height: 34, fontWeight: 900, cursor: "pointer" }}>✕</button>
+            </div>
+            <div style={{ color: "#a8a29e", fontSize: 12.5, marginBottom: 12 }}>Crash · this session</div>
+            <div style={{ background: "#0c0a09", borderRadius: 14, padding: 16, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+              <div>
+                <div style={{ color: "#a8a29e", fontSize: 12.5, fontWeight: 700 }}>Profit</div>
+                <div style={{ fontWeight: 900, fontSize: 17, color: liveStats.profit > 0 ? "#22c55e" : liveStats.profit < 0 ? "#ef4444" : "#fafaf9" }}>{liveStats.profit > 0 ? "+" : ""}{liveStats.profit.toLocaleString()} pts</div>
+                <div style={{ color: "#a8a29e", fontSize: 12.5, fontWeight: 700, marginTop: 14 }}>Wagered</div>
+                <div style={{ fontWeight: 900, fontSize: 17 }}>{liveStats.wagered.toLocaleString()} pts</div>
+              </div>
+              <div>
+                <div style={{ color: "#a8a29e", fontSize: 12.5, fontWeight: 700 }}>WIN</div>
+                <div style={{ fontWeight: 900, fontSize: 17 }}>{liveStats.wins}</div>
+                <div style={{ color: "#a8a29e", fontSize: 12.5, fontWeight: 700, marginTop: 14 }}>LOSE</div>
+                <div style={{ fontWeight: 900, fontSize: 17 }}>{liveStats.losses}</div>
+              </div>
+            </div>
+            <button type="button" onClick={() => setStatsSince(Date.now())} style={{ width: "100%", background: "#292524", color: "#fafaf9", border: 0, borderRadius: 11, padding: 12, fontWeight: 900, cursor: "pointer", marginTop: 14 }}>↻ Reset stats</button>
+            <div style={{ color: "#a8a29e", fontSize: 12, marginTop: 10, textAlign: "center" }}>Counts your Crash bets from when this page opened, or from the last reset.</div>
+          </div>
+        </div>
+      )}
 
       {/* ----- round history + verification ----- */}
       <div style={card}>
