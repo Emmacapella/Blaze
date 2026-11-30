@@ -6,18 +6,16 @@ import { newDefaultClientSeed, newServerSeed, rFor, sha256Hex } from "./fair";
 import { payoutFor, planCrash, planFromCrashCents, resolveCrash } from "./crash";
 import { isLimboWin, limboResultCents, MAX_TARGET_CENTS, MIN_TARGET_CENTS } from "./limbo";
 import { flipFor, isCoinSide, liveState, seriesMultiplierCents, type CoinFlipLive, type CoinSide, type FlipRecord } from "./coinflip";
-import { countHits, drawFor, isKenoRisk, kenoPayout, multiplierCents as kenoMultiplierCents, validPicks } from "./keno";
-import { isHashDiceWin, rollFor as hashDiceRollFor, winCountFor, MAX_PAYOUT_CENTS as HD_MAX_CENTS, MIN_PAYOUT_CENTS as HD_MIN_CENTS } from "./hashdice";
 import { initialState, isMinesCount, liveView, stateAfterSafePick, TILES, type MinesLive, type MinesState } from "./mines";
 import { buildRound, phaseAt, type CrashRound } from "./rounds";
 
 // Server-side wagering helpers shared by every /api/wager/* route.
 // SERVER ONLY (uses the service-role client and the active server seed).
 
-export const WAGER_GAMES = ["crash", "dice", "limbo", "plinko", "wheel", "coin_flip", "hi_lo", "mines", "hash_dice", "keno"] as const;
+export const WAGER_GAMES = ["crash", "dice", "limbo", "plinko", "wheel", "coin_flip", "hi_lo", "mines"] as const;
 export type WagerGame = (typeof WAGER_GAMES)[number];
 /** Games whose engines are live. Add each game here only when it passes its test gates. */
-export const LIVE_GAMES: WagerGame[] = ["crash", "coin_flip", "limbo", "mines", "hash_dice", "keno"];
+export const LIVE_GAMES: WagerGame[] = ["crash", "coin_flip", "limbo", "mines"];
 
 export type WagerSettings = {
   enabled: boolean; minStake: number; maxStake: number; maxPayoutPoints: number;
@@ -150,8 +148,6 @@ export async function advanceBet(svc: SupabaseClient, bet: BetRow, settings: Wag
   if (bet.game === "coin_flip") return advanceCoinFlip(svc, bet, settings, opts);
   if (bet.game === "mines") return advanceMines(svc, bet, settings, opts);
   if (bet.game === "limbo") return advanceLimboBet(svc, bet, settings);
-  if (bet.game === "hash_dice") return advanceHashDiceBet(svc, bet, settings);
-  if (bet.game === "keno") return advanceKenoBet(svc, bet, settings);
   if (bet.game !== "crash") return bet; // other engines arrive in later change-sets
   if (bet.seed_id == null || bet.client_seed == null || bet.nonce == null) return bet; // solo bets always carry seed fields
   const { data: seedRow } = await svc.from("user_seeds").select("server_seed").eq("id", bet.seed_id).maybeSingle();
@@ -191,58 +187,6 @@ async function advanceLimboBet(svc: SupabaseClient, bet: BetRow, settings: Wager
   const result = { roll: resultCents / 100, target: targetCents / 100, win: isLimboWin(resultCents, targetCents) };
   if (!result.win) return settle(svc, bet.id, "busted", 0, result);
   const payout = payoutFor(bet.stake_points, targetCents, settings.maxPayoutPoints);
-  return settle(svc, bet.id, "cashed_out", payout, result);
-}
-
-// ---------- Hash Dice (instant game) ----------
-
-/**
- * Hash Dice settles the moment it is touched, exactly like Limbo: the
- * roll is re-derived from the stored seed + nonce via the published
- * HMAC-SHA512 5-hex-window method (src/lib/wager/hashdice.ts), compared
- * with the payout + side stored in params at placement, and the bet is
- * settled in the same request that placed it. The client never supplies
- * a roll, a win flag or a payout.
- */
-async function advanceHashDiceBet(svc: SupabaseClient, bet: BetRow, settings: WagerSettings): Promise<BetRow> {
-  if (bet.seed_id == null || bet.client_seed == null || bet.nonce == null) return bet;
-  const targetCents = typeof bet.params?.targetCents === "number" ? (bet.params.targetCents as number) : null;
-  const side = bet.params?.side;
-  if (targetCents === null || !Number.isInteger(targetCents) || targetCents < HD_MIN_CENTS || targetCents > HD_MAX_CENTS) return bet;
-  if (side !== "low" && side !== "high") return bet;
-  const { data: seedRow } = await svc.from("user_seeds").select("server_seed").eq("id", bet.seed_id).maybeSingle();
-  if (!seedRow) throw new Error("seed missing");
-  const roll = hashDiceRollFor(seedRow.server_seed as string, bet.client_seed, bet.nonce);
-  const winCount = winCountFor(targetCents);
-  const win = isHashDiceWin(roll, winCount, side);
-  const result = { roll, winCount, side, win, target: targetCents / 100 };
-  if (!win) return settle(svc, bet.id, "busted", 0, result);
-  const payout = payoutFor(bet.stake_points, targetCents, settings.maxPayoutPoints);
-  return settle(svc, bet.id, "cashed_out", payout, result);
-}
-
-// ---------- Keno (instant game) ----------
-
-/**
- * Keno settles the moment it is touched, exactly like Limbo: the draw is
- * re-derived from the stored seed + nonce (Fisher–Yates over the fair.ts
- * uniform stream, see keno.ts), the hits are counted against the picks
- * stored in params at placement, and the bet settles in the same request
- * that placed it. Picks and risk are re-validated here — nothing the
- * client sent after placement can change the outcome.
- */
-async function advanceKenoBet(svc: SupabaseClient, bet: BetRow, settings: WagerSettings): Promise<BetRow> {
-  if (bet.seed_id == null || bet.client_seed == null || bet.nonce == null) return bet;
-  const picks = validPicks((bet.params as Record<string, unknown>)?.picks);
-  const risk = (bet.params as Record<string, unknown>)?.risk;
-  if (!picks || !isKenoRisk(risk)) return bet;
-  const { data: seedRow } = await svc.from("user_seeds").select("server_seed").eq("id", bet.seed_id).maybeSingle();
-  if (!seedRow) throw new Error("seed missing");
-  const draw = drawFor(seedRow.server_seed as string, bet.client_seed, bet.nonce);
-  const hits = countHits(picks, draw);
-  const result = { draw, hits, picks, risk, multiplierCents: kenoMultiplierCents(picks.length, hits, risk) };
-  const payout = kenoPayout(bet.stake_points, picks.length, hits, risk, settings.maxPayoutPoints);
-  if (payout <= 0) return settle(svc, bet.id, "busted", 0, result);
   return settle(svc, bet.id, "cashed_out", payout, result);
 }
 
