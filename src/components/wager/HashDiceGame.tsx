@@ -591,12 +591,16 @@ export default function HashDiceGame({ onBalance }: { onBalance: (n: number) => 
         </div>
       </div>
 
-      {/* ----- my bets ----- */}
+      {/* ----- my bets: last 20 only, in an internal scroll box (the page
+           never grows with the list; full history lives in Profile) ----- */}
       <div style={card}>
-        <h3 style={{ margin: "0 0 12px", fontSize: 16 }}>My bets</h3>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10, margin: "0 0 12px" }}>
+          <h3 style={{ margin: 0, fontSize: 16 }}>My bets</h3>
+          <span style={{ color: "#a8a29e", fontSize: 12, fontWeight: 700 }}>Last 20 · full history in Profile</span>
+        </div>
         {history.length === 0 && <div style={{ color: "#a8a29e" }}>No bets yet.</div>}
-        <div style={{ display: "grid", gap: 6 }}>
-          {history.map((b) => (
+        <div style={{ display: "grid", gap: 6, maxHeight: 660, overflowY: "auto", overscrollBehavior: "contain", paddingRight: 4 }}>
+          {history.slice(0, 20).map((b) => (
             <div key={b.id} style={{ background: "#0c0a09", borderRadius: 10, padding: "8px 12px" }}>
               <button type="button" onClick={() => setOpenBet(openBet === b.id ? null : b.id)} aria-expanded={openBet === b.id} style={{ all: "unset", cursor: "pointer", display: "flex", justifyContent: "space-between", width: "100%", fontWeight: 800, gap: 8 }}>
                 <span>{b.state === "cashed_out" ? "✅" : b.state === "placed" ? "⏳" : "💥"} {b.stake} pts · {b.params?.side === "high" ? "High" : "Low"} @ {((b.params?.targetCents ?? 0) / 100).toFixed(2)}× → {pad5(b.result?.roll ?? 0)}</span>
