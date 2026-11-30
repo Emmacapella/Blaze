@@ -5,6 +5,12 @@ import { useCallback, useEffect, useState } from "react";
 // every wager game, newest first. In-game "My bets" lists only show the
 // last 20; this page walks the complete history via GET /api/wager/history
 // limit/offset paging (Bearer identity only, as everywhere on Blaze).
+//
+// Layout follows BC.Game's history table (Emmanuel's standard): a clean
+// Game | Multiplier | Profit table — each bet a spacious rounded row card,
+// multiplier centred (0.00x for a bust), profit right-aligned (wins green
+// with +, losses plain with −). Stake, time and the provably-fair fields
+// stay one tap away in the row's expanded detail.
 type Bet = {
   id: string;
   game: string;
@@ -12,6 +18,13 @@ type Bet = {
   payout: number;
   state: "placed" | "settled" | "cashed_out" | "busted";
   createdAt: string;
+  settledAt: string | null;
+  nonce: number | null;
+  clientSeed: string | null;
+  serverSeedHash: string | null;
+  revealedServerSeed: string | null;
+  roundNumber: number | null;
+  round: { crashPoint: number; revealedServerSeed: string | null } | null;
 };
 
 const GAME_LABEL: Record<string, { icon: string; name: string }> = {
@@ -27,6 +40,7 @@ const GAME_LABEL: Record<string, { icon: string; name: string }> = {
   plinko: { icon: "🎯", name: "Plinko" },
   wheel: { icon: "🎡", name: "Wheel" },
   hi_lo: { icon: "🃏", name: "Hi-Lo" },
+  hilo: { icon: "🃏", name: "Hi-Lo" },
   double: { icon: "🎰", name: "Double" },
 };
 
@@ -38,8 +52,12 @@ function label(game: string) {
 
 function fmtTime(iso: string) {
   const d = new Date(iso);
-  return d.toLocaleDateString(undefined, { day: "numeric", month: "short" }) + " · " +
+  return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) + " · " +
     d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+}
+
+function shortHash(h: string) {
+  return h.length > 18 ? h.slice(0, 10) + "…" + h.slice(-6) : h;
 }
 
 export default function BetHistoryPage() {
@@ -48,6 +66,7 @@ export default function BetHistoryPage() {
   const [signedOut, setSignedOut] = useState(false);
   const [error, setError] = useState("");
   const [loadingMore, setLoadingMore] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(null);
 
   const load = useCallback(async (offset: number) => {
     const token = localStorage.getItem("blaze_token");
@@ -63,10 +82,14 @@ export default function BetHistoryPage() {
   }, []);
 
   useEffect(() => {
-    load(0).catch(() => { setError("Couldn't load your bet history. Pull to retry, or try again in a moment."); setBets([]); });
+    load(0).catch(() => { setError("Couldn't load your bet history. Try again in a moment."); setBets([]); });
   }, [load]);
 
   const card: React.CSSProperties = { borderRadius: 16, padding: "16px", marginBottom: 14, border: "1px solid rgba(255,255,255,.35)", background: "rgba(255,255,255,.10)" };
+  const cols: React.CSSProperties = { display: "grid", gridTemplateColumns: "1fr 76px 84px", alignItems: "center", gap: 8 };
+  const detailRow: React.CSSProperties = { display: "flex", justifyContent: "space-between", gap: 12, padding: "5px 0", fontSize: 12.5 };
+  const detailKey: React.CSSProperties = { color: "#DDD6FE", flexShrink: 0 };
+  const detailVal: React.CSSProperties = { fontWeight: 700, textAlign: "right", wordBreak: "break-all" };
 
   return (
     <main style={{ minHeight: "100vh", background: "linear-gradient(160deg,#2E1065,#4C1D95 45%,#7C2D12)", color: "#fafaf9", fontFamily: "system-ui, sans-serif" }}>
@@ -83,7 +106,7 @@ export default function BetHistoryPage() {
         </div>
 
         <h1 style={{ fontSize: 26, margin: "18px 0 4px" }}>🎲 Bet history</h1>
-        <p style={{ color: "#DDD6FE", fontSize: 13.5, margin: "0 0 16px" }}>Every staking bet you&apos;ve placed, newest first — across all wager games.</p>
+        <p style={{ color: "#DDD6FE", fontSize: 13.5, margin: "0 0 16px" }}>Every staking bet you&apos;ve placed, newest first — across all wager games. Tap a bet for its details.</p>
 
         {bets === null && (
           <div style={card} role="status">Loading your bets…</div>
@@ -110,34 +133,69 @@ export default function BetHistoryPage() {
         )}
 
         {bets !== null && bets.length > 0 && (
-          <div style={{ borderRadius: 16, border: "1px solid rgba(255,255,255,.35)", background: "rgba(255,255,255,.10)", overflow: "hidden", marginBottom: 14 }}>
-            {bets.map((b, i) => {
+          <>
+            {/* Table header — Game | Multiplier | Profit */}
+            <div style={{ ...cols, padding: "0 16px 8px", color: "#DDD6FE", fontSize: 12, fontWeight: 800, letterSpacing: 0.6, textTransform: "uppercase" }}>
+              <span>Game</span>
+              <span style={{ textAlign: "center" }}>Multiplier</span>
+              <span style={{ textAlign: "right" }}>Profit</span>
+            </div>
+
+            {bets.map((b) => {
               const g = label(b.game);
               const inPlay = b.state === "placed";
               const won = !inPlay && b.payout > 0;
               const net = b.payout - b.stake;
-              const mult = won && b.stake > 0 ? `×${(b.payout / b.stake).toFixed(2)}` : null;
+              const mult = inPlay ? "—" : won && b.stake > 0 ? `${(b.payout / b.stake).toFixed(2)}x` : "0.00x";
+              const open = openId === b.id;
               return (
-                <div key={b.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "11px 16px", borderTop: i === 0 ? "none" : "1px solid rgba(255,255,255,.18)" }}>
-                  <span style={{ fontSize: 22, width: 30, textAlign: "center", flexShrink: 0 }} aria-hidden="true">{g.icon}</span>
-                  <span style={{ flex: 1, minWidth: 0 }}>
-                    <span style={{ display: "block", fontWeight: 800, fontSize: 14.5 }}>{g.name}</span>
-                    <span style={{ display: "block", color: "#DDD6FE", fontSize: 12 }}>{fmtTime(b.createdAt)} · Stake {b.stake} pts{mult ? ` · ${mult}` : ""}</span>
-                  </span>
-                  {inPlay ? (
-                    <span style={{ fontWeight: 900, fontSize: 13.5, color: "#FBBF24", whiteSpace: "nowrap" }}>In play</span>
-                  ) : won ? (
-                    <span style={{ textAlign: "right", whiteSpace: "nowrap" }}>
-                      <span style={{ display: "block", fontWeight: 900, fontSize: 14.5, color: "#4ADE80" }}>+{net} pts</span>
-                      <span style={{ display: "block", color: "#DDD6FE", fontSize: 11.5 }}>Won {b.payout} pts</span>
+                <div key={b.id} style={{ borderRadius: 16, border: "1px solid rgba(255,255,255,.35)", background: "rgba(255,255,255,.10)", marginBottom: 10, overflow: "hidden" }}>
+                  <button
+                    onClick={() => setOpenId(open ? null : b.id)}
+                    aria-expanded={open}
+                    style={{ ...cols, width: "100%", padding: "15px 16px", background: "none", border: "none", color: "#fff", cursor: "pointer", fontFamily: "inherit", textAlign: "left" }}
+                  >
+                    <span style={{ display: "flex", alignItems: "center", gap: 11, minWidth: 0 }}>
+                      <span style={{ fontSize: 23, flexShrink: 0 }} aria-hidden="true">{g.icon}</span>
+                      <span style={{ fontWeight: 800, fontSize: 15, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{g.name}</span>
                     </span>
-                  ) : (
-                    <span style={{ fontWeight: 900, fontSize: 14.5, color: "#F87171", whiteSpace: "nowrap" }}>−{b.stake} pts</span>
+                    <span style={{ textAlign: "center", fontWeight: 800, fontSize: 14.5 }}>{mult}</span>
+                    {inPlay ? (
+                      <span style={{ textAlign: "right", fontWeight: 900, fontSize: 13.5, color: "#FBBF24" }}>In play</span>
+                    ) : won ? (
+                      <span style={{ textAlign: "right", fontWeight: 900, fontSize: 14.5, color: "#4ADE80" }}>+{net}</span>
+                    ) : (
+                      <span style={{ textAlign: "right", fontWeight: 900, fontSize: 14.5 }}>−{b.stake}</span>
+                    )}
+                  </button>
+
+                  {open && (
+                    <div style={{ borderTop: "1px solid rgba(255,255,255,.18)", padding: "10px 16px 14px" }}>
+                      <div style={detailRow}><span style={detailKey}>Stake</span><span style={detailVal}>{b.stake} pts</span></div>
+                      <div style={detailRow}><span style={detailKey}>Payout</span><span style={detailVal}>{inPlay ? "—" : `${b.payout} pts`}</span></div>
+                      <div style={detailRow}><span style={detailKey}>Time</span><span style={detailVal}>{fmtTime(b.createdAt)}</span></div>
+                      {b.roundNumber != null && (
+                        <div style={detailRow}><span style={detailKey}>Round</span><span style={detailVal}>#{b.roundNumber}{b.round ? ` · crashed at ${b.round.crashPoint.toFixed(2)}x` : ""}</span></div>
+                      )}
+                      {b.serverSeedHash && (
+                        <div style={detailRow}><span style={detailKey}>Seed hash</span><span style={detailVal}>{shortHash(b.serverSeedHash)}</span></div>
+                      )}
+                      {b.revealedServerSeed && (
+                        <div style={detailRow}><span style={detailKey}>Server seed</span><span style={detailVal}>{shortHash(b.revealedServerSeed)}</span></div>
+                      )}
+                      {b.clientSeed && (
+                        <div style={detailRow}><span style={detailKey}>Client seed</span><span style={detailVal}>{b.clientSeed}</span></div>
+                      )}
+                      {b.nonce != null && (
+                        <div style={detailRow}><span style={detailKey}>Nonce</span><span style={detailVal}>{b.nonce}</span></div>
+                      )}
+                      <a href="/verify" style={{ display: "inline-block", marginTop: 8, color: "#FCD34D", fontWeight: 800, fontSize: 13, textDecoration: "none" }}>Verify this bet →</a>
+                    </div>
                   )}
                 </div>
               );
             })}
-          </div>
+          </>
         )}
 
         {nextOffset !== null && bets !== null && bets.length > 0 && (
