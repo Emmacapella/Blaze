@@ -440,8 +440,8 @@ export default function HashDiceGame({ onBalance }: { onBalance: (n: number) => 
               <div style={{ display: "flex", gap: 6, margin: "8px 0 12px", flexWrap: "wrap" }}>
                 <button type="button" disabled={busy || spinning} onClick={() => setStake(String(Math.max(limits.minStake, Math.floor((Number(stake) || 0) / 2))))} style={chipBtn}>½</button>
                 <button type="button" disabled={busy || spinning} onClick={() => setStake(String(Math.min(limits.maxStake, Math.max(limits.minStake, (Number(stake) || 0) * 2))))} style={chipBtn}>2×</button>
-                {[100, 500, 1000].map((v) => (
-                  <button key={v} type="button" disabled={busy || spinning} onClick={() => setStake(String(Math.min(v, limits.maxStake)))} style={chipBtn}>{v >= 1000 ? `${v / 1000}.0k` : v}</button>
+                {[10, 50, 100].map((v) => (
+                  <button key={v} type="button" disabled={busy || spinning} onClick={() => setStake(String(Math.min(v, limits.maxStake)))} style={chipBtn}>{v}</button>
                 ))}
               </div>
 
