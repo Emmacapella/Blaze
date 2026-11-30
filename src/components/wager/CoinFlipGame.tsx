@@ -96,6 +96,7 @@ export default function CoinFlipGame({ onBalance }: { onBalance: (n: number) => 
   const [clientSeedInput, setClientSeedInput] = useState("");
   const [seedMsg, setSeedMsg] = useState("");
   const [verifyOut, setVerifyOut] = useState<Record<string, string>>({});
+  const [expandedBet, setExpandedBet] = useState<string | null>(null);
   const idem = useRef<string | null>(null);
   const flipTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -411,33 +412,52 @@ export default function CoinFlipGame({ onBalance }: { onBalance: (n: number) => 
         <h3 style={{ margin: "0 0 4px", fontSize: 16 }}>My bets</h3>
         <p style={{ color: "#a8a29e", fontSize: 12.5, margin: "0 0 12px" }}>Your last 20 bets — your full bet history is in your Profile.</p>
         {history.length === 0 && <div style={{ color: "#a8a29e", fontSize: 13.5 }}>No Coin Flip bets yet — your finished series will appear here.</div>}
-        {/* Recent-20 window (Emmanuel, 30 Nov 2026, sizing pinned same
-            day): the box shows EXACTLY 15 rows; rows 16-20 scroll inside
-            it and the page never grows with the list. Rows are a FIXED
-            82px tall by construction (explicit child heights, no
-            wrapping) at every width, so the box height is exact on phone
-            and desktop alike: 15 rows x 82px + 14 gaps x 6px = 1314px. */}
-        <div style={{ display: "grid", gap: 6, maxHeight: 1314, overflowY: "auto", overscrollBehavior: "contain", paddingRight: 4 }}>
-          {history.slice(0, 20).map((b) => (
-            <div key={b.id}>
-              <div data-bet-row style={{ background: "#0c0a09", borderRadius: 11, padding: "10px 12px", fontSize: 13.5, height: 82, boxSizing: "border-box", overflow: "hidden", display: "flex", flexDirection: "column" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", gap: 8, height: 20, lineHeight: "20px", whiteSpace: "nowrap" }}>
-                  <span style={{ fontWeight: 800 }}>{b.stake} pts</span>
-                  {b.state === "cashed_out"
-                    ? <span style={{ color: "#4ade80", fontWeight: 900 }}>+{b.payout} pts</span>
-                    : <span style={{ color: "#f87171", fontWeight: 900 }}>Busted</span>}
-                </div>
-                <div style={{ color: "#a8a29e", fontSize: 12, marginTop: 3, height: 17, lineHeight: "17px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                  series {b.result?.series ?? 0} · {mult(b.result?.multiplierCents ?? 0)} · {(b.result?.flips ?? []).map((f) => `${f.side === "heads" ? "H" : "T"}${f.correct ? "" : "✗"}`).join(" · ") || "—"}
-                  {" · "}{new Date(b.createdAt).toLocaleString()}
-                </div>
-                <div style={{ height: 19, marginTop: 2 }}>
-                  <button type="button" onClick={() => void verifyBet(b)} style={{ background: "none", border: 0, color: "#fb923c", fontWeight: 800, cursor: "pointer", padding: 0, fontSize: 12.5, lineHeight: "19px" }}>Verify fairness</button>
-                </div>
+        {/* BC.Game history design (Emmanuel, 30 Nov 2026): header
+            Game | Multiplier | Profit over spacious rounded cards —
+            icon + name left, multiplier centred, profit right (wins
+            green with +, losses plain with −). Stake / flips / time /
+            verify live in the tap-to-expand detail, not on the face.
+            Recent-20 window with EXACTLY 15 rows visible: each collapsed
+            card face is a FIXED 68px by construction at every width, so
+            the box is exact on phone and desktop alike:
+            15 x 68px + 14 gaps x 8px = 1132px. Rows 16-20 scroll inside. */}
+        <div aria-hidden="true" style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", padding: "0 14px", marginBottom: 8, color: "#a8a29e", fontSize: 12, fontWeight: 800, textTransform: "uppercase", letterSpacing: 0.4 }}>
+          <span>Game</span>
+          <span style={{ textAlign: "center" }}>Multiplier</span>
+          <span style={{ textAlign: "right" }}>Profit</span>
+        </div>
+        <div style={{ display: "grid", gap: 8, maxHeight: 1132, overflowY: "auto", overscrollBehavior: "contain", paddingRight: 4 }}>
+          {history.slice(0, 20).map((b) => {
+            const profit = b.state === "cashed_out" ? b.payout - b.stake : -b.stake;
+            const open = expandedBet === b.id;
+            return (
+              <div key={b.id} data-bet-row style={{ background: "#0c0a09", borderRadius: 14, overflow: "hidden" }}>
+                <button type="button" onClick={() => setExpandedBet(open ? null : b.id)} aria-expanded={open} aria-label={`${open ? "Hide" : "Show"} bet details`}
+                  style={{ all: "unset", boxSizing: "border-box", cursor: "pointer", display: "grid", gridTemplateColumns: "1fr auto 1fr", alignItems: "center", width: "100%", height: 68, padding: "0 14px" }}>
+                  <span style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+                    <span aria-hidden="true" style={{ width: 40, height: 40, borderRadius: "50%", background: "radial-gradient(circle at 35% 30%, #fef08a, #eab308 70%)", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 19, flexShrink: 0, border: "2px solid rgba(0,0,0,.25)" }}>🪙</span>
+                    <span style={{ fontWeight: 800, fontSize: 15, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>Coin Flip</span>
+                  </span>
+                  <span style={{ fontWeight: 900, fontSize: 16, color: "#facc15", textAlign: "center", whiteSpace: "nowrap" }}>{mult(b.result?.multiplierCents ?? 0)}</span>
+                  <span style={{ fontWeight: 900, fontSize: 15, textAlign: "right", whiteSpace: "nowrap", color: profit > 0 ? "#4ade80" : "#d6d3d1" }}>
+                    {profit > 0 ? `+${profit.toLocaleString()}` : profit < 0 ? `−${Math.abs(profit).toLocaleString()}` : "0"} pts <span aria-hidden="true" style={{ color: "#a8a29e", fontSize: 11 }}>{open ? "▾" : "▸"}</span>
+                  </span>
+                </button>
+                {open && (
+                  <div style={{ padding: "0 14px 14px", fontSize: 13, color: "#d6d3d1", display: "grid", gap: 5 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between" }}><span style={{ color: "#a8a29e" }}>Stake</span><b>{b.stake.toLocaleString()} pts</b></div>
+                    <div style={{ display: "flex", justifyContent: "space-between" }}><span style={{ color: "#a8a29e" }}>Series</span><b>{b.result?.series ?? 0} win{(b.result?.series ?? 0) === 1 ? "" : "s"}</b></div>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}><span style={{ color: "#a8a29e" }}>Flips</span><b style={{ textAlign: "right" }}>{(b.result?.flips ?? []).map((f) => `${f.side === "heads" ? "H" : "T"}${f.correct ? "" : "✗"}`).join(" · ") || "—"}</b></div>
+                    {b.state === "cashed_out" && <div style={{ display: "flex", justifyContent: "space-between" }}><span style={{ color: "#a8a29e" }}>Paid out</span><b>{b.payout.toLocaleString()} pts{b.result?.reason === "cap" ? " (maximum)" : ""}</b></div>}
+                    <div style={{ display: "flex", justifyContent: "space-between" }}><span style={{ color: "#a8a29e" }}>Time</span><b>{new Date(b.createdAt).toLocaleString()}</b></div>
+                    <div style={{ display: "flex", justifyContent: "space-between" }}><span style={{ color: "#a8a29e" }}>Nonce</span><b>{b.nonce ?? "—"}</b></div>
+                    <button type="button" onClick={() => void verifyBet(b)} style={{ background: "none", border: 0, color: "#fb923c", fontWeight: 800, cursor: "pointer", padding: "4px 0 0", fontSize: 12.5, textAlign: "left" }}>Verify fairness</button>
+                    {verifyOut[b.id] && <div style={{ color: "#d6d3d1", fontSize: 12.5 }}>{verifyOut[b.id]}</div>}
+                  </div>
+                )}
               </div>
-              {verifyOut[b.id] && <div style={{ color: "#d6d3d1", fontSize: 12.5, marginTop: 4 }}>{verifyOut[b.id]}</div>}
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 
