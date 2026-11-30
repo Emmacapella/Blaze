@@ -131,26 +131,50 @@ function StageDisplay({ round, flash, topCrash, clock, labels }: {
 
   const curve = (() => {
     const tEnd = phase === "betting" ? 0 : elapsed;
-    const W = 600, H = 240, tMax = Math.max(8, tEnd * 1.1), mMax = Math.max(2, Math.exp(GROWTH * tEnd) * 1.15);
+    const W = 600, H = 300, tMax = Math.max(8, tEnd * 1.1), mMax = Math.max(2, Math.exp(GROWTH * tEnd) * 1.15);
+    const xy = (tt: number) => ({ x: (tt / tMax) * W, y: H - (Math.log(Math.exp(GROWTH * tt)) / Math.log(mMax)) * H });
     const pts: string[] = [];
     for (let i = 0; i <= 60; i++) {
-      const tt = (tEnd * i) / 60;
-      pts.push(`${((tt / tMax) * W).toFixed(1)},${(H - (Math.log(Math.exp(GROWTH * tt)) / Math.log(mMax)) * H).toFixed(1)}`);
+      const q = xy((tEnd * i) / 60);
+      pts.push(`${q.x.toFixed(1)},${q.y.toFixed(1)}`);
     }
-    const hx = (tEnd / tMax) * W;
-    const hy = tEnd > 0 ? H - (Math.log(Math.exp(GROWTH * tEnd)) / Math.log(mMax)) * H : H;
-    return { W, H, d: pts.join(" "), hx, hy };
+    const head = xy(tEnd);
+    const prev = xy(tEnd * 0.94);
+    // Screen-space slope of the curve at the head; the 🚀 glyph points
+    // up-right by default (-45deg), so rotate by slope + 45.
+    const angle = tEnd > 0 ? (Math.atan2(head.y - prev.y, head.x - prev.x) * 180) / Math.PI + 45 : -45;
+    const trail = [0.78, 0.86, 0.93].map((f) => xy(tEnd * f));
+    return { W, H, d: pts.join(" "), hx: head.x, hy: head.y, angle, trail };
   })();
 
   return (
     <>
       <div style={{ position: "relative" }}>
       <svg viewBox={`0 0 ${curve.W} ${curve.H}`} width="100%" role="img" aria-label="Multiplier curve" style={{ background: "#0c0a09", borderRadius: 12, display: "block" }}>
-        {curve.d && <polyline points={curve.d} fill="none" stroke={stageColor} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />}
+        <defs>
+          <linearGradient id="crashGrad" x1="0" y1="1" x2="1" y2="0">
+            <stop offset="0%" stopColor="#f97316" />
+            <stop offset="55%" stopColor="#a3e635" />
+            <stop offset="100%" stopColor="#22c55e" />
+          </linearGradient>
+        </defs>
+        {curve.d && <polyline points={curve.d} fill="none" stroke={phase === "crashed" ? "#f43f5e" : "url(#crashGrad)"} strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" style={{ filter: `drop-shadow(0 0 6px ${stageColor})` }} />}
         {phase !== "betting" && (
           <>
-            <circle cx={curve.hx} cy={curve.hy} r="11" fill={stageColor} opacity="0.35" />
-            <circle cx={curve.hx} cy={curve.hy} r="4" fill="#ffffff" />
+            {curve.trail.map((tp, i) => (
+              <circle key={i} cx={tp.x} cy={tp.y} r={3 + i * 1.6} fill={stageColor} opacity={0.14 + i * 0.12} />
+            ))}
+            <circle cx={curve.hx} cy={curve.hy} r="12" fill={stageColor} opacity="0.35" />
+            {phase === "flying" && (
+              <circle cx={curve.hx} cy={curve.hy} r="12" fill="none" stroke={stageColor} strokeWidth="2">
+                <animate attributeName="r" values="12;24" dur="1.1s" repeatCount="indefinite" />
+                <animate attributeName="opacity" values="0.55;0" dur="1.1s" repeatCount="indefinite" />
+              </circle>
+            )}
+            <circle cx={curve.hx} cy={curve.hy} r="4.5" fill="#ffffff" />
+            {phase === "flying" && (
+              <text x={curve.hx} y={curve.hy} fontSize="27" textAnchor="middle" dominantBaseline="central" transform={`rotate(${curve.angle.toFixed(1)} ${curve.hx.toFixed(1)} ${curve.hy.toFixed(1)})`} style={{ pointerEvents: "none" }}>🚀</text>
+            )}
           </>
         )}
         {phase === "crashed" && [0, 45, 90, 135, 180, 225, 270, 315].map((a) => {
@@ -167,10 +191,10 @@ function StageDisplay({ round, flash, topCrash, clock, labels }: {
         </div>
       ))}
       </div>
-      <div style={{ fontSize: 44, fontWeight: 900, color: stageColor, marginTop: 8 }} aria-live="polite">
+      <div style={{ fontSize: 34, fontWeight: 900, color: stageColor, marginTop: 2, lineHeight: 1.1 }} aria-live="polite">
         {phase === "betting" ? `${countdown}` : `${mult.toFixed(2)}×`}
       </div>
-      <div style={{ minHeight: 24, fontWeight: 800 }}>
+      <div style={{ minHeight: 20, fontWeight: 800, fontSize: 14.5 }}>
         {phase === "betting" && (round
           ? justCrashed
             ? `💥 Round #${justCrashed.number} crashed at ${justCrashed.crashPoint.toFixed(2)}× — Round #${round.number} starts in ${countdown}s`
@@ -179,8 +203,8 @@ function StageDisplay({ round, flash, topCrash, clock, labels }: {
         {phase === "flying" && `🚀 Round #${round?.number} is flying…`}
         {phase === "crashed" && `💥 Round #${round?.number} crashed at ${mult.toFixed(2)}×`}
       </div>
-      <div style={{ color: "#a8a29e", fontSize: 12, marginTop: 6, wordBreak: "break-all" }}>
-        Round #{round?.number} fairness hash: <code>{round?.serverSeedHash ?? "…"}</code>
+      <div style={{ color: "#a8a29e", fontSize: 11, marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+        Round #{round?.number} fairness hash: <code>{round?.serverSeedHash ? `${round.serverSeedHash.slice(0, 28)}…` : "…"}</code>
       </div>
     </>
   );
@@ -894,8 +918,8 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
           <StageDisplay round={round} flash={flash} topCrash={st?.recentCrashes[0] ?? null} clock={clock} labels={coLabels} />
 
           {/* live feed */}
-          <div style={{ textAlign: "left", marginTop: 16 }}>
-            <h3 style={{ margin: "0 0 8px", fontSize: 15 }}>Live bets — Round #{round?.number}</h3>
+          <div style={{ textAlign: "left", marginTop: 10 }}>
+            <h3 style={{ margin: "0 0 6px", fontSize: 14 }}>Live bets — Round #{round?.number}</h3>
             {/* feed header stats + winner banner (item 4), computed from
                 the state feed rows */}
             <div style={{ display: "flex", justifyContent: "space-between", color: "#a8a29e", fontSize: 13, fontWeight: 700, marginBottom: 8 }}>
@@ -908,7 +932,7 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
               </div>
             )}
             {(st?.feed ?? []).length === 0 && <div style={{ color: "#a8a29e", fontSize: 13 }}>No bets on this round yet.</div>}
-            <div style={{ display: "grid", gap: 5 }}>
+            <div style={{ display: "grid", gap: 5, maxHeight: 168, overflowY: "auto" }}>
               {(st?.feed ?? []).map((f, i) => (
                 <div key={i} style={{ display: "flex", justifyContent: "space-between", background: "#0c0a09", borderRadius: 9, padding: "6px 11px", fontSize: 13.5, fontWeight: 700 }}>
                   <span>{f.name}</span>
