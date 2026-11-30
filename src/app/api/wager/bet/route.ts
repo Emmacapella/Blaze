@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { rateLimit } from "@/lib/rateLimit";
 import { MAX_AUTO_CASHOUT_CENTS, MIN_AUTO_CASHOUT_CENTS } from "@/lib/wager/crash";
+import { DICE_MAX_CHANCE, DICE_MIN_CHANCE, isDiceChance } from "@/lib/wager/dice";
 import {
   LIVE_GAMES, WAGER_GAMES, advanceBet, availableBalance, betView, ensureRounds, ensureSeeds, readJson, rpcError, wagerGuard,
   type BetRow, type WagerGame,
@@ -39,6 +40,17 @@ export async function POST(req: Request) {
 
   // Game inputs -> normalised params (integers only).
   const params: Record<string, unknown> = {};
+  if (game === "dice") {
+    const p = (body.params ?? {}) as Record<string, unknown>;
+    if (p.mode !== "under" && p.mode !== "over") {
+      return NextResponse.json({ error: "Mode must be Roll Under or Roll Over" }, { status: 400 });
+    }
+    if (!isDiceChance(p.chance)) {
+      return NextResponse.json({ error: `Win chance must be a whole percent between ${DICE_MIN_CHANCE} and ${DICE_MAX_CHANCE}` }, { status: 400 });
+    }
+    params.mode = p.mode;
+    params.chance = p.chance;
+  }
   if (game === "crash") {
     const p = (body.params ?? {}) as Record<string, unknown>;
     // Side Bet slot (migration-012): 'main' (default) or 'side', carried

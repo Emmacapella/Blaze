@@ -4,6 +4,7 @@ import { createServiceSupabase } from "@/lib/supabase";
 import { pointsSummary, userFromToken } from "@/lib/accounts";
 import { newDefaultClientSeed, newServerSeed, rFor, sha256Hex } from "./fair";
 import { payoutFor, planCrash, planFromCrashCents, resolveCrash } from "./crash";
+import { diceOutcome, isDiceChance, type DiceMode } from "./dice";
 import { buildRound, phaseAt, type CrashRound } from "./rounds";
 
 // Server-side wagering helpers shared by every /api/wager/* route.
@@ -12,7 +13,7 @@ import { buildRound, phaseAt, type CrashRound } from "./rounds";
 export const WAGER_GAMES = ["crash", "dice", "limbo", "plinko", "wheel", "coin_flip", "hi_lo"] as const;
 export type WagerGame = (typeof WAGER_GAMES)[number];
 /** Games whose engines are live. Add each game here only when it passes its test gates. */
-export const LIVE_GAMES: WagerGame[] = ["crash"];
+export const LIVE_GAMES: WagerGame[] = ["crash", "dice"];
 
 export type WagerSettings = {
   enabled: boolean; minStake: number; maxStake: number; maxPayoutPoints: number;
@@ -142,10 +143,27 @@ async function settle(svc: SupabaseClient, betId: string, state: "cashed_out" | 
 export async function advanceBet(svc: SupabaseClient, bet: BetRow, settings: WagerSettings, opts: { cashout?: boolean; nowMs: number }): Promise<BetRow> {
   if (bet.state !== "placed") return bet;
   if (bet.round_id != null) return advanceRoundBet(svc, bet, settings, opts);
-  if (bet.game !== "crash") return bet; // other engines arrive in later change-sets
+  if (bet.game !== "crash" && bet.game !== "dice") return bet; // other engines arrive in later change-sets
   if (bet.seed_id == null || bet.client_seed == null || bet.nonce == null) return bet; // solo bets always carry seed fields
   const { data: seedRow } = await svc.from("user_seeds").select("server_seed").eq("id", bet.seed_id).maybeSingle();
   if (!seedRow) throw new Error("seed missing");
+  // Dice settles INSTANTLY: the roll is fully determined by the stored seed
+  // pair + nonce and the player's own stored params — nothing here trusts
+  // the client. (Params were validated by the bet route; re-checked here so
+  // a malformed row can never settle on invented terms.)
+  if (bet.game === "dice") {
+    const mode = bet.params?.mode === "over" ? "over" : bet.params?.mode === "under" ? "under" : null;
+    const chance = bet.params?.chance;
+    if (mode === null || !isDiceChance(chance)) return bet;
+    const out = diceOutcome(seedRow.server_seed, bet.client_seed, bet.nonce, mode as DiceMode, chance);
+    const result = {
+      roll: out.roll, roll10001: out.roll10001, mode, chance, target: out.target,
+      payoutMultiplier: out.payoutCents / 100, win: out.win,
+    };
+    if (!out.win) return settle(svc, bet.id, "busted", 0, result);
+    const payout = payoutFor(bet.stake_points, out.payoutCents, settings.maxPayoutPoints);
+    return settle(svc, bet.id, "cashed_out", payout, result);
+  }
   const r = rFor(seedRow.server_seed, bet.client_seed, bet.nonce);
   const autoCents = typeof bet.params?.autoCashoutCents === "number" ? (bet.params.autoCashoutCents as number) : null;
   const plan = planCrash(r, bet.stake_points, autoCents, settings.maxPayoutPoints);

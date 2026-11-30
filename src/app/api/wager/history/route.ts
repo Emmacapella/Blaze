@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { advanceBet, availableBalance, betView, wagerGuard, type BetRow } from "@/lib/wager/server";
+import { advanceBet, availableBalance, betView, wagerGuard, WAGER_GAMES, type BetRow, type WagerGame } from "@/lib/wager/server";
 import type { CrashRound } from "@/lib/wager/rounds";
 
 export const dynamic = "force-dynamic";
@@ -16,8 +16,14 @@ export async function GET(req: Request) {
   if (!guard.ok) return guard.res;
   const { svc, user, settings } = guard.g;
 
-  const { data } = await svc.from("bets").select("*").eq("user_id", user.id)
-    .order("created_at", { ascending: false }).limit(50);
+  // Optional ?game=<wager game> filter (Dice asks for ?game=dice). No param
+  // keeps the historical all-games behaviour Crash relies on.
+  const gameParam = new URL(req.url).searchParams.get("game");
+  let query = svc.from("bets").select("*").eq("user_id", user.id);
+  if (gameParam && (WAGER_GAMES as readonly string[]).includes(gameParam)) {
+    query = query.eq("game", gameParam as WagerGame);
+  }
+  const { data } = await query.order("created_at", { ascending: false }).limit(50);
   let bets = (data ?? []) as BetRow[];
   // Finalise any open bet whose outcome point has passed (disconnect case).
   bets = await Promise.all(bets.map((b) => (b.state === "placed" ? advanceBet(svc, b, settings, { nowMs: arrivedAt }) : b)));
@@ -48,5 +54,6 @@ export async function GET(req: Request) {
       b.round_id != null ? roundInfo.get(b.round_id) ?? null : null,
     )),
     balance: await availableBalance(svc, user.id),
+    limits: { minStake: settings.minStake, maxStake: settings.maxStake, maxPayout: settings.maxPayoutPoints },
   });
 }
