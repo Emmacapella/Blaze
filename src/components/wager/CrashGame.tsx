@@ -596,6 +596,14 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
   const input: React.CSSProperties = { width: "100%", boxSizing: "border-box", background: "#0c0a09", color: "#fafaf9", border: "2px solid #44403c", borderRadius: 10, padding: "11px 12px", fontSize: 16, fontWeight: 700 };
   const chip = (cp: number): React.CSSProperties => ({ background: cp < 2 ? "#3f1d1d" : "#14532d", color: cp < 2 ? "#fca5a5" : "#86efac", borderRadius: 999, padding: "4px 10px", fontWeight: 800, fontSize: 12.5, whiteSpace: "nowrap" });
   const tabBtn = (active: boolean): React.CSSProperties => ({ flex: 1, background: active ? "#f97316" : "#292524", color: active ? "#1c0a00" : "#fafaf9", border: 0, borderRadius: 10, padding: "10px 0", fontWeight: 900, cursor: "pointer" });
+  // BC.Game history face (Emmanuel's standard): header Game | Multiplier |
+  // Profit; spacious rounded card rows — icon + name left, multiplier
+  // centred, profit right (wins green with +, losses plain with −).
+  const histHead: React.CSSProperties = { display: "grid", gridTemplateColumns: "1.4fr 1fr 1fr", gap: 8, color: "#a8a29e", fontSize: 12, fontWeight: 800, padding: "0 14px", marginBottom: 8 };
+  const histRow: React.CSSProperties = { display: "grid", gridTemplateColumns: "1.4fr 1fr 1fr", gap: 8, alignItems: "center", background: "#0c0a09", borderRadius: 12, padding: "12px 14px", fontSize: 14.5, fontWeight: 700 };
+  const histIcon: React.CSSProperties = { width: 38, height: 38, borderRadius: 10, background: "#292524", display: "grid", placeItems: "center", fontSize: 19, flexShrink: 0 };
+  const profitCell = (profit: number): { text: string; color: string } =>
+    profit > 0 ? { text: `+${profit.toLocaleString()} pts`, color: "#22c55e" } : profit < 0 ? { text: `−${Math.abs(profit).toLocaleString()} pts`, color: "#e7e5e4" } : { text: "0 pts", color: "#a8a29e" };
 
   // Sound effects on settle transitions the polls reveal (auto cash-outs
   // and busts; manual cash-out marks its bet id first so it never doubles).
@@ -978,17 +986,35 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
         {tab === "mine" && (
           <>
             {history.length === 0 && <div style={{ color: "#a8a29e" }}>No bets yet.</div>}
+            {history.length > 0 && (
+              <div style={histHead} aria-hidden="true">
+                <span>Game</span><span style={{ textAlign: "center" }}>Multiplier</span><span style={{ textAlign: "right" }}>Profit</span>
+              </div>
+            )}
             {/* My bets is a recent-20 window: capped list in an internal
                 scroll box (~15 rows visible) so the tab never stretches
                 the page. Full history lives in the Profile section.
                 Slicing is render-only — Live Stats still reads the full
                 loaded history. */}
             <div ref={mineBoxRef} style={{ display: "grid", gap: 6, maxHeight: mineBoxH ?? 640, overflowY: "auto" }}>
-              {history.slice(0, 20).map((b) => (
-                <div key={b.id} style={{ background: "#0c0a09", borderRadius: 10, padding: "8px 12px" }}>
-                  <button type="button" onClick={() => setOpenBet(openBet === b.id ? null : b.id)} aria-expanded={openBet === b.id} style={{ all: "unset", cursor: "pointer", display: "flex", justifyContent: "space-between", width: "100%", fontWeight: 800 }}>
-                    <span>{b.state === "busted" ? "💥" : b.state === "placed" ? "⏳" : "✅"} {b.stake} pts{b.roundNumber ? ` · Round #${b.roundNumber}` : ""}</span>
-                    <span style={{ color: b.payout > 0 ? "#22c55e" : "#ef4444" }}>{b.state === "placed" ? "open" : b.payout > 0 ? `+${b.payout - b.stake}` : `-${b.stake}`}</span>
+              {history.slice(0, 20).map((b) => {
+                const mult = b.state === "placed" ? null : b.result?.cashedOutAt ?? b.result?.crashPoint ?? null;
+                const profit = b.payout - b.stake;
+                const pc = profitCell(profit);
+                return (
+                <div key={b.id} style={{ background: "#0c0a09", borderRadius: 12, padding: "12px 14px" }}>
+                  <button type="button" onClick={() => setOpenBet(openBet === b.id ? null : b.id)} aria-expanded={openBet === b.id} style={{ all: "unset", cursor: "pointer", display: "grid", gridTemplateColumns: "1.4fr 1fr 1fr", gap: 8, alignItems: "center", width: "100%", fontWeight: 700 }}>
+                    <span style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+                      <span style={histIcon} aria-hidden="true">🚀</span>
+                      <span style={{ minWidth: 0 }}>
+                        <span style={{ display: "block", fontWeight: 800 }}>Crash</span>
+                        <span style={{ display: "block", color: "#a8a29e", fontSize: 12, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{b.roundNumber ? `#${b.roundNumber} · ` : ""}{b.stake.toLocaleString()} pts</span>
+                      </span>
+                    </span>
+                    <span style={{ textAlign: "center", color: b.state === "cashed_out" ? "#4ade80" : "#a8a29e", fontWeight: 800 }}>{mult ? `${mult.toFixed(2)}×` : "—"}</span>
+                    {b.state === "placed"
+                      ? <span style={{ textAlign: "right", color: "#facc15", fontWeight: 800 }}>Open</span>
+                      : <span style={{ textAlign: "right", color: pc.color, fontWeight: 800 }}>{pc.text}</span>}
                   </button>
                   {openBet === b.id && (
                     <div style={{ fontSize: 12, color: "#d6d3d1", marginTop: 8, display: "grid", gap: 3, wordBreak: "break-all" }}>
@@ -999,7 +1025,8 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
                     </div>
                   )}
                 </div>
-              ))}
+                );
+              })}
             </div>
           </>
         )}
@@ -1007,15 +1034,28 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
         {tab === "all" && (
           <>
             {tables.history.length === 0 && <div style={{ color: "#a8a29e" }}>No settled bets yet — be the first.</div>}
-            <div style={{ display: "grid", gap: 5 }}>
-              {tables.history.map((r, i) => (
-                <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "#0c0a09", borderRadius: 9, padding: "7px 11px", fontSize: 13.5, fontWeight: 700, gap: 8 }}>
-                  <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.name} <span style={{ color: "#a8a29e", fontWeight: 600 }}>· #{r.roundNumber}</span></span>
-                  <span style={{ color: "#a8a29e" }}>{r.stake} pts</span>
-                  <span>{r.state === "cashed_out" ? `${r.multiplier?.toFixed(2)}×` : `💥 ${r.crashPoint?.toFixed(2)}×`}</span>
-                  <span style={{ color: r.profit >= 0 ? "#22c55e" : "#ef4444" }}>{r.profit >= 0 ? "+" : ""}{r.profit}</span>
+            {tables.history.length > 0 && (
+              <div style={histHead} aria-hidden="true">
+                <span>Game</span><span style={{ textAlign: "center" }}>Multiplier</span><span style={{ textAlign: "right" }}>Profit</span>
+              </div>
+            )}
+            <div style={{ display: "grid", gap: 6 }}>
+              {tables.history.map((r, i) => {
+                const pc = profitCell(r.profit);
+                return (
+                <div key={i} style={histRow}>
+                  <span style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+                    <span style={histIcon} aria-hidden="true">🚀</span>
+                    <span style={{ minWidth: 0 }}>
+                      <span style={{ display: "block", fontWeight: 800, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{r.name}</span>
+                      <span style={{ display: "block", color: "#a8a29e", fontSize: 12, fontWeight: 600 }}>Crash · #{r.roundNumber} · {r.stake.toLocaleString()} pts</span>
+                    </span>
+                  </span>
+                  <span style={{ textAlign: "center", color: r.state === "cashed_out" ? "#4ade80" : "#a8a29e", fontWeight: 800 }}>{r.state === "cashed_out" ? `${r.multiplier?.toFixed(2)}×` : `${r.crashPoint?.toFixed(2)}×`}</span>
+                  <span style={{ textAlign: "right", color: pc.color, fontWeight: 800 }}>{pc.text}</span>
                 </div>
-              ))}
+                );
+              })}
             </div>
           </>
         )}
@@ -1023,15 +1063,28 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
         {tab === "top" && (
           <>
             {tables.highRollers.length === 0 && <div style={{ color: "#a8a29e" }}>No big wins yet — the board is waiting.</div>}
-            <div style={{ display: "grid", gap: 5 }}>
-              {tables.highRollers.map((r, i) => (
-                <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "#0c0a09", borderRadius: 9, padding: "7px 11px", fontSize: 13.5, fontWeight: 700, gap: 8 }}>
-                  <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `#${i + 1}`} {r.name} <span style={{ color: "#a8a29e", fontWeight: 600 }}>· #{r.roundNumber}</span></span>
-                  <span style={{ color: "#a8a29e" }}>{r.stake} pts</span>
-                  <span>{r.multiplier?.toFixed(2)}×</span>
-                  <span style={{ color: "#22c55e" }}>+{r.profit} <span style={{ color: "#a8a29e", fontWeight: 600 }}>({r.payout} pts)</span></span>
+            {tables.highRollers.length > 0 && (
+              <div style={histHead} aria-hidden="true">
+                <span>Game</span><span style={{ textAlign: "center" }}>Multiplier</span><span style={{ textAlign: "right" }}>Profit</span>
+              </div>
+            )}
+            <div style={{ display: "grid", gap: 6 }}>
+              {tables.highRollers.map((r, i) => {
+                const pc = profitCell(r.profit);
+                return (
+                <div key={i} style={histRow}>
+                  <span style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+                    <span style={histIcon} aria-hidden="true">{i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : "🚀"}</span>
+                    <span style={{ minWidth: 0 }}>
+                      <span style={{ display: "block", fontWeight: 800, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{r.name}</span>
+                      <span style={{ display: "block", color: "#a8a29e", fontSize: 12, fontWeight: 600 }}>Crash · #{r.roundNumber} · {r.stake.toLocaleString()} pts</span>
+                    </span>
+                  </span>
+                  <span style={{ textAlign: "center", color: "#4ade80", fontWeight: 800 }}>{r.multiplier?.toFixed(2)}×</span>
+                  <span style={{ textAlign: "right", color: pc.color, fontWeight: 800 }}>{pc.text}</span>
                 </div>
-              ))}
+                );
+              })}
             </div>
           </>
         )}
