@@ -645,18 +645,22 @@ export default function KenoGame({ onBalance }: { onBalance: (n: number) => void
       {/* ----- my bets: recent-20 window in an internal scroll box
            (Emmanuel, 30 Nov 2026 — the full history lives in Profile;
            this list never shows more than the last 20 bets and the
-           page never grows with it: ~14-15 rows visible, the rest
-           scroll inside the box) ----- */}
+           page never grows with it: exactly 15 rows visible at the
+           fixed row height, rows 16-20 scroll inside the box) ----- */}
       <div style={card}>
         <h3 style={{ margin: "0 0 4px", fontSize: 16 }}>My bets</h3>
         <div style={{ color: "#a8a29e", fontSize: 12.5, marginBottom: 12 }}>Your last 20 bets — your full bet history is in your Profile.</div>
         {history.length === 0 && <div style={{ color: "#a8a29e" }}>No bets yet.</div>}
-        <div style={{ display: "grid", gap: 6, maxHeight: 660, overflowY: "auto", overscrollBehavior: "contain", paddingRight: 2 }} aria-label="Your last 20 bets">
+        {/* Box height = exactly 15 rows: rows are fixed-height (24px line
+            + 8px top/bottom padding = 40px) with no-wrap/ellipsis text, so
+            15 × 40 + 14 × 6 gap = 684px shows precisely 15 bets on phone
+            and desktop alike; rows 16-20 scroll inside. */}
+        <div style={{ display: "grid", gap: 6, maxHeight: 684, overflowY: "auto", overscrollBehavior: "contain", paddingRight: 2 }} aria-label="Your last 20 bets">
           {history.slice(0, 20).map((b) => (
             <div key={b.id} style={{ background: "#0c0a09", borderRadius: 10, padding: "8px 12px" }}>
-              <button type="button" onClick={() => setOpenBet(openBet === b.id ? null : b.id)} aria-expanded={openBet === b.id} style={{ all: "unset", cursor: "pointer", display: "flex", justifyContent: "space-between", width: "100%", fontWeight: 800, gap: 8 }}>
-                <span>{b.state === "cashed_out" ? "✅" : b.state === "placed" ? "⏳" : "💥"} {b.stake} pts · {(b.params?.picks ?? []).join(", ") || "—"} ({RISKS.find((r) => r.id === b.params?.risk)?.label ?? "Classic"}) → {b.result?.hits ?? 0} hits</span>
-                <span style={{ color: b.payout > 0 ? "#22c55e" : "#ef4444" }}>{b.state === "placed" ? "open" : b.payout > 0 ? `+${b.payout - b.stake}` : `-${b.stake}`}</span>
+              <button type="button" onClick={() => setOpenBet(openBet === b.id ? null : b.id)} aria-expanded={openBet === b.id} style={{ all: "unset", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "nowrap", width: "100%", height: 24, lineHeight: "24px", overflow: "hidden", fontWeight: 800, gap: 8 }}>
+                <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>{b.state === "cashed_out" ? "✅" : b.state === "placed" ? "⏳" : "💥"} {b.stake} pts · {(b.params?.picks ?? []).join(", ") || "—"} ({RISKS.find((r) => r.id === b.params?.risk)?.label ?? "Classic"}) → {b.result?.hits ?? 0} hits</span>
+                <span style={{ color: b.payout > 0 ? "#22c55e" : "#ef4444", whiteSpace: "nowrap", flexShrink: 0 }}>{b.state === "placed" ? "open" : b.payout > 0 ? `+${b.payout - b.stake}` : `-${b.stake}`}</span>
               </button>
               {openBet === b.id && (
                 <div style={{ fontSize: 12, color: "#d6d3d1", marginTop: 8, display: "grid", gap: 3, wordBreak: "break-all" }}>
