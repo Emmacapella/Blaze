@@ -16,8 +16,11 @@ export async function GET(req: Request) {
   if (!guard.ok) return guard.res;
   const { svc, user, settings } = guard.g;
 
-  const { data } = await svc.from("bets").select("*").eq("user_id", user.id)
-    .order("created_at", { ascending: false }).limit(50);
+  // Optional ?game=<key> filter (e.g. ?game=hilo for a game's My bets).
+  const gameFilter = new URL(req.url).searchParams.get("game");
+  let query = svc.from("bets").select("*").eq("user_id", user.id);
+  if (gameFilter) query = query.eq("game", gameFilter);
+  const { data } = await query.order("created_at", { ascending: false }).limit(50);
   let bets = (data ?? []) as BetRow[];
   // Finalise any open bet whose outcome point has passed (disconnect case).
   bets = await Promise.all(bets.map((b) => (b.state === "placed" ? advanceBet(svc, b, settings, { nowMs: arrivedAt }) : b)));

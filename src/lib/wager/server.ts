@@ -4,6 +4,7 @@ import { createServiceSupabase } from "@/lib/supabase";
 import { pointsSummary, userFromToken } from "@/lib/accounts";
 import { newDefaultClientSeed, newServerSeed, rFor, sha256Hex } from "./fair";
 import { payoutFor, planCrash, planFromCrashCents, resolveCrash } from "./crash";
+import { drawCard, emptyResult, isCorrectGuess, stepMultiplierCents, type HiloAction, type HiloResult } from "./hilo";
 import { buildRound, phaseAt, type CrashRound } from "./rounds";
 
 // Server-side wagering helpers shared by every /api/wager/* route.
@@ -12,7 +13,7 @@ import { buildRound, phaseAt, type CrashRound } from "./rounds";
 export const WAGER_GAMES = ["crash", "dice", "limbo", "plinko", "wheel", "coin_flip", "hi_lo"] as const;
 export type WagerGame = (typeof WAGER_GAMES)[number];
 /** Games whose engines are live. Add each game here only when it passes its test gates. */
-export const LIVE_GAMES: WagerGame[] = ["crash"];
+export const LIVE_GAMES: WagerGame[] = ["crash", "hi_lo"];
 
 export type WagerSettings = {
   enabled: boolean; minStake: number; maxStake: number; maxPayoutPoints: number;
@@ -142,6 +143,18 @@ async function settle(svc: SupabaseClient, betId: string, state: "cashed_out" | 
 export async function advanceBet(svc: SupabaseClient, bet: BetRow, settings: WagerSettings, opts: { cashout?: boolean; nowMs: number }): Promise<BetRow> {
   if (bet.state !== "placed") return bet;
   if (bet.round_id != null) return advanceRoundBet(svc, bet, settings, opts);
+  if (bet.game === "hi_lo") {
+    // Hi-Lo is a STEP game: guesses/skips move it via stepHiloBet() below.
+    // The only lazy advance is a cash-out request, settled from the bet
+    // row's own server-written result (never from client data), and only
+    // after >= 1 correct guess (BC.Game: before that there is nothing to
+    // claim — the player can only guess or skip).
+    if (!opts.cashout) return bet;
+    const res = bet.result as HiloResult | null;
+    if (!res || !Array.isArray(res.cards) || res.correctGuesses < 1) return bet;
+    const payout = payoutFor(bet.stake_points, res.multiplierCents, settings.maxPayoutPoints);
+    return settle(svc, bet.id, "cashed_out", payout, { ...res, reason: "manual" });
+  }
   if (bet.game !== "crash") return bet; // other engines arrive in later change-sets
   if (bet.seed_id == null || bet.client_seed == null || bet.nonce == null) return bet; // solo bets always carry seed fields
   const { data: seedRow } = await svc.from("user_seeds").select("server_seed").eq("id", bet.seed_id).maybeSingle();
@@ -187,6 +200,84 @@ export function betView(bet: BetRow, revealedServerSeed: string | null = null, r
 
 export async function availableBalance(svc: SupabaseClient, userId: string): Promise<number> {
   return (await pointsSummary(svc, userId)).available;
+}
+
+// ---------- Hi-Lo (step game) ----------
+
+/** Client-safe Hi-Lo view. Unlike betView it INCLUDES the live result:
+ *  the cards in it have already been dealt face-up to the player, and no
+ *  future card is ever stored in the result — each next card is drawn
+ *  server-side at step time from the seed + nonce + card index. */
+export function hiloBetView(bet: BetRow, revealedServerSeed: string | null = null): BetView {
+  const v = betView(bet, revealedServerSeed);
+  return { ...v, result: bet.result };
+}
+
+async function hiloServerSeed(svc: SupabaseClient, bet: BetRow): Promise<string> {
+  if (bet.seed_id == null || bet.client_seed == null || bet.nonce == null) throw new Error("seed missing");
+  const { data: seedRow } = await svc.from("user_seeds").select("server_seed").eq("id", bet.seed_id).maybeSingle();
+  if (!seedRow) throw new Error("seed missing");
+  return seedRow.server_seed as string;
+}
+
+async function saveHiloResult(svc: SupabaseClient, bet: BetRow, result: HiloResult): Promise<BetRow> {
+  const { error } = await svc.from("bets").update({ result }).eq("id", bet.id).eq("state", "placed");
+  if (error) throw new Error(error.message);
+  const { data } = await svc.from("bets").select("*").eq("id", bet.id).maybeSingle();
+  if (!data) throw new Error("bet missing");
+  return data as BetRow;
+}
+
+/** Deal card 0 for a freshly placed Hi-Lo bet (idempotent: a bet that
+ *  already has cards — an idempotent replay — is returned untouched). */
+export async function dealHiloBet(svc: SupabaseClient, bet: BetRow): Promise<BetRow> {
+  if (bet.game !== "hi_lo" || bet.state !== "placed") return bet;
+  const existing = bet.result as HiloResult | null;
+  if (existing && Array.isArray(existing.cards) && existing.cards.length > 0) return bet;
+  const serverSeed = await hiloServerSeed(svc, bet);
+  const first = drawCard(serverSeed, bet.client_seed!, bet.nonce!, 0);
+  return saveHiloResult(svc, bet, emptyResult(first));
+}
+
+/**
+ * One Hi-Lo step, decided entirely server-side: the next card is drawn
+ * from (server seed, client seed, nonce, card index) at request time.
+ *  - skip: the drawn card replaces the current card; no guess, no
+ *    multiplier change.
+ *  - higher/lower: correct -> multiplier steps by 0.97 / P (integer-cent
+ *    maths, floored once per step — see hilo.ts); reaching the payout cap
+ *    auto-cashes at the cap. Wrong -> busted, payout 0, stake lost.
+ */
+export async function stepHiloBet(svc: SupabaseClient, bet: BetRow, action: HiloAction, settings: WagerSettings): Promise<BetRow> {
+  if (bet.game !== "hi_lo" || bet.state !== "placed") return bet;
+  const dealt = await dealHiloBet(svc, bet);
+  const res = dealt.result as HiloResult;
+  const current = res.cards[res.cards.length - 1];
+  const serverSeed = await hiloServerSeed(svc, dealt);
+  const next = drawCard(serverSeed, dealt.client_seed!, dealt.nonce!, res.cards.length);
+  const cards = [...res.cards, next];
+
+  if (action === "skip") {
+    return saveHiloResult(svc, dealt, { ...res, cards, skips: res.skips + 1, lastAction: "skip", lastCorrect: undefined });
+  }
+
+  if (!isCorrectGuess(action, current.rank, next.rank)) {
+    return settle(svc, dealt.id, "busted", 0, {
+      ...res, cards, lastAction: action, lastCorrect: false, reason: "wrong_guess",
+    });
+  }
+
+  const multiplierCents = stepMultiplierCents(res.multiplierCents, current.rank, action);
+  const updated: HiloResult = {
+    ...res, cards, multiplierCents,
+    correctGuesses: res.correctGuesses + 1, lastAction: action, lastCorrect: true,
+  };
+  // Payout cap: reaching it auto-cashes at the cap (player-friendly,
+  // same rule as Crash's cap).
+  if (payoutFor(dealt.stake_points, multiplierCents, settings.maxPayoutPoints) >= settings.maxPayoutPoints) {
+    return settle(svc, dealt.id, "cashed_out", settings.maxPayoutPoints, { ...updated, reason: "cap" });
+  }
+  return saveHiloResult(svc, dealt, updated);
 }
 
 // ---------- Shared Crash rounds ----------

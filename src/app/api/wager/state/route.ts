@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import {
-  advanceBet, availableBalance, betView, bettableRound, currentRound, ensureRounds, roundView, wagerGuard,
+  advanceBet, availableBalance, betView, bettableRound, currentRound, ensureRounds, hiloBetView, roundView, wagerGuard,
   type BetRow,
 } from "@/lib/wager/server";
 
@@ -17,6 +17,19 @@ export async function GET(req: Request) {
   if (!guard.ok) return guard.res;
   const { svc, user, settings } = guard.g;
   const game = new URL(req.url).searchParams.get("game");
+  // Hi-Lo state: the caller's live round (with its dealt cards, so a
+  // page reload resumes exactly where they left off), balance + limits.
+  if (game === "hi_lo") {
+    const { data: active } = await svc.from("bets").select("*")
+      .eq("user_id", user.id).eq("game", "hi_lo").eq("state", "placed")
+      .order("created_at", { ascending: false }).limit(1).maybeSingle();
+    return NextResponse.json({
+      activeBet: active ? hiloBetView(active as BetRow) : null,
+      balance: await availableBalance(svc, user.id),
+      limits: { minStake: settings.minStake, maxStake: settings.maxStake, maxPayout: settings.maxPayoutPoints },
+      serverNow: Date.now(),
+    });
+  }
   if (game !== "crash") return NextResponse.json({ error: "Unknown game" }, { status: 400 });
 
   await ensureRounds(svc, settings);

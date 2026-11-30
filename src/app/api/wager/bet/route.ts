@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { rateLimit } from "@/lib/rateLimit";
 import { MAX_AUTO_CASHOUT_CENTS, MIN_AUTO_CASHOUT_CENTS } from "@/lib/wager/crash";
 import {
-  LIVE_GAMES, WAGER_GAMES, advanceBet, availableBalance, betView, ensureRounds, ensureSeeds, readJson, rpcError, wagerGuard,
+  LIVE_GAMES, WAGER_GAMES, advanceBet, availableBalance, betView, dealHiloBet, ensureRounds, ensureSeeds, hiloBetView, readJson, rpcError, wagerGuard,
   type BetRow, type WagerGame,
 } from "@/lib/wager/server";
 
@@ -102,12 +102,23 @@ export async function POST(req: Request) {
     const settled = await advanceBet(svc, out.bet, settings, { nowMs: arrivedAt });
     if (settled.state === "placed" || attempt === 1) {
       return NextResponse.json(
-        { error: "You already have a round in progress", bet: betView(settled), balance: await availableBalance(svc, user.id) },
+        { error: "You already have a round in progress", bet: game === "hi_lo" ? hiloBetView(settled) : betView(settled), balance: await availableBalance(svc, user.id) },
         { status: 409 },
       );
     }
   }
   if (!bet) return NextResponse.json({ error: "Could not place bet" }, { status: 500 });
+
+  // Hi-Lo: debit has committed — deal card 0 server-side and return the
+  // live view (dealt cards are face-up; no future card exists yet).
+  if (game === "hi_lo") {
+    const dealt = await dealHiloBet(svc, bet);
+    return NextResponse.json({
+      bet: hiloBetView(dealt),
+      balance: await availableBalance(svc, user.id),
+      serverNow: Date.now(),
+    });
+  }
 
   // Debit has committed. Instant busts (crash point 1.00x) settle right away.
   bet = await advanceBet(svc, bet, settings, { nowMs: arrivedAt });
