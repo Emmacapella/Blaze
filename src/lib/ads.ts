@@ -73,7 +73,7 @@ function nativeUnit(raw: unknown): AdNativeUnit {
   // older ".../invoke.js" address or the newer path-style address (e.g.
   // "https://bauval.org/21/<hash>"). It must be https (or protocol-relative)
   // and contain no quotes, angle brackets or whitespace, so it can never
-  // break out of the src attribute / sandboxed srcDoc it is placed in. The
+  // break out of the src attribute / sandboxed ad frame it is placed in. The
   // value only ever comes from Emmanuel's own admin_settings.
   const script =
     (scriptRaw.startsWith("https://") || scriptRaw.startsWith("//")) && !/["'<>\s]/.test(scriptRaw)

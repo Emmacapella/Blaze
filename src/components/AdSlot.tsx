@@ -91,27 +91,22 @@ function writeCachedAdsConfig(cfg: AdsConfig) {
 // a server-rendering mismatch: on the server this is a plain effect.
 const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
-function bannerSrcDoc(unit: AdBannerUnit): string {
-  const atOptions = `{ 'key': '${unit.key}', 'format': 'iframe', 'height': ${unit.height}, 'width': ${unit.width}, 'params': {} }`;
-  return (
-    `<!doctype html><html><head><meta charset="utf-8">` +
-    `<style>html,body{margin:0;padding:0;overflow:hidden;background:transparent}</style></head><body>` +
-    `<script type="text/javascript">atOptions = ${atOptions};</script>` +
-    `<script type="text/javascript" src="https://www.highperformanceformat.com/${unit.key}/invoke.js"></script>` +
-    `</body></html>`
-  );
+// Ad frames are served by Blaze itself from /ad-frame.html (a static page
+// containing nothing but the ad snippet, which re-validates these params).
+// A srcDoc iframe has an opaque origin and an empty referrer, and Adsterra
+// will not fill ads it cannot attribute to the approved domain — so the
+// frame needs a real https address on our own domain. The iframe stays
+// sandbox="allow-scripts" (no allow-same-origin, no allow-popups), so the
+// containment rule is unchanged: ad code still cannot touch the parent
+// page, navigate it, or pop anything.
+function bannerFrameUrl(unit: AdBannerUnit): string {
+  return `/ad-frame.html?type=banner&key=${unit.key}&w=${unit.width}&h=${unit.height}`;
 }
 
-function nativeSrcDoc(script: string, container: string): string {
+function nativeFrameUrl(script: string, container: string): string {
   // `container` is the native snippet's container div id, copied verbatim
   // (Adsterra ids already include their "container-" prefix).
-  return (
-    `<!doctype html><html><head><meta charset="utf-8">` +
-    `<style>html,body{margin:0;padding:0;overflow:hidden;background:transparent}</style></head><body>` +
-    `<script async="async" data-cfasync="false" src="${script}"></script>` +
-    `<div id="${container}"></div>` +
-    `</body></html>`
-  );
+  return `/ad-frame.html?type=native&script=${encodeURIComponent(script)}&container=${encodeURIComponent(container)}`;
 }
 
 // Empty reserved space at a unit's exact size — what a cell shows when no
@@ -128,7 +123,7 @@ function EmptyCell({ width, height }: { width: number; height: number }) {
   );
 }
 
-function AdFrame({ srcDoc, width, height, label }: { srcDoc: string | null; width: number; height: number; label: string }) {
+function AdFrame({ frameUrl, width, height, label }: { frameUrl: string | null; width: number; height: number; label: string }) {
   return (
     <div
       style={{
@@ -142,7 +137,7 @@ function AdFrame({ srcDoc, width, height, label }: { srcDoc: string | null; widt
       </span>
       <iframe
         title={label}
-        srcDoc={srcDoc ?? undefined}
+        src={frameUrl ?? undefined}
         width={width}
         height={height}
         sandbox="allow-scripts"
@@ -199,29 +194,29 @@ export default function AdSlot({
   }, []);
 
   // Frames render whenever the config is active — including in the
-  // server-rendered HTML. Only the invoke SCRIPT waits for the viewport:
+  // server-rendered HTML. Only the frame's src waits for the viewport:
   // until the slot approaches, the frame is an empty fixed-size box and
-  // its srcDoc stays unset, so nothing is fetched early (lazy as ever).
+  // its src stays unset, so nothing is fetched early (lazy as ever).
   const active = cfg !== null && adsActive(cfg);
 
   // What fills cell i. When a unit is configured and ads are active, the
-  // cell is an ad frame (srcDoc string once the slot nears the viewport,
-  // null while the frame is still reserved). In EVERY other state —
-  // loading, unconfigured, disabled, error — srcDoc is undefined and the
-  // cell is EMPTY reserved space at the unit's exact size. Blank is
-  // correct; there is no promo fallback anywhere in this component.
-  const specFor = (i: number): { srcDoc: string | null | undefined; width: number; height: number } => {
+  // cell is an ad frame (frame URL once the slot nears the viewport, null
+  // while the frame is still reserved). In EVERY other state — loading,
+  // unconfigured, disabled, error — frameUrl is undefined and the cell is
+  // EMPTY reserved space at the unit's exact size. Blank is correct;
+  // there is no promo fallback anywhere in this component.
+  const specFor = (i: number): { frameUrl: string | null | undefined; width: number; height: number } => {
     const u = cfg?.units ?? DEFAULT_ADS_CONFIG.units;
     if (placement === "top") {
       const b = isMobile ? u.topMobile : u.topDesktop;
-      return { width: b.width, height: b.height, srcDoc: active && b.key ? (nearViewport ? bannerSrcDoc(b) : null) : undefined };
+      return { width: b.width, height: b.height, frameUrl: active && b.key ? (nearViewport ? bannerFrameUrl(b) : null) : undefined };
     }
     if (u.native.script && i % 4 === 3) {
       const w = isMobile ? 320 : 300;
-      return { width: w, height: 250, srcDoc: active ? (nearViewport ? nativeSrcDoc(u.native.script, u.native.container) : null) : undefined };
+      return { width: w, height: 250, frameUrl: active ? (nearViewport ? nativeFrameUrl(u.native.script, u.native.container) : null) : undefined };
     }
     const b = isMobile ? u.stackMobile : u.stackDesktop;
-    return { width: b.width, height: b.height, srcDoc: active && b.key ? (nearViewport ? bannerSrcDoc(b) : null) : undefined };
+    return { width: b.width, height: b.height, frameUrl: active && b.key ? (nearViewport ? bannerFrameUrl(b) : null) : undefined };
   };
 
   return (
@@ -242,8 +237,8 @@ export default function AdSlot({
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, justifyContent: "center" }}>
         {Array.from({ length: n }, (_, i) => {
           const spec = specFor(i);
-          if (spec.srcDoc === undefined) return <EmptyCell key={i} width={spec.width} height={spec.height} />;
-          return <AdFrame key={i} srcDoc={spec.srcDoc} width={spec.width} height={spec.height} label="Advertisement" />;
+          if (spec.frameUrl === undefined) return <EmptyCell key={i} width={spec.width} height={spec.height} />;
+          return <AdFrame key={i} frameUrl={spec.frameUrl} width={spec.width} height={spec.height} label="Advertisement" />;
         })}
       </div>
     </div>
