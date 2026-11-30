@@ -25,9 +25,9 @@ export default function AboutPage() {
       <div className="pub-card">
         <h2>🎮 How it works</h2>
         <ul>
-          <li><b>Play games.</b> Seven light games — Stroop Rush, Pattern Recall, Perfect Timing, Bubble Shooter, Minesweeper, Fruit Slash and Maze Chase. Short rounds, real skill, light on data.</li>
-          <li><b>Earn tokens.</b> Every validated score earns Blaze Tokens (10 score = 1 token), banked straight to your account.</li>
-          <li><b>Tokens become points.</b> Tokens convert to points automatically once approved — usually within a few hours. Note: how many points your tokens convert into depends on the quality of your gameplay.</li>
+          <li><b>Play games.</b> Twelve light games — Stroop Rush, Pattern Recall, Perfect Timing, Bubble Shooter, Minesweeper, Fruit Slash, Maze Chase, Math Sprint, Odd One Out, Snake, Trivia Quiz and Bubble Blast. Short rounds, real skill, light on data.</li>
+          <li><b>Earn tokens.</b> Every validated score earns Blaze Tokens, banked straight to your account.</li>
+          <li><b>Tokens become points.</b> Tokens convert to points automatically once approved. Note: how many points your tokens convert into depends on the quality of your gameplay.</li>
           <li><b>Convert points.</b> Points are the balance you cash out: mobile data (Nigeria), naira to your bank, or USDT to your wallet.</li>
         </ul>
       </div>
