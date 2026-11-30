@@ -16,7 +16,7 @@
 //     "topMobile":    { "key": "<adsterra unit key>", "width": 320, "height": 50 },
 //     "stackDesktop": { "key": "<adsterra unit key>", "width": 300, "height": 250 },
 //     "stackMobile":  { "key": "<adsterra unit key>", "width": 320, "height": 100 },
-//     "native":       { "script": "<full invoke.js URL from the native code snippet>",
+//     "native":       { "script": "<full script URL from the native code snippet>",
 //                       "container": "<container div id from the same snippet, verbatim>" }
 //   }
 // }
@@ -69,9 +69,14 @@ function bannerUnit(raw: unknown, preset: AdBannerUnit): AdBannerUnit {
 function nativeUnit(raw: unknown): AdNativeUnit {
   const v = (raw ?? {}) as { script?: unknown; container?: unknown };
   const scriptRaw = typeof v.script === "string" ? v.script.trim() : "";
-  // Only an invoke.js script URL is accepted (https or protocol-relative).
+  // The native script URL is accepted in either form Adsterra issues: the
+  // older ".../invoke.js" address or the newer path-style address (e.g.
+  // "https://bauval.org/21/<hash>"). It must be https (or protocol-relative)
+  // and contain no quotes, angle brackets or whitespace, so it can never
+  // break out of the src attribute / sandboxed srcDoc it is placed in. The
+  // value only ever comes from Emmanuel's own admin_settings.
   const script =
-    (scriptRaw.startsWith("https://") || scriptRaw.startsWith("//")) && scriptRaw.endsWith("invoke.js") && !/["'<>\s]/.test(scriptRaw)
+    (scriptRaw.startsWith("https://") || scriptRaw.startsWith("//")) && !/["'<>\s]/.test(scriptRaw)
       ? scriptRaw
       : "";
   const container = typeof v.container === "string" && CONTAINER_RE.test(v.container.trim()) ? v.container.trim() : "";
