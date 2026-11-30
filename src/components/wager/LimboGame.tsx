@@ -131,6 +131,24 @@ export default function LimboGame({ onBalance }: { onBalance: (n: number) => voi
   const [error, setError] = useState("");
   const [openBet, setOpenBet] = useState<string | null>(null);
   const [verifyOut, setVerifyOut] = useState<Record<string, string>>({});
+  // My bets scroll box: sized from the MEASURED heights of the first
+  // 15 rendered rows (+ the 14 gaps of 6px between them), so exactly
+  // 15 rows are visible at whatever height rows render at on this
+  // device — rows wrap taller on narrow phones, so a flat pixel
+  // height would show the wrong count on one of phone/desktop.
+  // Skipped while a bet is expanded — an open row is taller than a
+  // closed one and would stretch the box.
+  const betsBoxRef = useRef<HTMLDivElement>(null);
+  const [betsBoxH, setBetsBoxH] = useState<number | null>(null);
+  useEffect(() => {
+    if (openBet) return;
+    const el = betsBoxRef.current;
+    if (!el || el.children.length === 0) return;
+    const n = Math.min(15, el.children.length);
+    let h = 0;
+    for (let i = 0; i < n; i++) h += (el.children[i] as HTMLElement).offsetHeight;
+    if (h > 0) setBetsBoxH(h + (n - 1) * 6);
+  }, [history, openBet]);
 
   const api = useCallback(async (path: string, init?: RequestInit) => {
     const res = await fetch(path, { ...init, cache: "no-store", headers: { ...(init?.headers ?? {}), Authorization: `Bearer ${token}`, "Content-Type": "application/json" } });
@@ -572,10 +590,16 @@ export default function LimboGame({ onBalance }: { onBalance: (n: number) => voi
 
       {/* ----- my bets ----- */}
       <div style={card}>
-        <h3 style={{ margin: "0 0 12px", fontSize: 16 }}>My bets</h3>
+        <h3 style={{ margin: "0 0 6px", fontSize: 16 }}>My bets</h3>
+        <p style={{ color: "#a8a29e", margin: "0 0 12px", fontSize: 13 }}>Your last 20 bets — your full bet history lives in your Profile.</p>
         {history.length === 0 && <div style={{ color: "#a8a29e" }}>No bets yet.</div>}
-        <div style={{ display: "grid", gap: 6 }}>
-          {history.map((b) => (
+        {/* Recent-20 window in an internal scroll box showing exactly
+            15 rows (height measured from a real row at runtime, so it
+            is 15 on phone and desktop alike); rows 16–20 scroll inside
+            the box and the page never grows. Slicing is render-only —
+            Live Stats still reads the full loaded history. */}
+        <div ref={betsBoxRef} className="limbo-my-bets" style={{ display: "grid", gap: 6, maxHeight: betsBoxH ?? 640, overflowY: "auto" }}>
+          {history.slice(0, 20).map((b) => (
             <div key={b.id} style={{ background: "#0c0a09", borderRadius: 10, padding: "8px 12px" }}>
               <button type="button" onClick={() => setOpenBet(openBet === b.id ? null : b.id)} aria-expanded={openBet === b.id} style={{ all: "unset", cursor: "pointer", display: "flex", justifyContent: "space-between", width: "100%", fontWeight: 800, gap: 8 }}>
                 <span>{b.state === "cashed_out" ? "✅" : b.state === "placed" ? "⏳" : "💥"} {b.stake} pts @ {((b.params?.targetCents ?? 0) / 100).toFixed(2)}× → {(b.result?.roll ?? 0).toFixed(2)}×</span>
