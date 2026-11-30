@@ -182,7 +182,7 @@ export default function TowerGame({ onBalance }: { onBalance: (n: number) => voi
     if (!b) return;
     setBet(b.state === "placed" ? b : null);
     if (b.state !== "placed") {
-      setHistory((h) => [b, ...h.filter((x) => x.id !== b.id)].slice(0, 50));
+      setHistory((h) => [b, ...h.filter((x) => x.id !== b.id)].slice(0, 20));
       if (b.state === "cashed_out") sfx.cashout();
       if (b.state === "busted") sfx.crash();
     }
@@ -192,7 +192,7 @@ export default function TowerGame({ onBalance }: { onBalance: (n: number) => voi
     const { res, data } = await api("/api/wager/history?game=tower_legend");
     if (res.ok) {
       const bets = (data.bets as Bet[]) ?? [];
-      setHistory(bets.filter((b) => b.state !== "placed"));
+      setHistory(bets.filter((b) => b.state !== "placed").slice(0, 20));
       const active = bets.find((b) => b.state === "placed") ?? null;
       if (active) { setBet(active); if (active.tower) setDifficulty(active.tower.difficulty); }
       if (typeof data.balance === "number") onBalance(data.balance);
@@ -616,9 +616,10 @@ export default function TowerGame({ onBalance }: { onBalance: (n: number) => voi
 
       {/* ----- my bets ----- */}
       <div style={{ background: "#1c1917", border: "1px solid #292524", borderRadius: 18, padding: 18, marginTop: 14 }}>
-        <h3 style={{ margin: "0 0 12px", fontSize: 16 }}>My bets</h3>
+        <h3 style={{ margin: "0 0 4px", fontSize: 16 }}>My bets</h3>
+        <p style={{ color: "#a8a29e", fontSize: 12.5, margin: "0 0 12px" }}>Your last 20 bets — your full bet history is in your Profile.</p>
         {history.length === 0 && <div style={{ color: "#a8a29e", fontSize: 13.5 }}>No Tower Legend bets yet — your finished climbs will appear here with their full trap grids.</div>}
-        <div style={{ display: "grid", gap: 6 }}>
+        <div style={{ display: "grid", gap: 6, maxHeight: 1260, overflowY: "auto", overscrollBehavior: "contain", paddingRight: 4 }}>
           {history.map((b) => (
             <div key={b.id} style={{ background: "#0c0a09", borderRadius: 11, padding: "10px 12px", fontSize: 13.5 }}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
