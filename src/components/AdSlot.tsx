@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { adsActive, normalizeAdsConfig, type AdBannerUnit, type AdsConfig } from "@/lib/ads";
 
 // Standard Blaze ad slots — placement rules set by Emmanuel (26 Nov 2026,
@@ -59,10 +59,48 @@ function fetchAdsConfig(): Promise<AdsConfig> {
     adsConfigPromise = fetch("/api/public-config")
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => normalizeAdsConfig(j?.ads))
-      .catch(() => normalizeAdsConfig(null));
+      .catch(() => normalizeAdsConfig(null))
+      .then((cfg) => { writeCachedAdsConfig(cfg); return cfg; });
   }
   return adsConfigPromise;
 }
+
+// Device cache of the last-known ads config (Emmanuel, 30 Nov 2026): on a
+// repeat visit the slots seed from this cache before first paint, so they
+// render their ad frames immediately instead of flashing the house promos
+// while /api/public-config is in flight. The fresh fetch still runs on
+// every mount and ALWAYS wins when it lands — if it disables ads or drops
+// a unit, promos take over from that moment and the cache is rewritten.
+// The cache is never trusted raw: it goes through the same
+// normalizeAdsConfig validation as the server response, parsing is
+// try/catch, and entries older than 24 hours are ignored. A first-ever
+// visit (empty cache) behaves exactly as before.
+const ADS_CACHE_KEY = "blaze-ads-config";
+const ADS_CACHE_MAX_AGE_MS = 24 * 3600_000;
+
+function readCachedAdsConfig(): AdsConfig | null {
+  try {
+    const raw = window.localStorage.getItem(ADS_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { savedAt?: unknown; config?: unknown };
+    if (typeof parsed.savedAt !== "number" || Date.now() - parsed.savedAt > ADS_CACHE_MAX_AGE_MS) return null;
+    return normalizeAdsConfig(parsed.config);
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedAdsConfig(cfg: AdsConfig) {
+  try {
+    window.localStorage.setItem(ADS_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), config: cfg }));
+  } catch {
+    // Storage full/blocked — the cache is an optimisation, never required.
+  }
+}
+
+// Seed the cache synchronously before first paint (layout effect), without
+// a server-rendering mismatch: on the server this is a plain effect.
+const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 function bannerSrcDoc(unit: AdBannerUnit): string {
   const atOptions = `{ 'key': '${unit.key}', 'format': 'iframe', 'height': ${unit.height}, 'width': ${unit.width}, 'params': {} }`;
@@ -125,8 +163,12 @@ export default function AdSlot({
   const [nearViewport, setNearViewport] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
 
-  useEffect(() => {
+  useIsoLayoutEffect(() => {
     let cancelled = false;
+    // Returning visitor: seed from the device cache first (synchronously,
+    // before paint — no promo flash), then let the fresh config replace it.
+    const cached = readCachedAdsConfig();
+    if (cached) setCfg(cached);
     fetchAdsConfig().then((c) => { if (!cancelled) setCfg(c); });
     setIsMobile(window.matchMedia("(max-width: 640px)").matches);
     const el = rootRef.current;
