@@ -387,7 +387,7 @@ export default function MinesGame({ onBalance }: { onBalance: (n: number) => voi
   }
 
   const board = (
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: 8 }} role="grid" aria-label="Mines board">
+    <div className="mines-board" role="grid" aria-label="Mines board">
       {Array.from({ length: 25 }, (_, i) => {
         const st = tileState(i);
         const isRevealedSafeDim = !!settledBoard && st === "gem" && !(settledBoard.result?.picks ?? []).includes(i);
@@ -400,7 +400,7 @@ export default function MinesGame({ onBalance }: { onBalance: (n: number) => voi
               else if (mode === "auto") setPattern((p) => (p.includes(i) ? p.filter((x) => x !== i) : [...p, i]));
             }}
             style={{
-              aspectRatio: "1", borderRadius: 12, border: 0, fontSize: 22, fontWeight: 900, position: "relative",
+              aspectRatio: "1", width: "100%", minWidth: 0, padding: 0, borderRadius: 12, border: 0, fontSize: 22, fontWeight: 900, position: "relative",
               cursor: clickable ? "pointer" : "default",
               background: st === "gem" ? "#14532d" : st === "bust" ? "#7f1d1d" : st === "mine" ? "#450a0a" : st === "pattern" ? "#7c2d12" : "#292524",
               color: "#fafaf9", opacity: isRevealedSafeDim ? 0.45 : 1,
@@ -464,7 +464,7 @@ export default function MinesGame({ onBalance }: { onBalance: (n: number) => voi
   const stripStake = inRound ? (current?.stake ?? 0) : mode === "auto" ? (Number(autoCfg.stake) || 0) : (Number(stake) || 0);
   const upcomingTile = inRound ? live.picks.length + 1 : mode === "auto" ? pattern.length + 1 : 1;
   const strip = (
-    <div ref={stripRef} style={{ display: "flex", gap: 8, overflowX: "auto", padding: "4px 2px 6px", marginTop: 12 }} aria-label="Multiplier per tile">
+    <div ref={stripRef} style={{ display: "flex", gap: 8, overflowX: "auto", minWidth: 0, maxWidth: "100%", boxSizing: "border-box", padding: "4px 2px 6px", marginTop: 12 }} aria-label="Multiplier per tile">
       {Array.from({ length: gems }, (_, idx) => {
         const k = idx + 1;
         const mc = previewMultCents(shownMines, k);
@@ -489,14 +489,16 @@ export default function MinesGame({ onBalance }: { onBalance: (n: number) => voi
   return (
     <div style={{ marginTop: 20, display: "grid", gap: 16 }}>
       <style>{`
-        .mines-grid{display:grid;gap:16px}
+        .mines-grid{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+        .mines-grid>*{min-width:0;max-width:100%}
         .mines-stage{order:-1}
-        @media(min-width:900px){.mines-grid{grid-template-columns:320px 1fr}.mines-stage{order:0}}
+        .mines-board{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;width:100%}
+        @media(min-width:900px){.mines-grid{grid-template-columns:320px minmax(0,1fr)}.mines-stage{order:0}.mines-board{gap:8px}}
       `}</style>
 
       <div className="mines-grid">
         {/* ----- bet panel ----- */}
-        <div style={card}>
+        <div style={{ ...card, minWidth: 0 }}>
           <div style={{ fontSize: 13, color: "#a8a29e", fontWeight: 700, marginBottom: 4 }}>Available</div>
           <div style={{ fontSize: 24, fontWeight: 900, color: "#facc15", marginBottom: 14 }}>{balance === null ? "—" : `${balance} pts`}</div>
 
@@ -524,7 +526,7 @@ export default function MinesGame({ onBalance }: { onBalance: (n: number) => voi
               <div style={{ display: "flex", gap: 6, margin: "8px 0 12px", flexWrap: "wrap" }}>
                 <button type="button" disabled={busy || inRound} onClick={() => setStake(String(Math.max(limits.minStake, Math.floor((Number(stake) || 0) / 2))))} style={chipBtn}>½</button>
                 <button type="button" disabled={busy || inRound} onClick={() => setStake(String(Math.min(limits.maxStake, Math.max(limits.minStake, (Number(stake) || 0) * 2))))} style={chipBtn}>2×</button>
-                {[limits.minStake, 50, 100, 500, limits.maxStake].filter((v, i, a) => a.indexOf(v) === i).map((v) => (
+                {[10, 50, 100].map((v) => (
                   <button key={v} type="button" disabled={busy || inRound} onClick={() => setStake(String(v))} style={chipBtn}>{v}</button>
                 ))}
               </div>
@@ -629,7 +631,7 @@ export default function MinesGame({ onBalance }: { onBalance: (n: number) => voi
         </div>
 
         {/* ----- stage ----- */}
-        <div style={card} className="mines-stage">
+        <div style={{ ...card, minWidth: 0 }} className="mines-stage">
           <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8, marginBottom: 12, fontWeight: 800, fontSize: 14 }}>
             <span>💣 Mines <b style={{ color: "#fca5a5" }}>{shownMines}</b></span>
             <span>💎 Gems <b style={{ color: "#86efac" }}>{gems}</b></span>
