@@ -3,6 +3,9 @@ import type { ReactNode } from "react";
 import type { Metadata, Viewport } from "next";
 import { SITE_NAME, SITE_URL, SITE_DESCRIPTION } from "@/lib/site";
 import ServiceWorkerRegister from "@/components/ServiceWorkerRegister";
+import AdsConfigProvider from "@/components/AdsConfigProvider";
+import { createServiceSupabase } from "@/lib/supabase";
+import { normalizeAdsConfig, type AdsConfig } from "@/lib/ads";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -26,10 +29,32 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#7C3AED" };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+// Part 8: read the ads config on the SERVER so the first paint already
+// contains the ad frames (no promo→ad flash). createServiceSupabase fetches
+// with cache:"no-store" (the split-brain rule), so this is always the live
+// settings value. Any failure returns null and the client falls back to the
+// old behaviour (promos + client fetch) — ads must never break a render.
+// The homepage stays ad-free by rule: it simply contains no AdSlot.
+async function serverAdsConfig(): Promise<AdsConfig | null> {
+  try {
+    const svc = createServiceSupabase();
+    if (!svc) return null;
+    const { data, error } = await svc.from("admin_settings").select("value").eq("key", "ads").maybeSingle();
+    if (error || !data) return null;
+    return normalizeAdsConfig(data.value);
+  } catch {
+    return null;
+  }
+}
+
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  const adsConfig = await serverAdsConfig();
   return (
     <html lang="en">
-      <body>{children}<ServiceWorkerRegister /></body>
+      <body>
+        <AdsConfigProvider initial={adsConfig}>{children}</AdsConfigProvider>
+        <ServiceWorkerRegister />
+      </body>
     </html>
   );
 }

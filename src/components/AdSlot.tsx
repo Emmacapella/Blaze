@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { adsActive, normalizeAdsConfig, type AdBannerUnit, type AdsConfig } from "@/lib/ads";
+import { useAdsConfig } from "@/components/AdsConfigProvider";
 
 // Standard Blaze ad slots — placement rules set by Emmanuel (26 Nov 2026,
 // counts updated same day: he wants ~6-8+ units per page so revenue and
@@ -125,7 +126,7 @@ function nativeSrcDoc(script: string, container: string): string {
   );
 }
 
-function AdFrame({ srcDoc, width, height, label }: { srcDoc: string; width: number; height: number; label: string }) {
+function AdFrame({ srcDoc, width, height, label }: { srcDoc: string | null; width: number; height: number; label: string }) {
   return (
     <div
       style={{
@@ -139,7 +140,7 @@ function AdFrame({ srcDoc, width, height, label }: { srcDoc: string; width: numb
       </span>
       <iframe
         title={label}
-        srcDoc={srcDoc}
+        srcDoc={srcDoc ?? undefined}
         width={width}
         height={height}
         sandbox="allow-scripts"
@@ -159,17 +160,31 @@ export default function AdSlot({
 }) {
   const n = count ?? (placement === "lobby" ? 12 : placement === "bottom" ? 10 : 2);
   const rootRef = useRef<HTMLDivElement>(null);
-  const [cfg, setCfg] = useState<AdsConfig | null>(null);
+  // Server-rendered config (AdsConfigProvider in the root layout) is the
+  // initial state, so the FIRST paint — server HTML included — already
+  // renders the ad frames when ads are active. No promo→ad swap anywhere.
+  const providerCfg = useAdsConfig();
+  const hasProvider = providerCfg !== undefined;
+  const [cfg, setCfg] = useState<AdsConfig | null>(providerCfg ?? null);
   const [nearViewport, setNearViewport] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
 
+  // The provider refetches on mount and its fresh value always wins
+  // (kill switch / settings changes propagate immediately).
+  useEffect(() => {
+    if (hasProvider) setCfg(providerCfg ?? null);
+  }, [providerCfg, hasProvider]);
+
   useIsoLayoutEffect(() => {
     let cancelled = false;
-    // Returning visitor: seed from the device cache first (synchronously,
-    // before paint — no promo flash), then let the fresh config replace it.
-    const cached = readCachedAdsConfig();
-    if (cached) setCfg(cached);
-    fetchAdsConfig().then((c) => { if (!cancelled) setCfg(c); });
+    if (!hasProvider) {
+      // No provider mounted (shouldn't happen — the root layout always
+      // provides one): fall back to the old flow — seed from the device
+      // cache, then let the fresh config replace it.
+      const cached = readCachedAdsConfig();
+      if (cached) setCfg(cached);
+      fetchAdsConfig().then((c) => { if (!cancelled) setCfg(c); });
+    }
     setIsMobile(window.matchMedia("(max-width: 640px)").matches);
     const el = rootRef.current;
     if (!el || typeof IntersectionObserver === "undefined") { setNearViewport(true); return () => { cancelled = true; }; }
@@ -181,22 +196,26 @@ export default function AdSlot({
     return () => { cancelled = true; obs.disconnect(); };
   }, []);
 
-  const live = cfg !== null && adsActive(cfg) && nearViewport;
+  // Frames render whenever the config is active — including in the
+  // server-rendered HTML. Only the invoke SCRIPT waits for the viewport:
+  // until the slot approaches, the frame is an empty fixed-size box and
+  // its srcDoc stays unset, so nothing is fetched early (lazy as ever).
+  const active = cfg !== null && adsActive(cfg);
 
   // Which real unit (if any) fills cell i. Null = house promo fallback.
-  const unitFor = (i: number): { srcDoc: string; width: number; height: number } | null => {
-    if (!live || !cfg) return null;
+  const unitFor = (i: number): { srcDoc: string | null; width: number; height: number } | null => {
+    if (!active || !cfg) return null;
     const u = cfg.units;
     if (placement === "top") {
       const b = isMobile ? u.topMobile : u.topDesktop;
-      return b.key ? { srcDoc: bannerSrcDoc(b), width: b.width, height: b.height } : null;
+      return b.key ? { srcDoc: nearViewport ? bannerSrcDoc(b) : null, width: b.width, height: b.height } : null;
     }
     if (u.native.script && i % 4 === 3) {
       const w = isMobile ? 320 : 300;
-      return { srcDoc: nativeSrcDoc(u.native.script, u.native.container), width: w, height: 250 };
+      return { srcDoc: nearViewport ? nativeSrcDoc(u.native.script, u.native.container) : null, width: w, height: 250 };
     }
     const b = isMobile ? u.stackMobile : u.stackDesktop;
-    return b.key ? { srcDoc: bannerSrcDoc(b), width: b.width, height: b.height } : null;
+    return b.key ? { srcDoc: nearViewport ? bannerSrcDoc(b) : null, width: b.width, height: b.height } : null;
   };
 
   return (
@@ -214,7 +233,7 @@ export default function AdSlot({
       >
         Advertisements
       </div>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, justifyContent: live ? "center" : undefined }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, justifyContent: active ? "center" : undefined }}>
         {Array.from({ length: n }, (_, i) => {
           const ad = unitFor(i);
           if (ad) return <AdFrame key={i} srcDoc={ad.srcDoc} width={ad.width} height={ad.height} label="Advertisement" />;
