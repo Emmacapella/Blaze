@@ -661,8 +661,10 @@ export default function MinesGame({ onBalance }: { onBalance: (n: number) => voi
       <div style={card}>
         <h3 style={{ margin: "0 0 12px", fontSize: 16 }}>My bets</h3>
         {history.length === 0 && <div style={{ color: "#a8a29e" }}>No bets yet.</div>}
-        <div style={{ display: "grid", gap: 6 }}>
-          {history.map((b) => (
+        {/* Recent-20 window only (full history lives in Profile): the box
+            shows ~14 rows and scrolls internally — the page never grows. */}
+        <div className="mines-my-bets" style={{ display: "grid", gap: 6, maxHeight: 640, overflowY: "auto", paddingRight: 2 }}>
+          {history.slice(0, 20).map((b) => (
             <div key={b.id} style={{ background: "#0c0a09", borderRadius: 10, padding: "8px 12px" }}>
               <button type="button" onClick={() => setOpenBet(openBet === b.id ? null : b.id)} aria-expanded={openBet === b.id} style={{ all: "unset", cursor: "pointer", display: "flex", justifyContent: "space-between", width: "100%", fontWeight: 800, gap: 8 }}>
                 <span>{b.state === "cashed_out" ? "✅" : b.state === "placed" ? "⏳" : "💥"} {b.stake} pts · {b.params?.mines ?? b.result?.mines ?? "?"} mines · {b.state === "placed" ? (b.minesLive?.picks.length ?? 0) : (b.result?.picks?.length ?? 0)} gems @ {mult(b.state === "placed" ? (b.minesLive?.multiplierCents ?? 100) : (b.result?.multiplierCents ?? 100))}</span>
