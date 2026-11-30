@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { rateLimit } from "@/lib/rateLimit";
 import { MAX_AUTO_CASHOUT_CENTS, MIN_AUTO_CASHOUT_CENTS } from "@/lib/wager/crash";
+import { isPlinkoMode, isPlinkoRows } from "@/lib/wager/plinko";
 import {
   LIVE_GAMES, WAGER_GAMES, advanceBet, availableBalance, betView, ensureRounds, ensureSeeds, readJson, rpcError, wagerGuard,
   type BetRow, type WagerGame,
@@ -41,15 +42,6 @@ export async function POST(req: Request) {
   const params: Record<string, unknown> = {};
   if (game === "crash") {
     const p = (body.params ?? {}) as Record<string, unknown>;
-    // Side Bet slot (migration-012): 'main' (default) or 'side', carried
-    // in bets.params. Anything else is rejected here; place_crash_bet
-    // re-validates server-side.
-    if (p.slot !== undefined && p.slot !== null && p.slot !== "") {
-      if (p.slot !== "main" && p.slot !== "side") {
-        return NextResponse.json({ error: "Invalid bet slot" }, { status: 400 });
-      }
-      params.slot = p.slot;
-    }
     if (p.autoCashout !== undefined && p.autoCashout !== null && p.autoCashout !== "") {
       const x = Number(p.autoCashout);
       const cents = Math.round(x * 100);
@@ -58,6 +50,19 @@ export async function POST(req: Request) {
       }
       params.autoCashoutCents = cents;
     }
+  }
+  if (game === "plinko") {
+    const p = (body.params ?? {}) as Record<string, unknown>;
+    const mode = p.mode === undefined ? "regular" : p.mode;
+    if (!isPlinkoMode(mode)) {
+      return NextResponse.json({ error: "Mode must be regular, high or nightmare" }, { status: 400 });
+    }
+    const rows = p.rows === undefined ? 12 : p.rows;
+    if (!isPlinkoRows(rows)) {
+      return NextResponse.json({ error: "Rows must be a whole number between 8 and 16" }, { status: 400 });
+    }
+    params.mode = mode;
+    params.rows = rows;
   }
 
   await ensureSeeds(svc, user.id);

@@ -51,4 +51,18 @@ export const sfx = {
   crash() {
     tone(300, 46, 0.4, "sawtooth", 0.13);
   },
+  // Plinko: a short peg tick (pitch rises slightly as the ball descends)
+  // and a landing chime — a happy arpeggio on a win, a soft thud otherwise.
+  tick(step = 0) {
+    tone(500 + step * 30, 420 + step * 30, 0.045, "square", 0.04);
+  },
+  land(win: boolean) {
+    if (win) {
+      tone(784, 784, 0.09, "sine", 0.11);
+      tone(988, 988, 0.09, "sine", 0.11, 0.08);
+      tone(1318, 1318, 0.14, "sine", 0.11, 0.16);
+    } else {
+      tone(220, 160, 0.16, "sine", 0.09);
+    }
+  },
 };

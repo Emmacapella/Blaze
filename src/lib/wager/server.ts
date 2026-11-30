@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { createServiceSupabase } from "@/lib/supabase";
 import { pointsSummary, userFromToken } from "@/lib/accounts";
-import { newDefaultClientSeed, newServerSeed, rFor, sha256Hex } from "./fair";
+import { newDefaultClientSeed, newServerSeed, plinkoPath, rFor, sha256Hex } from "./fair";
 import { payoutFor, planCrash, planFromCrashCents, resolveCrash } from "./crash";
+import { isPlinkoMode, isPlinkoRows, plinkoMultiplierCents } from "./plinko";
 import { buildRound, phaseAt, type CrashRound } from "./rounds";
 
 // Server-side wagering helpers shared by every /api/wager/* route.
@@ -12,7 +13,7 @@ import { buildRound, phaseAt, type CrashRound } from "./rounds";
 export const WAGER_GAMES = ["crash", "dice", "limbo", "plinko", "wheel", "coin_flip", "hi_lo"] as const;
 export type WagerGame = (typeof WAGER_GAMES)[number];
 /** Games whose engines are live. Add each game here only when it passes its test gates. */
-export const LIVE_GAMES: WagerGame[] = ["crash"];
+export const LIVE_GAMES: WagerGame[] = ["crash", "plinko"];
 
 export type WagerSettings = {
   enabled: boolean; minStake: number; maxStake: number; maxPayoutPoints: number;
@@ -82,7 +83,6 @@ export function rpcError(message: string | undefined): NextResponse {
   if (m.includes("wager_key_conflict")) return NextResponse.json({ error: "Invalid idempotency key" }, { status: 409 });
   if (m.includes("wager_round_active")) return NextResponse.json({ error: "Finish your active round first" }, { status: 409 });
   if (m.includes("wager_no_round")) return NextResponse.json({ error: "Rounds unavailable, try again" }, { status: 503 });
-  if (m.includes("wager_slot_invalid")) return NextResponse.json({ error: "Invalid bet slot" }, { status: 400 });
   return NextResponse.json({ error: "Could not complete the request" }, { status: 500 });
 }
 
@@ -123,7 +123,7 @@ export type BetRow = {
   created_at: string; settled_at: string | null;
 };
 
-async function settle(svc: SupabaseClient, betId: string, state: "cashed_out" | "busted", payout: number, result: Record<string, unknown>): Promise<BetRow> {
+async function settle(svc: SupabaseClient, betId: string, state: "cashed_out" | "busted" | "settled", payout: number, result: Record<string, unknown>): Promise<BetRow> {
   const { data, error } = await svc.rpc("settle_bet", { p_bet: betId, p_state: state, p_payout: payout, p_result: result });
   if (error || !data) throw new Error(error?.message ?? "settle failed");
   return (data as { bet: BetRow }).bet;
@@ -142,6 +142,7 @@ async function settle(svc: SupabaseClient, betId: string, state: "cashed_out" | 
 export async function advanceBet(svc: SupabaseClient, bet: BetRow, settings: WagerSettings, opts: { cashout?: boolean; nowMs: number }): Promise<BetRow> {
   if (bet.state !== "placed") return bet;
   if (bet.round_id != null) return advanceRoundBet(svc, bet, settings, opts);
+  if (bet.game === "plinko") return settlePlinkoBet(svc, bet, settings);
   if (bet.game !== "crash") return bet; // other engines arrive in later change-sets
   if (bet.seed_id == null || bet.client_seed == null || bet.nonce == null) return bet; // solo bets always carry seed fields
   const { data: seedRow } = await svc.from("user_seeds").select("server_seed").eq("id", bet.seed_id).maybeSingle();
@@ -158,6 +159,31 @@ export async function advanceBet(svc: SupabaseClient, bet: BetRow, settings: Wag
   const payout = payoutFor(bet.stake_points, res.cents, settings.maxPayoutPoints);
   return settle(svc, bet.id, "cashed_out", payout, {
     crashPoint: plan.rawCrashCents / 100, cashedOutAt: res.cents / 100, reason: res.reason,
+  });
+}
+
+/**
+ * Plinko settlement — INSTANT. The outcome is derived here, on the server,
+ * from the bet's stored seed pair + nonce (never from the client): the
+ * HMAC_SHA512 path decides every bounce, the slot is the number of RIGHTs,
+ * and the multiplier comes from THIS server's table for the bet's
+ * (mode, rows) — both validated again here even though the bet route
+ * already validated them when the bet was placed.
+ */
+export async function settlePlinkoBet(svc: SupabaseClient, bet: BetRow, settings: WagerSettings): Promise<BetRow> {
+  if (bet.state !== "placed") return bet;
+  if (bet.seed_id == null || bet.client_seed == null || bet.nonce == null) return bet;
+  const mode = bet.params?.mode;
+  const rows = bet.params?.rows;
+  if (!isPlinkoMode(mode) || !isPlinkoRows(rows)) throw new Error("plinko params invalid");
+  const { data: seedRow } = await svc.from("user_seeds").select("server_seed").eq("id", bet.seed_id).maybeSingle();
+  if (!seedRow) throw new Error("seed missing");
+  const path = plinkoPath(seedRow.server_seed as string, bet.client_seed, bet.nonce, rows);
+  const slot = path.reduce((n, s) => n + (s === "R" ? 1 : 0), 0);
+  const multCents = plinkoMultiplierCents(mode, rows, slot);
+  const payout = payoutFor(bet.stake_points, multCents, settings.maxPayoutPoints);
+  return settle(svc, bet.id, payout > 0 ? "settled" : "busted", payout, {
+    path: path.join(""), slot, multiplier: multCents / 100, mode, rows,
   });
 }
 

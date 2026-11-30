@@ -77,6 +77,41 @@ export function rFor(serverSeed: string, clientSeed: string, nonce: number): num
   return rFromDigest(hmacDigest(serverSeed, clientSeed, nonce));
 }
 
+/** HMAC_SHA512(serverSeed, clientSeed + ":" + nonce) as hex (128 chars) —
+ *  Plinko's published fairness method (BC.Game). */
+export function hmac512Digest(serverSeed: string, clientSeed: string, nonce: number): string {
+  return createHmac("sha512", serverSeed).update(`${clientSeed}:${nonce}`, "utf8").digest("hex");
+}
+
+/**
+ * Plinko path from the SHA512 digest: split into 16 groups of 8 hex chars;
+ * group i is a uniform in [0, 1) (parseInt(group, 16) / 2^32); below 0.5 the
+ * ball falls LEFT at row i, otherwise RIGHT. Only the first `rows` groups
+ * are used (rows <= 16). The slot is the number of RIGHTs.
+ *
+ * WORKED EXAMPLE (reproduce with any HMAC tool; pinned in
+ * scripts/wager/test-plinko.ts and recomputed independently with Python):
+ *   server_seed = "blaze-plinko-example-server-seed"
+ *   client_seed = "blaze-plinko-example-client", nonce = 1
+ *   sha256(server_seed) = b945c4a2b8331b30044740c66f9f04f05aa1fc05ae098b121db3df106e04b72d
+ *   digest = 4eb88b3f4820ecd23f2ee5e8552ac947a77afa6c3fdcaccd91db3b06329e30f3
+ *            64f342805760311f56230d58388e6ce3e7337b85abfb39dc85fbc3de3917351f
+ *   groups 1..12 -> L L L L R L R L L L L L  (slot 2 of 12 rows)
+ *   High 12-row table, slot 2 = 6.67x -> a 100-pt stake pays 667 pts.
+ */
+export function plinkoPathFromDigest(digest: string, rows: number): ("L" | "R")[] {
+  const path: ("L" | "R")[] = [];
+  for (let i = 0; i < rows; i++) {
+    const u = parseInt(digest.slice(i * 8, i * 8 + 8), 16) / TWO_32;
+    path.push(u < 0.5 ? "L" : "R");
+  }
+  return path;
+}
+
+export function plinkoPath(serverSeed: string, clientSeed: string, nonce: number, rows: number): ("L" | "R")[] {
+  return plinkoPathFromDigest(hmac512Digest(serverSeed, clientSeed, nonce), rows);
+}
+
 /** Ordered uniform stream — see the consumption order in the header. */
 export function* uniformStream(serverSeed: string, clientSeed: string, nonce: number): Generator<number, never, void> {
   const d0 = hmacDigest(serverSeed, clientSeed, nonce, 0);
