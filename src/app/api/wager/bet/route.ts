@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import { rateLimit } from "@/lib/rateLimit";
 import { MAX_AUTO_CASHOUT_CENTS, MIN_AUTO_CASHOUT_CENTS } from "@/lib/wager/crash";
+import { MAX_TARGET_CENTS, MIN_TARGET_CENTS } from "@/lib/wager/limbo";
+import { isTowerDifficulty } from "@/lib/wager/tower";
 import {
-  LIVE_GAMES, WAGER_GAMES, advanceBet, availableBalance, betView, ensureRounds, ensureSeeds, readJson, rpcError, wagerGuard,
+  LIVE_GAMES, WAGER_GAMES, advanceBet, availableBalance, betView, ensureRounds, ensureSeeds, initTowerBet, readJson, rpcError, wagerGuard,
   type BetRow, type WagerGame,
 } from "@/lib/wager/server";
 
@@ -60,6 +62,40 @@ export async function POST(req: Request) {
     }
   }
 
+  if (game === "limbo") {
+    // The player's target payout, normalised to integer cents. The client
+    // sends params.targetCents (preferred) or params.target as a multiplier;
+    // the roll and the payout are never taken from the client.
+    const p = (body.params ?? {}) as Record<string, unknown>;
+    let cents: number | null = null;
+    if (typeof p.targetCents === "number") cents = p.targetCents;
+    else if (p.target !== undefined && p.target !== null && p.target !== "") {
+      const x = Number(p.target);
+      if (Number.isFinite(x)) cents = Math.round(x * 100);
+    }
+    if (cents === null || !Number.isInteger(cents) || cents < MIN_TARGET_CENTS || cents > MAX_TARGET_CENTS) {
+      return NextResponse.json({ error: "Payout target must be between 1.01x and 9999.99x" }, { status: 400 });
+    }
+    params.targetCents = cents;
+  }
+
+  if (game === "tower_legend") {
+    const p = (body.params ?? {}) as Record<string, unknown>;
+    if (!isTowerDifficulty(p.difficulty)) {
+      return NextResponse.json({ error: "Pick a difficulty: easy, medium, hard, extreme or nightmare" }, { status: 400 });
+    }
+    params.difficulty = p.difficulty;
+  }
+
+  if (game === "coin_flip") {
+    // The player's call for flip 0; later flips arrive via /api/wager/step.
+    const p = (body.params ?? {}) as Record<string, unknown>;
+    if (p.choice !== "heads" && p.choice !== "tails") {
+      return NextResponse.json({ error: "Pick heads or tails" }, { status: 400 });
+    }
+    params.choice = p.choice;
+  }
+
   await ensureSeeds(svc, user.id);
 
   // Crash bets land on the SHARED round schedule: the place_crash_bet()
@@ -108,6 +144,9 @@ export async function POST(req: Request) {
     }
   }
   if (!bet) return NextResponse.json({ error: "Could not place bet" }, { status: 500 });
+
+  // Tower: initialise the live climb state (floor 0 active, 1.00x).
+  if (game === "tower_legend") bet = await initTowerBet(svc, bet);
 
   // Debit has committed. Instant busts (crash point 1.00x) settle right away.
   bet = await advanceBet(svc, bet, settings, { nowMs: arrivedAt });
