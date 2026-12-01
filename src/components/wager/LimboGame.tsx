@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { setSfxEnabled, sfx } from "../../lib/sfx";
+import SeedSettingSheet from "./SeedSetting";
 
 // Limbo screen (Part 25) — BC.Game layout, Blaze maths (3% edge).
 // DISPLAY ONLY: every roll is drawn and settled on the server inside
@@ -20,10 +21,6 @@ type Bet = {
   createdAt: string; settledAt: string | null;
 };
 type Limits = { minStake: number; maxStake: number; maxPayout: number };
-type Seeds = {
-  serverSeedHash: string; clientSeed: string; nextNonce: number;
-  lastRevealed: { serverSeed: string | null; serverSeedHash: string; clientSeed: string; bets: number } | null;
-};
 type AutoCfg = {
   stake: string; count: string;
   onWinMode: "reset" | "inc"; onWinPct: string;
@@ -66,7 +63,7 @@ function FairnessContent() {
       <p style={{ margin: 0 }}>
         Yes. Your roll is decided <b style={{ color: "#fafaf9" }}>before you bet</b> by your own seed pair and cannot be
         changed afterwards. Blaze cannot pick a roll to make you lose — the roll already exists, locked to a hash
-        you can see in advance in Settings → Seed.
+        you can see in advance in Seed Setting.
       </p>
       <div>
         <b style={{ color: "#fafaf9" }}>How it works</b>
@@ -74,7 +71,7 @@ function FairnessContent() {
           <li>Your account holds a secret server seed (only its SHA-256 hash is shown while it is active), a client seed you can change, and a nonce that counts up with every bet.</li>
           <li>Each bet&apos;s roll comes from that pair by a public formula: HMAC-SHA256(server seed, client seed + &quot;:&quot; + nonce), take the first 13 hex digits ÷ 2<sup>52</sup> to get X, then roll = floor(0.97 ÷ (1 − X) × 100) ÷ 100 — never below 1.00×. The 0.97 is the house edge, so about 3.96% of rolls land on exactly 1.00×.</li>
           <li>You win when the roll is at or above your target payout. Your win chance is 97 ÷ target — a 2.00× target wins 48.5% of the time, a 10.00× target 9.7%.</li>
-          <li>When you rotate your seeds (Settings → Seed), the old server seed is revealed. Check that SHA-256(revealed seed) equals the hash shown before, then recompute any bet made under it with the Verify button in My bets, or any HMAC tool.</li>
+          <li>When you rotate your seeds (Seed Setting), the old server seed is revealed. Check that SHA-256(revealed seed) equals the hash shown before, then recompute any bet made under it with the Verify button in My bets, or any HMAC tool.</li>
         </ol>
       </div>
       <div style={{ background: "#0c0a09", borderRadius: 12, padding: "12px 14px", fontSize: 12.5, wordBreak: "break-all", display: "grid", gap: 4 }}>
@@ -100,9 +97,7 @@ export default function LimboGame({ onBalance }: { onBalance: (n: number) => voi
   const [balance, setBalanceLocal] = useState<number | null>(null);
   const [limits, setLimits] = useState<Limits>({ minStake: 10, maxStake: 1000, maxPayout: 10000 });
   const [history, setHistory] = useState<Bet[]>([]);
-  const [seeds, setSeeds] = useState<Seeds | null>(null);
-  const [clientSeedDraft, setClientSeedDraft] = useState("");
-  const [seedMsg, setSeedMsg] = useState("");
+  const [seedOpen, setSeedOpen] = useState(false);
 
   const [stake, setStake] = useState("50");
   const [targetCents, setTargetCents] = useState(200);
@@ -159,13 +154,8 @@ export default function LimboGame({ onBalance }: { onBalance: (n: number) => voi
     }
   }, [api, applyBalance]);
 
-  const loadSeeds = useCallback(async () => {
-    const { res, data } = await api("/api/wager/seeds");
-    if (res.ok) { setSeeds(data as Seeds); setClientSeedDraft((data as Seeds).clientSeed); }
-  }, [api]);
-
   useEffect(() => { setToken(localStorage.getItem("blaze_token")); }, []);
-  useEffect(() => { if (token) { void loadHistory(); void loadSeeds(); } }, [token, loadHistory, loadSeeds]);
+  useEffect(() => { if (token) { void loadHistory(); } }, [token, loadHistory]);
 
   // Keep the payout / chance text fields in step with the target whenever
   // the change did not come from the field being typed in.
@@ -230,7 +220,7 @@ export default function LimboGame({ onBalance }: { onBalance: (n: number) => voi
         const win = out.bet.state === "cashed_out";
         setLastRoll({ rollCents: rollC, targetCents: out.bet.params?.targetCents ?? targetCents, win, payout: out.bet.payout, stake: out.bet.stake });
         if (win) sfx.cashout(); else sfx.crash();
-        void loadHistory(); void loadSeeds();
+        void loadHistory();
       }
     } catch { stopScramble(lastRoll?.rollCents ?? 100); setError("Network problem — tap again to retry safely"); }
     setBusy(false);
@@ -278,24 +268,10 @@ export default function LimboGame({ onBalance }: { onBalance: (n: number) => voi
       void loadHistory();
       await new Promise((r) => setTimeout(r, 450));
     }
-    void loadHistory(); void loadSeeds();
+    void loadHistory();
   }
 
-  // ----- seeds -----
-  async function rotateSeeds() {
-    setSeedMsg("");
-    const { res, data } = await api("/api/wager/seeds/rotate", { method: "POST", body: JSON.stringify({}) });
-    if (!res.ok) { setSeedMsg(data.error || "Could not rotate seeds"); return; }
-    setSeedMsg("Seeds rotated — the old server seed is now revealed below.");
-    void loadSeeds();
-  }
-  async function saveClientSeed() {
-    setSeedMsg("");
-    const { res, data } = await api("/api/wager/client-seed", { method: "POST", body: JSON.stringify({ clientSeed: clientSeedDraft }) });
-    if (!res.ok) { setSeedMsg(data.error || "Could not save client seed"); return; }
-    setSeedMsg(data.rotated ? "Client seed saved — the server seed rotated too, and the old one is revealed below." : "Client seed saved.");
-    void loadSeeds();
-  }
+  // ----- seeds: handled by the shared Seed Setting sheet (Part 34) -----
 
   // ----- verification -----
   async function verifyBet(b: Bet) {
@@ -616,7 +592,7 @@ export default function LimboGame({ onBalance }: { onBalance: (n: number) => voi
             <div><b style={{ color: "#fafaf9" }}>Bet details</b> — stake {selectedBet.stake} pts · target {((selectedBet.params?.targetCents ?? 0) / 100).toFixed(2)}× · roll {(selectedBet.result?.roll ?? 0).toFixed(2)}× · payout {selectedBet.payout} pts</div>
             <div>Nonce: {selectedBet.nonce ?? "—"} · Client seed: <code>{selectedBet.clientSeed ?? "—"}</code></div>
             <div>Server seed hash (published before the bet): <code>{selectedBet.serverSeedHash}</code></div>
-            <div>Server seed: {selectedBet.revealedServerSeed ? <code>{selectedBet.revealedServerSeed}</code> : "still secret — rotate your seeds in Settings to reveal it, then verify this bet"}</div>
+            <div>Server seed: {selectedBet.revealedServerSeed ? <code>{selectedBet.revealedServerSeed}</code> : "still secret — rotate your seeds in Seed Setting to reveal it, then verify this bet"}</div>
             {selectedBet.revealedServerSeed && (
               <button type="button" onClick={() => void verifyBet(selectedBet)} style={{ justifySelf: "start", background: "#f97316", color: "#1c0a00", border: 0, borderRadius: 9, padding: "7px 14px", fontWeight: 900, cursor: "pointer", marginTop: 2 }}>Verify this bet</button>
             )}
@@ -626,6 +602,16 @@ export default function LimboGame({ onBalance }: { onBalance: (n: number) => voi
       </div>
 
       {fairnessCard}
+
+      {/* ----- seed setting: visible entry point + shared sheet (Part 34) ----- */}
+      <button type="button" onClick={() => setSeedOpen(true)} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", boxSizing: "border-box", background: "#1c1917", border: "1px solid #292524", borderRadius: 14, padding: "14px 16px", cursor: "pointer", color: "#fafaf9", fontFamily: "inherit", textAlign: "left" }}>
+        <span>
+          <span style={{ display: "block", fontWeight: 800, fontSize: 15 }}>🌱 Seed Setting</span>
+          <span style={{ display: "block", color: "#a8a29e", fontSize: 12.5, marginTop: 2 }}>Server seed hash · client seed · nonce — set new seeds any time</span>
+        </span>
+        <span aria-hidden="true" style={{ fontSize: 18, color: "#a8a29e" }}>›</span>
+      </button>
+      <SeedSettingSheet token={token} open={seedOpen} onClose={() => setSeedOpen(false)} onRotated={() => { void loadHistory(); }} />
 
       {/* ----- settings sheet ----- */}
       {sheet && (
@@ -667,19 +653,13 @@ export default function LimboGame({ onBalance }: { onBalance: (n: number) => voi
             </div>
 
             <div style={{ color: "#a8a29e", fontSize: 12, fontWeight: 800, margin: "16px 0 8px" }}>SEED</div>
-            <div style={{ background: "#0c0a09", borderRadius: 12, padding: "12px 14px", display: "grid", gap: 8, fontSize: 12.5, wordBreak: "break-all" }}>
-              <div>Active server seed hash: <code style={{ color: "#d6d3d1" }}>{seeds?.serverSeedHash ?? "…"}</code></div>
-              <div>Next nonce: <b>{seeds?.nextNonce ?? "—"}</b> (setting new seeds resets the bet count to zero)</div>
-              <label style={{ fontSize: 13, fontWeight: 800, color: "#fafaf9" }}>Client seed</label>
-              <div style={{ display: "flex", gap: 6 }}>
-                <input style={{ ...input, flex: 1 }} value={clientSeedDraft} onChange={(e) => setClientSeedDraft(e.target.value)} aria-label="Client seed" maxLength={64} />
-                <button type="button" onClick={() => void saveClientSeed()} style={{ background: "#292524", color: "#fafaf9", border: 0, borderRadius: 10, padding: "0 14px", fontWeight: 900, cursor: "pointer" }}>Save</button>
-              </div>
-              <button type="button" onClick={() => void rotateSeeds()} style={{ background: "#f97316", color: "#1c0a00", border: 0, borderRadius: 10, padding: "10px 0", fontWeight: 900, cursor: "pointer" }}>Use New Seeds (rotate)</button>
-              {seeds?.lastRevealed?.serverSeed && (
-                <div>Last revealed server seed: <code style={{ color: "#d6d3d1" }}>{seeds.lastRevealed.serverSeed}</code> ({seeds.lastRevealed.bets} bets under it) — verify those bets in My bets.</div>
-              )}
-              {seedMsg && <div style={{ fontWeight: 700, color: "#facc15" }}>{seedMsg}</div>}
+            <div style={{ background: "#0c0a09", borderRadius: 12, padding: "4px 14px" }}>
+              <button type="button" onClick={() => { setSheet(false); setSeedOpen(true); }} style={{ all: "unset", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", fontWeight: 800, padding: "10px 0" }}>
+                <span>🌱 Seed Setting</span><span aria-hidden="true">›</span>
+              </button>
+              <p style={{ color: "#a8a29e", fontSize: 12.5, lineHeight: 1.55, margin: "0 0 10px" }}>
+                Your server seed hash and next nonce, a new client seed, or fresh seeds — rotating reveals the old server seed so past bets stay verifiable.
+              </p>
             </div>
 
             <div style={{ color: "#a8a29e", fontSize: 12, fontWeight: 800, margin: "16px 0 8px" }}>GAME</div>
