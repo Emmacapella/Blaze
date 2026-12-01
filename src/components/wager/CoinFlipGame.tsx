@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { setSfxEnabled, sfx } from "@/lib/sfx";
+import SeedSettingSheet from "@/components/wager/SeedSetting";
 
 // Coin Flip screen — SERIES staking game (BC.Game CoinFlip model). DISPLAY
 // ONLY: every flip is resolved on the server from the bet's stored seed +
@@ -88,6 +89,7 @@ export default function CoinFlipGame({ onBalance }: { onBalance: (n: number) => 
   const [flipping, setFlipping] = useState(false);
   const [lastChoice, setLastChoice] = useState<Side>("heads");
   const [sheet, setSheet] = useState(false);
+  const [seedOpen, setSeedOpen] = useState(false);
   const [topic, setTopic] = useState<string | null>(null);
   const [statsOpen, setStatsOpen] = useState(false);
   const [statsSince, setStatsSince] = useState(() => Date.now());
@@ -404,7 +406,11 @@ export default function CoinFlipGame({ onBalance }: { onBalance: (n: number) => 
           ↻ Rotate seeds{live ? " (finish your series first)" : ""}
         </button>
         {seedMsg && <div style={{ color: "#d6d3d1", fontSize: 13, marginTop: 10 }}>{seedMsg}</div>}
+        <button type="button" onClick={() => setSeedOpen(true)} style={{ width: "100%", background: "rgba(34,197,94,0.12)", color: "#86efac", border: "1px solid rgba(34,197,94,0.4)", borderRadius: 11, padding: 12, fontWeight: 900, cursor: "pointer", marginTop: 10 }}>
+          🌱 Seed Setting
+        </button>
       </div>
+      <SeedSettingSheet token={token} open={seedOpen} onClose={() => setSeedOpen(false)} onRotated={() => { void loadAll(); }} />
 
       {/* ----- my bets ----- */}
       <div style={{ background: "#1c1917", border: "1px solid #292524", borderRadius: 18, padding: 18, marginTop: 14 }}>
