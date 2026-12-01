@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { setSfxEnabled, sfx } from "../../lib/sfx";
+import SeedSettingSheet from "./SeedSetting";
 
 // Classic Dice screen — BC.Game layout, Blaze maths. DISPLAY ONLY: every
 // roll, payout and balance is decided by the server (POST /api/wager/bet,
@@ -23,11 +24,15 @@ type DiceBet = {
   result: { roll?: number; mode?: string; chance?: number; target?: number; payoutMultiplier?: number; win?: boolean } | null;
   createdAt: string; settledAt: string | null;
 };
-type SeedsInfo = {
-  serverSeedHash: string; clientSeed: string; nextNonce: number;
-  lastRevealed: { serverSeed: string | null; serverSeedHash: string; clientSeed: string; bets: number } | null;
-};
 type Limits = { minStake: number; maxStake: number; maxPayout: number };
+// My bets windowing (Emmanuel, 1 Dec 2026): at most the last 20 bets, in a
+// scroll box showing exactly 15 rows. Rows are fixed-height, single-line
+// and flexShrink 0, so the visible count is pure arithmetic —
+// 15 x 56 + 14 x 8 = 952px — identical at phone and desktop widths.
+const MY_BETS_MAX = 20;
+const MY_BETS_VISIBLE = 15;
+const BET_ROW_H = 56;
+const BET_ROW_GAP = 8;
 type LastResult = { roll: number; win: boolean; payout: number; stake: number; multiplier: number; mode: string; target: number };
 
 const MIN_CHANCE = 1;
@@ -55,7 +60,7 @@ function FairnessContent() {
     <div style={{ color: "#d6d3d1", fontSize: 14, lineHeight: 1.65, marginTop: 12, display: "grid", gap: 12 }}>
       <p style={{ margin: 0 }}>
         Yes. Every roll is decided from a seed pair <b style={{ color: "#fafaf9" }}>before you bet</b>: the hash of the
-        server seed is shown in the Seeds panel below before you play, and the roll follows from the seeds by a
+        server seed is shown in Seed Setting before you play, and the roll follows from the seeds by a
         public formula. Blaze cannot change a roll after your bet is placed.
       </p>
       <div>
@@ -64,7 +69,7 @@ function FairnessContent() {
           <li>Your account has an active seed pair: a secret server seed (only its SHA-256 hash is shown) and a client seed you can change. Each bet uses the pair with a nonce that counts up 0, 1, 2, …</li>
           <li>The roll is HMAC-SHA256(server seed, client seed + &quot;:&quot; + nonce). Take the first 8 hex digits as a number ÷ 2<sup>32</sup> × 10001, rounded down, ÷ 100 — a roll from 0.00 to 100.00.</li>
           <li>The payout is 97 ÷ your win chance — the 97 is the house edge (3%). Roll Under T wins when the roll is below T; Roll Over T wins when it is above T; landing exactly on T loses.</li>
-          <li>When you rotate your seeds (Seeds panel below), the old server seed is revealed. Check that SHA-256(revealed seed) equals the hash shown before, then recompute any roll from that pair yourself — every bet in My bets carries its nonce and client seed, and a Verify button appears once its seed is revealed.</li>
+          <li>When you rotate your seeds (Seed Setting), the old server seed is revealed. Check that SHA-256(revealed seed) equals the hash shown before, then recompute any roll from that pair yourself — every bet in My bets carries its nonce and client seed, and a Verify button appears once its seed is revealed.</li>
         </ol>
       </div>
       <div style={{ background: "#0c0a09", borderRadius: 12, padding: "12px 14px", fontSize: 12.5, wordBreak: "break-all", display: "grid", gap: 4 }}>
@@ -99,9 +104,7 @@ export default function DiceGame({ onBalance }: { onBalance: (n: number) => void
   const [token, setToken] = useState<string | null>(null);
   const [history, setHistory] = useState<DiceBet[]>([]);
   const [limits, setLimits] = useState<Limits>({ minStake: 10, maxStake: 1000, maxPayout: 10000 });
-  const [seeds, setSeeds] = useState<SeedsInfo | null>(null);
-  const [clientSeedInput, setClientSeedInput] = useState("");
-  const [seedMsg, setSeedMsg] = useState("");
+  const [seedOpen, setSeedOpen] = useState(false);
   const [mode, setMode] = useState<"under" | "over">("under");
   const [chance, setChance] = useState(50);
   const [stake, setStake] = useState("50");
@@ -128,6 +131,8 @@ export default function DiceGame({ onBalance }: { onBalance: (n: number) => void
   const [showAdv, setShowAdv] = useState(false);
   const autoRun = useRef<{ stop: boolean } | null>(null);
 
+  const myBets = history.slice(0, MY_BETS_MAX);
+  const selectedBet = myBets.find((b) => b.id === openBet) ?? null;
   const target = targetFor(mode, chance);
   const pCents = payoutCents(chance);
   const stakeNum = Math.floor(Number(stake)) || 0;
@@ -148,13 +153,8 @@ export default function DiceGame({ onBalance }: { onBalance: (n: number) => void
     }
   }, [api, onBalance]);
 
-  const loadSeeds = useCallback(async () => {
-    const { res, data } = await api("/api/wager/seeds");
-    if (res.ok) { setSeeds(data as SeedsInfo); setClientSeedInput((data as SeedsInfo).clientSeed); }
-  }, [api]);
-
   useEffect(() => { setToken(localStorage.getItem("blaze_token")); }, []);
-  useEffect(() => { if (token) { void loadHistory(); void loadSeeds(); } }, [token, loadHistory, loadSeeds]);
+  useEffect(() => { if (token) { void loadHistory(); } }, [token, loadHistory]);
 
   const placeBet = useCallback(async (stakeValue: number, useMode: "under" | "over", useChance: number): Promise<{ bet: DiceBet; balance: number } | { error: string }> => {
     const { res, data } = await api("/api/wager/bet", {
@@ -190,10 +190,9 @@ export default function DiceGame({ onBalance }: { onBalance: (n: number) => void
       applyResult(out.bet, stakeNum);
       if (typeof out.balance === "number") onBalance(out.balance);
       await loadHistory();
-      void loadSeeds();
     } catch { setError("Bet failed — check your connection and try again."); }
     finally { setBusy(false); }
-  }, [busy, autoOn, token, stakeNum, limits, mode, chance, placeBet, applyResult, onBalance, loadHistory, loadSeeds]);
+  }, [busy, autoOn, token, stakeNum, limits, mode, chance, placeBet, applyResult, onBalance, loadHistory]);
 
   // ----- auto bet (client-orchestrated over the normal bet endpoint) -----
   const stopAuto = useCallback((msg: string) => {
@@ -250,8 +249,7 @@ export default function DiceGame({ onBalance }: { onBalance: (n: number) => void
     autoRun.current = null;
     setAutoOn(false);
     void loadHistory();
-    void loadSeeds();
-  }, [autoOn, busy, token, autoCfg, limits, mode, chance, placeBet, applyResult, onBalance, loadHistory, loadSeeds]);
+  }, [autoOn, busy, token, autoCfg, limits, mode, chance, placeBet, applyResult, onBalance, loadHistory]);
 
   useEffect(() => () => { if (autoRun.current) autoRun.current.stop = true; }, []);
 
@@ -287,21 +285,6 @@ export default function DiceGame({ onBalance }: { onBalance: (n: number) => void
     setChance(clampChance(Math.round(97 / nextVal)));
   };
 
-  const rotateSeeds = async () => {
-    setSeedMsg("");
-    const { res, data } = await api("/api/wager/seeds/rotate", { method: "POST", body: JSON.stringify({}) });
-    if (!res.ok) { setSeedMsg((data as { error?: string }).error ?? "Could not rotate seeds."); return; }
-    setSeedMsg("Seeds rotated — the old server seed is now revealed below, so past bets under it can be verified.");
-    await loadSeeds();
-    await loadHistory();
-  };
-  const saveClientSeed = async () => {
-    setSeedMsg("");
-    const { res, data } = await api("/api/wager/client-seed", { method: "POST", body: JSON.stringify({ clientSeed: clientSeedInput }) });
-    if (!res.ok) { setSeedMsg((data as { error?: string }).error ?? "Could not set client seed."); return; }
-    setSeedMsg("Client seed updated.");
-    await loadSeeds();
-  };
   const verifyBet = async (b: DiceBet) => {
     if (!b.revealedServerSeed || b.clientSeed == null || b.nonce == null || !b.result?.roll) return;
     const [hash, roll] = await Promise.all([sha256HexStr(b.revealedServerSeed), rollFromSeed(b.revealedServerSeed, b.clientSeed, b.nonce)]);
@@ -499,70 +482,69 @@ export default function DiceGame({ onBalance }: { onBalance: (n: number) => void
         </div>
       </div>
 
-      {/* ---------- my bets ---------- */}
+      {/* ----- my bets: last 20, 15 visible in a scroll box (BC.Game table) ----- */}
       <div style={card}>
-        <h3 style={{ margin: "0 0 10px" }}>My bets</h3>
+        <h3 style={{ margin: "0 0 4px", fontSize: 16 }}>My bets</h3>
+        <div style={{ color: "#a8a29e", fontSize: 12, marginBottom: 10 }}>Your last {MY_BETS_MAX} Dice bets — tap a bet for its fairness details.</div>
+        <div style={{ display: "flex", alignItems: "center", padding: "0 14px", marginBottom: 6, color: "#a8a29e", fontSize: 12, fontWeight: 800 }} aria-hidden="true">
+          <span style={{ flex: 1.2 }}>Game</span>
+          <span style={{ flex: 1, textAlign: "center" }}>Multiplier</span>
+          <span style={{ flex: 1, textAlign: "right" }}>Profit</span>
+        </div>
         {!token && <div style={{ color: "#a8a29e" }}>Sign in to see your Dice bets.</div>}
-        {token && history.length === 0 && <div style={{ color: "#a8a29e" }}>No bets yet.</div>}
-        <div style={{ display: "grid", gap: 6 }}>
-          {history.map((b) => {
-            const r = b.result;
-            const mult = r?.payoutMultiplier ?? null;
+        {token && myBets.length === 0 && <div style={{ color: "#a8a29e" }}>No bets yet.</div>}
+        <div style={{ display: "flex", flexDirection: "column", gap: BET_ROW_GAP, maxHeight: MY_BETS_VISIBLE * BET_ROW_H + (MY_BETS_VISIBLE - 1) * BET_ROW_GAP, overflowY: "auto" }} role="list" aria-label="My last 20 bets">
+          {myBets.map((b) => {
+            const profit = b.payout - b.stake;
             return (
-              <div key={b.id} style={{ background: "#0c0a09", borderRadius: 10, padding: "8px 12px" }}>
-                <button type="button" onClick={() => setOpenBet(openBet === b.id ? null : b.id)} aria-expanded={openBet === b.id} style={{ all: "unset", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", fontWeight: 800, gap: 8, flexWrap: "wrap" }}>
-                  <span>{r ? `🎲 ${r.roll?.toFixed(2)}` : "🎲 …"} <span style={{ color: "#a8a29e", fontWeight: 700 }}>{r ? `${r.mode === "over" ? "Over" : "Under"} ${r.target}` : ""}</span></span>
-                  <span style={{ color: "#a8a29e", fontSize: 12.5 }}>{mult ? `${mult.toFixed(2)}×` : ""}</span>
-                  <span style={{ fontSize: 13 }}>{b.stake} pts</span>
-                  <span style={{ color: b.state === "cashed_out" ? "#4ade80" : b.state === "busted" ? "#fb7185" : "#fafaf9" }}>{b.state === "cashed_out" ? `+${b.payout}` : b.state === "busted" ? `-${b.stake}` : b.state}</span>
-                </button>
-                {openBet === b.id && (
-                  <div style={{ fontSize: 12, color: "#d6d3d1", marginTop: 8, display: "grid", gap: 4, wordBreak: "break-all" }}>
-                    <div>Roll: <b>{r?.roll?.toFixed(2)}</b> · {r?.mode === "over" ? "Roll Over" : "Roll Under"} {r?.target} · Chance {r?.chance}% · Payout {mult?.toFixed(2)}×</div>
-                    <div>Nonce: <code>{b.nonce ?? "—"}</code> · Client seed: <code>{b.clientSeed ?? "—"}</code></div>
-                    <div>Server seed hash (published before the bet): <code>{b.serverSeedHash}</code></div>
-                    <div>Server seed: {b.revealedServerSeed ? <code>{b.revealedServerSeed}</code> : "hidden until you rotate your seeds below"}</div>
-                    {b.revealedServerSeed && <button type="button" onClick={() => void verifyBet(b)} style={{ justifySelf: "start", background: "#f97316", color: "#1c0a00", border: 0, borderRadius: 9, padding: "7px 14px", fontWeight: 900, cursor: "pointer", marginTop: 2 }}>Verify this bet</button>}
-                    {verifyOut[b.id] && <div style={{ fontWeight: 700 }}>{verifyOut[b.id]}</div>}
-                    <div style={{ color: "#a8a29e" }}>{new Date(b.createdAt).toLocaleString()}</div>
-                  </div>
-                )}
-              </div>
+              <button key={b.id} type="button" role="listitem" onClick={() => setOpenBet(openBet === b.id ? null : b.id)} aria-expanded={openBet === b.id}
+                style={{ flex: `0 0 ${BET_ROW_H}px`, height: BET_ROW_H, boxSizing: "border-box", display: "flex", alignItems: "center", padding: "0 14px", background: "#0c0a09", border: openBet === b.id ? "1px solid #f97316" : "1px solid transparent", borderRadius: 14, cursor: "pointer", color: "#fafaf9", fontFamily: "inherit", textAlign: "left", width: "100%" }}>
+                <span style={{ flex: 1.2, display: "flex", alignItems: "center", gap: 9, minWidth: 0 }}>
+                  <span aria-hidden="true" style={{ flexShrink: 0, width: 32, height: 32, borderRadius: 9, background: "#292524", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 16 }}>🎲</span>
+                  <span style={{ fontWeight: 800, fontSize: 14.5, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>Dice</span>
+                </span>
+                <span style={{ flex: 1, textAlign: "center", fontWeight: 800, fontSize: 14.5, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
+                  {b.state === "placed" ? "…" : `${(b.result?.payoutMultiplier ?? 0).toFixed(2)}×`}
+                </span>
+                <span style={{ flex: 1, textAlign: "right", fontWeight: 800, fontSize: 14.5, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums", color: b.state === "cashed_out" ? "#22c55e" : "#d6d3d1" }}>
+                  {b.state === "placed" ? "open" : b.state === "cashed_out" ? `+${profit.toLocaleString()} pts` : `\u2212${b.stake.toLocaleString()} pts`}
+                </span>
+              </button>
             );
           })}
         </div>
+        {selectedBet && (
+          <div style={{ fontSize: 12, color: "#d6d3d1", marginTop: 12, display: "grid", gap: 3, wordBreak: "break-all", background: "#0c0a09", borderRadius: 12, padding: "10px 12px" }}>
+            <div><b style={{ color: "#fafaf9" }}>Bet details</b> — stake {selectedBet.stake} pts · roll {(selectedBet.result?.roll ?? 0).toFixed(2)} · {selectedBet.result?.mode === "over" ? "Roll Over" : "Roll Under"} {selectedBet.result?.target} · chance {selectedBet.result?.chance}% · payout {selectedBet.payout} pts</div>
+            <div>Nonce: {selectedBet.nonce ?? "—"} · Client seed: <code>{selectedBet.clientSeed ?? "—"}</code></div>
+            <div>Server seed hash (published before the bet): <code>{selectedBet.serverSeedHash}</code></div>
+            <div>Server seed: {selectedBet.revealedServerSeed ? <code>{selectedBet.revealedServerSeed}</code> : "still secret — rotate your seeds in Seed Setting to reveal it, then verify this bet"}</div>
+            {selectedBet.revealedServerSeed && (
+              <button type="button" onClick={() => void verifyBet(selectedBet)} style={{ justifySelf: "start", background: "#f97316", color: "#1c0a00", border: 0, borderRadius: 9, padding: "7px 14px", fontWeight: 900, cursor: "pointer", marginTop: 2 }}>Verify this bet</button>
+            )}
+            {verifyOut[selectedBet.id] && <div style={{ fontWeight: 700 }}>{verifyOut[selectedBet.id]}</div>}
+            <div style={{ color: "#a8a29e" }}>{new Date(selectedBet.createdAt).toLocaleString()}</div>
+          </div>
+        )}
       </div>
 
-      {/* ---------- seeds panel ---------- */}
-      {token && (
-        <div style={card}>
-          <h3 style={{ margin: "0 0 6px" }}>Your seeds — provably fair</h3>
-          <p style={{ color: "#a8a29e", fontSize: 13, margin: "0 0 12px" }}>Your next roll is locked to this seed pair. The server seed stays secret (only its hash is shown) until you rotate — then it is revealed and every bet under it can be re-checked.</p>
-          <div style={{ display: "grid", gap: 6, fontSize: 12.5, wordBreak: "break-all" }}>
-            <div>Server seed hash: <code>{seeds?.serverSeedHash ?? "…"}</code></div>
-            <div>Next nonce: <code>{seeds?.nextNonce ?? "…"}</code></div>
-          </div>
-          <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
-            <input style={{ ...input, flex: "2 1 200px", width: "auto" }} value={clientSeedInput} onChange={(e) => setClientSeedInput(e.target.value)} aria-label="Client seed" placeholder="Client seed" />
-            <button type="button" onClick={() => void saveClientSeed()} style={{ ...smallBtn, background: "#f97316", color: "#1c0a00", fontWeight: 900 }}>Save client seed</button>
-            <button type="button" onClick={() => void rotateSeeds()} style={smallBtn}>Rotate seeds (reveal old)</button>
-          </div>
-          {seedMsg && <div style={{ fontSize: 12.5, marginTop: 8, fontWeight: 700 }}>{seedMsg}</div>}
-          {seeds?.lastRevealed?.serverSeed && (
-            <div style={{ fontSize: 12, color: "#d6d3d1", marginTop: 10, wordBreak: "break-all" }}>
-              Last revealed server seed: <code>{seeds.lastRevealed.serverSeed}</code> (hash <code>{seeds.lastRevealed.serverSeedHash}</code>, {seeds.lastRevealed.bets} bets)
-            </div>
-          )}
-          <button type="button" onClick={() => setShowFair(!showFair)} aria-expanded={showFair} style={{ ...smallBtn, marginTop: 12 }}>{showFair ? "Hide" : "How"} fairness works {showFair ? "▾" : "›"}</button>
-          {showFair && <FairnessContent />}
-        </div>
-      )}
-      {!token && (
-        <div style={card}>
-          <h3 style={{ margin: "0 0 6px" }}>Provably fair</h3>
-          <FairnessContent />
-        </div>
-      )}
+      {/* ---------- fairness card ---------- */}
+      <div style={card}>
+        <h3 style={{ margin: "0 0 6px" }}>Provably fair</h3>
+        <p style={{ color: "#a8a29e", fontSize: 13, margin: "0 0 4px" }}>Every roll is locked to a seed pair whose server-seed hash was published before the bet. Rotate your seeds in Seed Setting to reveal the old server seed, then re-check any bet under it.</p>
+        <button type="button" onClick={() => setShowFair(!showFair)} aria-expanded={showFair} style={{ ...smallBtn, marginTop: 8 }}>{showFair ? "Hide" : "How"} fairness works {showFair ? "▾" : "›"}</button>
+        {showFair && <FairnessContent />}
+      </div>
+
+      {/* ----- seed setting: visible entry point + shared sheet (Part 34) ----- */}
+      <button type="button" onClick={() => setSeedOpen(true)} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", boxSizing: "border-box", background: "#1c1917", border: "1px solid #292524", borderRadius: 14, padding: "14px 16px", cursor: "pointer", color: "#fafaf9", fontFamily: "inherit", textAlign: "left" }}>
+        <span>
+          <span style={{ display: "block", fontWeight: 800, fontSize: 15 }}>🌱 Seed Setting</span>
+          <span style={{ display: "block", color: "#a8a29e", fontSize: 12.5, marginTop: 2 }}>Server seed hash · client seed · nonce — set new seeds any time</span>
+        </span>
+        <span aria-hidden="true" style={{ fontSize: 18, color: "#a8a29e" }}>›</span>
+      </button>
+      <SeedSettingSheet token={token} open={seedOpen} onClose={() => setSeedOpen(false)} onRotated={() => { void loadHistory(); }} />
 
       {/* ---------- settings sheet ---------- */}
       {sheet && (

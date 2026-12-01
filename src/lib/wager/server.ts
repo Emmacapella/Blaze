@@ -5,9 +5,9 @@ import { pointsSummary, userFromToken } from "@/lib/accounts";
 import { newDefaultClientSeed, newServerSeed, rFor, sha256Hex } from "./fair";
 import { payoutFor, planCrash, planFromCrashCents, resolveCrash } from "./crash";
 import { isLimboWin, limboResultCents, MAX_TARGET_CENTS, MIN_TARGET_CENTS } from "./limbo";
-import { diceOutcome, isDiceChance, type DiceMode } from "./dice";
 import { flipFor, isCoinSide, liveState, seriesMultiplierCents, type CoinFlipLive, type CoinSide, type FlipRecord } from "./coinflip";
 import { countHits, drawFor, isKenoRisk, kenoPayout, multiplierCents as kenoMultiplierCents, validPicks } from "./keno";
+import { diceOutcome, isDiceChance, type DiceMode } from "./dice";
 import { isHashDiceWin, rollFor as hashDiceRollFor, winCountFor, MAX_PAYOUT_CENTS as HD_MAX_CENTS, MIN_PAYOUT_CENTS as HD_MIN_CENTS } from "./hashdice";
 import { initialState, isMinesCount, liveView, stateAfterSafePick, TILES, type MinesLive, type MinesState } from "./mines";
 import { buildRound, phaseAt, type CrashRound } from "./rounds";
@@ -117,6 +117,42 @@ export async function ensureSeeds(svc: SupabaseClient, userId: string): Promise<
 export function freshSeedPair(): { seed: string; hash: string } {
   const seed = newServerSeed();
   return { seed, hash: sha256Hex(seed) };
+}
+
+export type NextSeedCommit = { seed: string; hash: string };
+
+/**
+ * The pre-committed NEXT server seed for the player's active pair
+ * (migration-015). Generated once, stored on the active row, and consumed by
+ * the next rotation — so the next-hash shown in the Seed Setting sheet is the
+ * hash of the seed that will actually be used. Returns null when the columns
+ * are unavailable (migration not run yet) so callers fall back to a fresh
+ * pair and rotation keeps working exactly as before.
+ */
+export async function ensureNextSeed(svc: SupabaseClient, userId: string): Promise<NextSeedCommit | null> {
+  try {
+    const read = () =>
+      svc.from("user_seeds").select("next_server_seed, next_server_seed_hash")
+        .eq("user_id", userId).eq("active", true).maybeSingle();
+    const first = await read();
+    if (first.error) return null;
+    if (first.data?.next_server_seed && first.data?.next_server_seed_hash) {
+      return { seed: first.data.next_server_seed as string, hash: first.data.next_server_seed_hash as string };
+    }
+    const { seed, hash } = freshSeedPair();
+    // Only fill a still-empty slot: a concurrent request's commit wins.
+    const upd = await svc.from("user_seeds")
+      .update({ next_server_seed: seed, next_server_seed_hash: hash })
+      .eq("user_id", userId).eq("active", true).is("next_server_seed", null);
+    if (upd.error) return null;
+    const again = await read();
+    if (again.data?.next_server_seed && again.data?.next_server_seed_hash) {
+      return { seed: again.data.next_server_seed as string, hash: again.data.next_server_seed_hash as string };
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 // ---------- Bets ----------
