@@ -7,7 +7,7 @@ import { MAX_PAYOUT_CENTS as HD_MAX_CENTS, MIN_PAYOUT_CENTS as HD_MIN_CENTS, isH
 import { isKenoRisk, validPicks } from "@/lib/wager/keno";
 import { isTowerDifficulty } from "@/lib/wager/tower";
 import {
-  LIVE_GAMES, WAGER_GAMES, advanceBet, availableBalance, betView, ensureRounds, ensureSeeds, readJson, rpcError, wagerGuard,
+  LIVE_GAMES, WAGER_GAMES, advanceBet, availableBalance, betView, ensureDoubleRounds, ensureRounds, ensureSeeds, readJson, rpcError, wagerGuard,
   type BetRow, type WagerGame,
 } from "@/lib/wager/server";
 
@@ -150,7 +150,42 @@ export async function POST(req: Request) {
     params.choice = p.choice;
   }
 
+  if (game === "double") {
+    const p = (body.params ?? {}) as Record<string, unknown>;
+    if (p.color !== "red" && p.color !== "black" && p.color !== "diamond") {
+      return NextResponse.json({ error: "Pick red, black or diamond" }, { status: 400 });
+    }
+    params.color = p.color;
+  }
+
   await ensureSeeds(svc, user.id);
+
+  // Double bets land on the CURRENTLY OPEN shared round only (no
+  // next-round queue): place_double_bet() resolves that round, debits
+  // and inserts atomically; one open bet per player per round.
+  if (game === "double") {
+    await ensureDoubleRounds(svc);
+    const { data, error } = await svc.rpc("place_double_bet", {
+      p_user: user.id, p_stake: stake, p_idem: idem, p_params: params,
+    });
+    if (error || !data) return rpcError(error?.message);
+    const out = data as { status: "created" | "replayed" | "active_exists"; bet: BetRow; round: number | null };
+    if (out.status === "active_exists") {
+      return NextResponse.json(
+        { error: "You already have a bet on that round", bet: betView(out.bet), round: out.round, balance: await availableBalance(svc, user.id) },
+        { status: 409 },
+      );
+    }
+    const settledBet = out.status === "replayed"
+      ? await advanceBet(svc, out.bet, settings, { nowMs: arrivedAt })
+      : out.bet;
+    return NextResponse.json({
+      bet: betView(settledBet),
+      round: out.round,
+      balance: await availableBalance(svc, user.id),
+      serverNow: Date.now(),
+    });
+  }
 
   // Crash bets land on the SHARED round schedule: the place_crash_bet()
   // function resolves the bettable round, debits and inserts atomically.
