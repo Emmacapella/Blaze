@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { setSfxEnabled, sfx } from "../../lib/sfx";
+import SeedSettingSheet from "./SeedSetting";
 
 // Keno screen (Part 30) — BC.Game layout, Blaze maths (3% edge).
 // DISPLAY ONLY: every draw is made and settled on the server inside
@@ -171,6 +172,7 @@ export default function KenoGame({ onBalance }: { onBalance: (n: number) => void
 
   const [showFair, setShowFair] = useState(false);
   const [sheet, setSheet] = useState(false);
+  const [seedSheetOpen, setSeedSheetOpen] = useState(false);
   const [topic, setTopic] = useState<string | null>(null);
   const [statsOpen, setStatsOpen] = useState(false);
   const [statsSince, setStatsSince] = useState(() => Date.now());
@@ -737,6 +739,9 @@ export default function KenoGame({ onBalance }: { onBalance: (n: number) => void
             </div>
 
             <div style={{ color: "#a8a29e", fontSize: 12, fontWeight: 800, margin: "16px 0 8px" }}>SEED</div>
+            <button type="button" onClick={() => setSeedSheetOpen(true)} style={{ all: "unset", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", boxSizing: "border-box", background: "#0c0a09", borderRadius: 12, padding: "14px", fontWeight: 800, color: "#fafaf9", marginBottom: 8 }}>
+              <span>🌱 Seed Setting</span><span aria-hidden="true">›</span>
+            </button>
             <div style={{ background: "#0c0a09", borderRadius: 12, padding: "12px 14px", display: "grid", gap: 8, fontSize: 12.5, wordBreak: "break-all" }}>
               <div>Active server seed hash: <code style={{ color: "#d6d3d1" }}>{seeds?.serverSeedHash ?? "…"}</code></div>
               <div>Next nonce: <b>{seeds?.nextNonce ?? "—"}</b> (setting new seeds resets the bet count to zero)</div>
@@ -775,6 +780,9 @@ export default function KenoGame({ onBalance }: { onBalance: (n: number) => void
           </div>
         </div>
       )}
+
+      {/* ----- seed setting sheet (shared component, Part 34) ----- */}
+      <SeedSettingSheet token={token ?? ""} open={seedSheetOpen} onClose={() => setSeedSheetOpen(false)} onRotated={() => { void loadSeeds(); }} />
 
       {/* ----- live stats popup ----- */}
       {statsOpen && (
