@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { setSfxEnabled, sfx } from "@/lib/sfx";
+import SeedSettingSheet from "@/components/wager/SeedSetting";
 // Display-only copies of the public Tower formulas (the server engine in
 // src/lib/wager/tower.ts is the authority and imports node:crypto via
 // fair.ts, so it must never be imported from a client component).
@@ -142,6 +143,7 @@ export default function TowerGame({ onBalance }: { onBalance: (n: number) => voi
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [sheet, setSheet] = useState(false);
+  const [seedOpen, setSeedOpen] = useState(false);
   const [topic, setTopic] = useState<string | null>(null);
   const [statsOpen, setStatsOpen] = useState(false);
   const [statsSince, setStatsSince] = useState(() => Date.now());
@@ -612,7 +614,11 @@ export default function TowerGame({ onBalance }: { onBalance: (n: number) => voi
           ↻ Rotate seeds{live ? " (finish your climb first)" : ""}
         </button>
         {seedMsg && <div style={{ color: "#d6d3d1", fontSize: 13, marginTop: 10 }}>{seedMsg}</div>}
+        <button type="button" onClick={() => setSeedOpen(true)} style={{ width: "100%", background: "#ea580c", color: "#fff", border: 0, borderRadius: 11, padding: 12, fontWeight: 900, cursor: "pointer", marginTop: 10 }}>
+          🌱 Seed Setting
+        </button>
       </div>
+      <SeedSettingSheet token={token ?? ""} open={seedOpen} onClose={() => setSeedOpen(false)} onRotated={() => { void loadAll(); }} />
 
       {/* ----- my bets ----- */}
       <div style={{ background: "#1c1917", border: "1px solid #292524", borderRadius: 18, padding: 18, marginTop: 14 }}>
