@@ -92,7 +92,7 @@ export default function WalletPage() {
   const available = balances?.available ?? 0;
   const pending = balances?.pending ?? 0;
   const rateLine = `${conversion.points.toLocaleString()} pts = ${fmtRateNum(conversion.usdt)} USDT = ${conversion.mb.toLocaleString()} MB`;
-  const recentTokens = tokenHistory.slice(0, 8);
+  const recentTokens = tokenHistory.slice(0, 15);
   const availPct = balances && balances.total > 0 ? Math.round((balances.available / balances.total) * 100) : 0;
   const gbInBlock = available % 552;
   const gbToNext = 552 - gbInBlock;
@@ -142,7 +142,7 @@ export default function WalletPage() {
         body{background-color:#134E4A;background-image:linear-gradient(180deg,#0F766E 0%,#155E75 48%,#1E3A8A 100%);background-attachment:fixed}
         @media (min-width:900px){
           .shell{width:min(1140px,94vw);padding-top:36px}
-          .wallet-grid{grid-template-columns:1fr 1fr;gap:20px;align-items:start;grid-template-areas:"tokens history" "rewards history" "how history" "rate history"}
+          .wallet-grid{grid-template-columns:1fr 1fr;gap:20px;align-items:start;grid-template-areas:"tokens rewards" "history history" "how rate"}
           .bottom-nav{left:50% !important;right:auto !important;transform:translateX(-50%);width:660px;border:1px solid rgba(255,255,255,.35);border-bottom:none;border-radius:20px 20px 0 0}
         }
       `}</style>
