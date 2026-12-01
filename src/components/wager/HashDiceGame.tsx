@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { setSfxEnabled, sfx } from "../../lib/sfx";
+import SeedSettingSheet from "./SeedSetting";
 
 // Hash Dice screen (Part 32) — BC.Game layout, Blaze maths (3% edge).
 // DISPLAY ONLY: every roll is drawn and settled on the server inside
@@ -127,6 +128,7 @@ export default function HashDiceGame({ onBalance }: { onBalance: (n: number) => 
 
   const [showFair, setShowFair] = useState(false);
   const [sheet, setSheet] = useState(false);
+  const [seedOpen, setSeedOpen] = useState(false);
   const [topic, setTopic] = useState<string | null>(null);
   const [statsOpen, setStatsOpen] = useState(false);
   const [statsSince, setStatsSince] = useState(() => Date.now());
@@ -666,6 +668,9 @@ export default function HashDiceGame({ onBalance }: { onBalance: (n: number) => 
             </div>
 
             <div style={{ color: "#a8a29e", fontSize: 12, fontWeight: 800, margin: "16px 0 8px" }}>SEED</div>
+            <button type="button" onClick={() => setSeedOpen(true)} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", background: "#0c0a09", color: "#fafaf9", border: 0, borderRadius: 12, padding: "14px", fontWeight: 800, fontSize: 15, cursor: "pointer", margin: "0 0 8px", boxSizing: "border-box" }}>
+              <span>🌱 Seed Setting</span><span aria-hidden="true">›</span>
+            </button>
             <div style={{ background: "#0c0a09", borderRadius: 12, padding: "12px 14px", display: "grid", gap: 8, fontSize: 12.5, wordBreak: "break-all" }}>
               <div>Active server seed hash: <code style={{ color: "#d6d3d1" }}>{seeds?.serverSeedHash ?? "…"}</code></div>
               <div>Next nonce: <b>{seeds?.nextNonce ?? "—"}</b> (setting new seeds resets the bet count to zero)</div>
@@ -724,6 +729,14 @@ export default function HashDiceGame({ onBalance }: { onBalance: (n: number) => 
           </div>
         </div>
       )}
+
+      {/* ----- shared Seed Setting sheet (Part 34 component, as-is) ----- */}
+      <SeedSettingSheet
+        token={token}
+        open={seedOpen}
+        onClose={() => setSeedOpen(false)}
+        onRotated={() => { void loadSeeds(); }}
+      />
     </div>
   );
 }
