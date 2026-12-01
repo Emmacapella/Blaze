@@ -6,6 +6,7 @@ import { DEFAULT_MINES, isMinesCount } from "@/lib/wager/mines";
 import { MAX_PAYOUT_CENTS as HD_MAX_CENTS, MIN_PAYOUT_CENTS as HD_MIN_CENTS, isHashDiceSide } from "@/lib/wager/hashdice";
 import { isKenoRisk, validPicks } from "@/lib/wager/keno";
 import { isTowerDifficulty } from "@/lib/wager/tower";
+import { isPlinkoMode, isPlinkoRows } from "@/lib/wager/plinko";
 import {
   LIVE_GAMES, WAGER_GAMES, advanceBet, availableBalance, betView, ensureRounds, ensureSeeds, readJson, rpcError, wagerGuard,
   type BetRow, type WagerGame,
@@ -139,6 +140,24 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Pick a difficulty: easy, medium, hard, extreme or nightmare" }, { status: 400 });
     }
     params.difficulty = p.difficulty;
+  }
+
+  if (game === "plinko") {
+    // The player's mode (regular/high/nightmare, default regular) and row
+    // count (8-16, default 12). The path, slot and payout are derived
+    // server-side at settlement from the bet's seed + nonce and the
+    // server-side multiplier table — nothing else is trusted.
+    const p = (body.params ?? {}) as Record<string, unknown>;
+    const mode = p.mode === undefined || p.mode === null || p.mode === "" ? "regular" : p.mode;
+    if (!isPlinkoMode(mode)) {
+      return NextResponse.json({ error: "Pick a mode: Regular, High or Nightmare" }, { status: 400 });
+    }
+    const rows = p.rows === undefined || p.rows === null ? 12 : p.rows;
+    if (!isPlinkoRows(rows)) {
+      return NextResponse.json({ error: "Rows must be a whole number between 8 and 16" }, { status: 400 });
+    }
+    params.mode = mode;
+    params.rows = rows;
   }
 
   if (game === "coin_flip") {

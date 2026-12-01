@@ -56,4 +56,18 @@ export const sfx = {
     tone(500, 1400, 0.16, "triangle", 0.1);
     tone(1560, 1560, 0.07, "sine", 0.08, 0.17);
   },
+  tick(step: number) {
+    // Plinko peg tick: a short click that rises in pitch as the ball falls.
+    tone(500 + step * 45, 420 + step * 40, 0.035, "square", 0.045);
+  },
+  land(win: boolean) {
+    // Plinko landing: a bright arpeggio on a paying slot, a soft thud else.
+    if (win) {
+      tone(784, 784, 0.08, "sine", 0.11);
+      tone(988, 988, 0.08, "sine", 0.11, 0.07);
+      tone(1318, 1318, 0.12, "sine", 0.11, 0.14);
+    } else {
+      tone(220, 140, 0.12, "triangle", 0.09);
+    }
+  },
 };

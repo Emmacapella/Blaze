@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { createServiceSupabase } from "@/lib/supabase";
 import { pointsSummary, userFromToken } from "@/lib/accounts";
-import { newDefaultClientSeed, newServerSeed, rFor, sha256Hex } from "./fair";
+import { newDefaultClientSeed, newServerSeed, plinkoPath, rFor, sha256Hex } from "./fair";
 import { payoutFor, planCrash, planFromCrashCents, resolveCrash } from "./crash";
 import { isLimboWin, limboResultCents, MAX_TARGET_CENTS, MIN_TARGET_CENTS } from "./limbo";
 import { flipFor, isCoinSide, liveState, seriesMultiplierCents, type CoinFlipLive, type CoinSide, type FlipRecord } from "./coinflip";
@@ -11,6 +11,7 @@ import { isHashDiceWin, rollFor as hashDiceRollFor, winCountFor, MAX_PAYOUT_CENT
 import { initialState, isMinesCount, liveView, stateAfterSafePick, TILES, type MinesLive, type MinesState } from "./mines";
 import { buildRound, phaseAt, type CrashRound } from "./rounds";
 import { fullBoard, isTowerDifficulty, liveState as towerLiveState, multiplierCents as towerMultiplierCents, trapsForFloor, TOWER_FLOORS, type TowerDifficulty, type TowerLive, type TowerPick } from "./tower";
+import { isPlinkoMode, isPlinkoRows, plinkoMultiplierCents } from "./plinko";
 
 // Server-side wagering helpers shared by every /api/wager/* route.
 // SERVER ONLY (uses the service-role client and the active server seed).
@@ -18,7 +19,7 @@ import { fullBoard, isTowerDifficulty, liveState as towerLiveState, multiplierCe
 export const WAGER_GAMES = ["crash", "dice", "limbo", "plinko", "wheel", "coin_flip", "hi_lo", "mines", "hash_dice", "keno", "tower_legend"] as const;
 export type WagerGame = (typeof WAGER_GAMES)[number];
 /** Games whose engines are live. Add each game here only when it passes its test gates. */
-export const LIVE_GAMES: WagerGame[] = ["crash", "coin_flip", "limbo", "mines", "hash_dice", "keno", "tower_legend"];
+export const LIVE_GAMES: WagerGame[] = ["crash", "coin_flip", "limbo", "mines", "hash_dice", "keno", "tower_legend", "plinko"];
 
 export type WagerSettings = {
   enabled: boolean; minStake: number; maxStake: number; maxPayoutPoints: number;
@@ -190,6 +191,7 @@ export async function advanceBet(svc: SupabaseClient, bet: BetRow, settings: Wag
   if (bet.game === "limbo") return advanceLimboBet(svc, bet, settings);
   if (bet.game === "hash_dice") return advanceHashDiceBet(svc, bet, settings);
   if (bet.game === "keno") return advanceKenoBet(svc, bet, settings);
+  if (bet.game === "plinko") return advancePlinkoBet(svc, bet, settings);
   if (bet.game !== "crash") return bet; // other engines arrive in later change-sets
   if (bet.seed_id == null || bet.client_seed == null || bet.nonce == null) return bet; // solo bets always carry seed fields
   const { data: seedRow } = await svc.from("user_seeds").select("server_seed").eq("id", bet.seed_id).maybeSingle();
@@ -280,6 +282,36 @@ async function advanceKenoBet(svc: SupabaseClient, bet: BetRow, settings: WagerS
   const hits = countHits(picks, draw);
   const result = { draw, hits, picks, risk, multiplierCents: kenoMultiplierCents(picks.length, hits, risk) };
   const payout = kenoPayout(bet.stake_points, picks.length, hits, risk, settings.maxPayoutPoints);
+  if (payout <= 0) return settle(svc, bet.id, "busted", 0, result);
+  return settle(svc, bet.id, "cashed_out", payout, result);
+}
+
+// ---------- Plinko (instant game) ----------
+
+/**
+ * Plinko settles the moment it is touched, exactly like Limbo/Keno: the
+ * ball's path is re-derived from the stored seed + nonce via BC.Game's
+ * published HMAC-SHA512 method (fair.ts plinkoPath — 8-hex groups, <0.5
+ * falls left), the slot is the number of right falls, and the payout comes
+ * from the server-side table for the mode + rows stored in params at
+ * placement (src/lib/wager/plinko.ts — every table's exact EV under the
+ * binomial distribution sits in [0.965, 0.970], Blaze's 3% edge). Mode and
+ * rows are re-validated here; the client never supplies a path, a slot or
+ * a payout. The path is stored in the result so the client animates the
+ * ball along exactly the route the server derived.
+ */
+async function advancePlinkoBet(svc: SupabaseClient, bet: BetRow, settings: WagerSettings): Promise<BetRow> {
+  if (bet.seed_id == null || bet.client_seed == null || bet.nonce == null) return bet;
+  const mode = (bet.params as Record<string, unknown>)?.mode;
+  const rows = (bet.params as Record<string, unknown>)?.rows;
+  if (!isPlinkoMode(mode) || !isPlinkoRows(rows)) return bet;
+  const { data: seedRow } = await svc.from("user_seeds").select("server_seed").eq("id", bet.seed_id).maybeSingle();
+  if (!seedRow) throw new Error("seed missing");
+  const path = plinkoPath(seedRow.server_seed as string, bet.client_seed, bet.nonce, rows);
+  const slot = path.filter((d) => d === "R").length;
+  const multCents = plinkoMultiplierCents(mode, rows, slot);
+  const result = { path: path.join(""), slot, multiplier: multCents / 100, mode, rows };
+  const payout = payoutFor(bet.stake_points, multCents, settings.maxPayoutPoints);
   if (payout <= 0) return settle(svc, bet.id, "busted", 0, result);
   return settle(svc, bet.id, "cashed_out", payout, result);
 }
