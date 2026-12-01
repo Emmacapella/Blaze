@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { setSfxEnabled, sfx } from "@/lib/sfx";
+import SeedSettingSheet from "./SeedSetting";
 
 // Mines screen — 5x5 step staking game (BC.Game Mines model, repriced to
 // Blaze's 3% edge). DISPLAY ONLY: the board is derived on the server from
@@ -125,6 +126,7 @@ export default function MinesGame({ onBalance }: { onBalance: (n: number) => voi
 
   const [showFair, setShowFair] = useState(false);
   const [sheet, setSheet] = useState(false);
+  const [seedOpen, setSeedOpen] = useState(false);
   const [topic, setTopic] = useState<string | null>(null);
   const [statsOpen, setStatsOpen] = useState(false);
   const [statsSince, setStatsSince] = useState(() => Date.now());
@@ -757,6 +759,7 @@ export default function MinesGame({ onBalance }: { onBalance: (n: number) => voi
             </div>
 
             <div style={{ color: "#a8a29e", fontSize: 12, fontWeight: 800, margin: "16px 0 8px" }}>SEED</div>
+            <button type="button" onClick={() => { setSheet(false); setSeedOpen(true); }} style={{ width: "100%", background: "#292524", color: "#fafaf9", border: 0, borderRadius: 12, padding: 13, fontSize: 15, fontWeight: 900, cursor: "pointer", marginBottom: 8 }}>🌱 Seed Setting</button>
             <div style={{ background: "#0c0a09", borderRadius: 12, padding: "12px 14px", display: "grid", gap: 8, fontSize: 12.5, wordBreak: "break-all" }}>
               <div>Active server seed hash: <code style={{ color: "#d6d3d1" }}>{seeds?.serverSeedHash ?? "…"}</code></div>
               <div>Next nonce: <b>{seeds?.nextNonce ?? "—"}</b> (setting new seeds resets the bet count to zero)</div>
@@ -795,6 +798,9 @@ export default function MinesGame({ onBalance }: { onBalance: (n: number) => voi
           </div>
         </div>
       )}
+
+      {/* ----- seed setting sheet (shared, Part 34) ----- */}
+      <SeedSettingSheet token={token} open={seedOpen} onClose={() => setSeedOpen(false)} onRotated={() => { void loadSeeds(); }} />
 
       {/* ----- live stats popup ----- */}
       {statsOpen && (
