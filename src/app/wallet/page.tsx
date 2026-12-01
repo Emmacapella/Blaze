@@ -51,6 +51,8 @@ export default function WalletPage() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [typeFilter, setTypeFilter] = useState<"all" | "tokens" | "points" | "conversion" | "tournament">("all");
   const [period, setPeriod] = useState<"all" | "24h" | "7d" | "30d">("all");
+  const [typeTouched, setTypeTouched] = useState(false);
+  const [periodTouched, setPeriodTouched] = useState(false);
   const [state, setState] = useState<"loading" | "guest" | "ready" | "error">("loading");
   const [msg, setMsg] = useState("");
 
@@ -342,7 +344,8 @@ export default function WalletPage() {
               <div style={{ display: "flex", gap: 10, marginBottom: 6 }}>
                 <label style={{ flex: 1 }}>
                   <span style={{ display: "block", fontSize: 10.5, fontWeight: 800, letterSpacing: .6, color: "#C7D2FE", marginBottom: 5, textTransform: "uppercase" }}>Type</span>
-                  <select aria-label="Filter history by type" value={typeFilter} onChange={(e) => { setTypeFilter(e.target.value as typeof typeFilter); setHistWindow(30); }} style={{ width: "100%", padding: "9px 10px", borderRadius: 10, border: "1px solid rgba(255,255,255,.35)", background: "rgba(255,255,255,.12)", color: "#fff", fontWeight: 700, fontSize: 13 }}>
+                  <select aria-label="Filter history by type" value={typeTouched ? typeFilter : ""} onChange={(e) => { setTypeFilter(e.target.value as typeof typeFilter); setTypeTouched(true); setHistWindow(30); }} style={{ width: "100%", padding: "9px 10px", borderRadius: 10, border: "1px solid rgba(255,255,255,.35)", background: "rgba(255,255,255,.12)", color: "#fff", fontWeight: 700, fontSize: 13 }}>
+                    <option value="" hidden></option>
                     <option value="all" style={{ color: "#1F2937" }}>All types</option>
                     <option value="tokens" style={{ color: "#1F2937" }}>Tokens</option>
                     <option value="points" style={{ color: "#1F2937" }}>Points</option>
@@ -352,7 +355,8 @@ export default function WalletPage() {
                 </label>
                 <label style={{ flex: 1 }}>
                   <span style={{ display: "block", fontSize: 10.5, fontWeight: 800, letterSpacing: .6, color: "#C7D2FE", marginBottom: 5, textTransform: "uppercase" }}>Period</span>
-                  <select aria-label="Filter history by period" value={period} onChange={(e) => { setPeriod(e.target.value as typeof period); setHistWindow(30); }} style={{ width: "100%", padding: "9px 10px", borderRadius: 10, border: "1px solid rgba(255,255,255,.35)", background: "rgba(255,255,255,.12)", color: "#fff", fontWeight: 700, fontSize: 13 }}>
+                  <select aria-label="Filter history by period" value={periodTouched ? period : ""} onChange={(e) => { setPeriod(e.target.value as typeof period); setPeriodTouched(true); setHistWindow(30); }} style={{ width: "100%", padding: "9px 10px", borderRadius: 10, border: "1px solid rgba(255,255,255,.35)", background: "rgba(255,255,255,.12)", color: "#fff", fontWeight: 700, fontSize: 13 }}>
+                    <option value="" hidden></option>
                     <option value="all" style={{ color: "#1F2937" }}>All time</option>
                     <option value="24h" style={{ color: "#1F2937" }}>Past 24 hours</option>
                     <option value="7d" style={{ color: "#1F2937" }}>Past 7 days</option>
