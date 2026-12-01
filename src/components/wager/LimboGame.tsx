@@ -34,6 +34,14 @@ type AutoCfg = {
 const MIN_CENTS = 101;
 const MAX_CENTS = 999_999;
 const clampCents = (c: number) => Math.min(MAX_CENTS, Math.max(MIN_CENTS, Math.round(c)));
+// My bets windowing (Emmanuel, 1 Dec 2026): at most the last 20 bets, in a
+// scroll box showing exactly 15 rows. Rows are fixed-height, single-line
+// and flexShrink 0, so the visible count is pure arithmetic —
+// 15 x 56 + 14 x 8 = 952px — identical at phone and desktop widths.
+const MY_BETS_MAX = 20;
+const MY_BETS_VISIBLE = 15;
+const BET_ROW_H = 56;
+const BET_ROW_GAP = 8;
 const chanceOf = (cents: number) => 9700 / cents;
 const fmtChance = (cents: number) => {
   const c = chanceOf(cents);
@@ -131,24 +139,6 @@ export default function LimboGame({ onBalance }: { onBalance: (n: number) => voi
   const [error, setError] = useState("");
   const [openBet, setOpenBet] = useState<string | null>(null);
   const [verifyOut, setVerifyOut] = useState<Record<string, string>>({});
-  // My bets scroll box: sized from the MEASURED heights of the first
-  // 15 rendered rows (+ the 14 gaps of 6px between them), so exactly
-  // 15 rows are visible at whatever height rows render at on this
-  // device — rows wrap taller on narrow phones, so a flat pixel
-  // height would show the wrong count on one of phone/desktop.
-  // Skipped while a bet is expanded — an open row is taller than a
-  // closed one and would stretch the box.
-  const betsBoxRef = useRef<HTMLDivElement>(null);
-  const [betsBoxH, setBetsBoxH] = useState<number | null>(null);
-  useEffect(() => {
-    if (openBet) return;
-    const el = betsBoxRef.current;
-    if (!el || el.children.length === 0) return;
-    const n = Math.min(15, el.children.length);
-    let h = 0;
-    for (let i = 0; i < n; i++) h += (el.children[i] as HTMLElement).offsetHeight;
-    if (h > 0) setBetsBoxH(h + (n - 1) * 6);
-  }, [history, openBet]);
 
   const api = useCallback(async (path: string, init?: RequestInit) => {
     const res = await fetch(path, { ...init, cache: "no-store", headers: { ...(init?.headers ?? {}), Authorization: `Bearer ${token}`, "Content-Type": "application/json" } });
@@ -337,6 +327,9 @@ export default function LimboGame({ onBalance }: { onBalance: (n: number) => voi
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
   });
+
+  const myBets = history.slice(0, MY_BETS_MAX);
+  const selectedBet = myBets.find((b) => b.id === openBet) ?? null;
 
   // ----- live stats (this session, from history since page open / reset) -----
   const sessionBets = history.filter((b) => Date.parse(b.createdAt) >= statsSince);
@@ -588,62 +581,48 @@ export default function LimboGame({ onBalance }: { onBalance: (n: number) => voi
         </div>
       </div>
 
-      {/* ----- my bets ----- */}
+      {/* ----- my bets: last 20, 15 visible in a scroll box (BC.Game table) ----- */}
       <div style={card}>
-        <h3 style={{ margin: "0 0 6px", fontSize: 16 }}>My bets</h3>
-        <p style={{ color: "#a8a29e", margin: "0 0 12px", fontSize: 13 }}>Your last 20 bets — your full bet history lives in your Profile.</p>
-        {history.length === 0 && <div style={{ color: "#a8a29e" }}>No bets yet.</div>}
-        {/* BC.Game-style history table (Emmanuel, 30 Nov 2026): header
-            Game | Multiplier | Profit, then spacious rounded row cards —
-            game left, the rolled multiplier centred, profit right
-            (wins green with +, losses plain with −, in points). Stake,
-            time and verification detail live in the tap-to-expand panel.
-            Recent-20 window in an internal scroll box showing exactly
-            15 rows (height measured from the real rows at runtime, so
-            it is 15 on phone and desktop alike); rows 16–20 scroll
-            inside the box and the page never grows. Slicing is
-            render-only — Live Stats still reads the full history. */}
-        {history.length > 0 && (
-          <div aria-hidden="true" style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", alignItems: "center", padding: "0 14px", marginBottom: 8, color: "#a8a29e", fontSize: 12, fontWeight: 800, letterSpacing: 0.4, textTransform: "uppercase" }}>
-            <span>Game</span>
-            <span style={{ textAlign: "center" }}>Multiplier</span>
-            <span style={{ textAlign: "right" }}>Profit</span>
-          </div>
-        )}
-        <div ref={betsBoxRef} className="limbo-my-bets" style={{ display: "grid", gap: 6, maxHeight: betsBoxH ?? 640, overflowY: "auto" }}>
-          {history.slice(0, 20).map((b) => {
+        <h3 style={{ margin: "0 0 4px", fontSize: 16 }}>My bets</h3>
+        <div style={{ color: "#a8a29e", fontSize: 12, marginBottom: 10 }}>Your last {MY_BETS_MAX} Limbo bets — tap a bet for its fairness details.</div>
+        <div style={{ display: "flex", alignItems: "center", padding: "0 14px", marginBottom: 6, color: "#a8a29e", fontSize: 12, fontWeight: 800 }} aria-hidden="true">
+          <span style={{ flex: 1.2 }}>Game</span>
+          <span style={{ flex: 1, textAlign: "center" }}>Multiplier</span>
+          <span style={{ flex: 1, textAlign: "right" }}>Profit</span>
+        </div>
+        {myBets.length === 0 && <div style={{ color: "#a8a29e" }}>No bets yet.</div>}
+        <div style={{ display: "flex", flexDirection: "column", gap: BET_ROW_GAP, maxHeight: MY_BETS_VISIBLE * BET_ROW_H + (MY_BETS_VISIBLE - 1) * BET_ROW_GAP, overflowY: "auto" }} role="list" aria-label="My last 20 bets">
+          {myBets.map((b) => {
             const profit = b.payout - b.stake;
-            const won = b.state !== "placed" && profit > 0;
             return (
-            <div key={b.id} style={{ background: "#0c0a09", borderRadius: 12, padding: "12px 14px" }}>
-              <button type="button" onClick={() => setOpenBet(openBet === b.id ? null : b.id)} aria-expanded={openBet === b.id} style={{ all: "unset", cursor: "pointer", display: "grid", gridTemplateColumns: "1fr auto 1fr", alignItems: "center", width: "100%", fontWeight: 800, gap: 8 }}>
-                <span style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-                  <span aria-hidden="true" style={{ fontSize: 18 }}>🚀</span>
-                  <span>Limbo</span>
-                  {b.state === "placed" && <span aria-hidden="true" style={{ fontSize: 13 }}>⏳</span>}
+              <button key={b.id} type="button" role="listitem" onClick={() => setOpenBet(openBet === b.id ? null : b.id)} aria-expanded={openBet === b.id}
+                style={{ flex: `0 0 ${BET_ROW_H}px`, height: BET_ROW_H, boxSizing: "border-box", display: "flex", alignItems: "center", padding: "0 14px", background: "#0c0a09", border: openBet === b.id ? "1px solid #f97316" : "1px solid transparent", borderRadius: 14, cursor: "pointer", color: "#fafaf9", fontFamily: "inherit", textAlign: "left", width: "100%" }}>
+                <span style={{ flex: 1.2, display: "flex", alignItems: "center", gap: 9, minWidth: 0 }}>
+                  <span aria-hidden="true" style={{ flexShrink: 0, width: 32, height: 32, borderRadius: 9, background: "#292524", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 16 }}>🚀</span>
+                  <span style={{ fontWeight: 800, fontSize: 14.5, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>Limbo</span>
                 </span>
-                <span style={{ textAlign: "center", fontVariantNumeric: "tabular-nums" }}>{b.state === "placed" ? "—" : `${(b.result?.roll ?? 0).toFixed(2)}×`}</span>
-                <span style={{ textAlign: "right", fontVariantNumeric: "tabular-nums", color: b.state === "placed" ? "#a8a29e" : won ? "#22c55e" : "#fafaf9" }}>
-                  {b.state === "placed" ? "open" : `${won ? "+" : "−"}${Math.abs(profit)} pts`}
+                <span style={{ flex: 1, textAlign: "center", fontWeight: 800, fontSize: 14.5, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
+                  {b.state === "placed" ? "…" : `${(b.result?.roll ?? 0).toFixed(2)}×`}
+                </span>
+                <span style={{ flex: 1, textAlign: "right", fontWeight: 800, fontSize: 14.5, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums", color: b.state === "cashed_out" ? "#22c55e" : "#d6d3d1" }}>
+                  {b.state === "placed" ? "open" : b.state === "cashed_out" ? `+${profit.toLocaleString()} pts` : `\u2212${b.stake.toLocaleString()} pts`}
                 </span>
               </button>
-              {openBet === b.id && (
-                <div style={{ fontSize: 12, color: "#d6d3d1", marginTop: 10, display: "grid", gap: 3, wordBreak: "break-all" }}>
-                  <div>Stake: {b.stake} pts · Target: {((b.params?.targetCents ?? 0) / 100).toFixed(2)}× · Roll: {(b.result?.roll ?? 0).toFixed(2)}× · Payout: {b.payout} pts</div>
-                  <div>Placed: {new Date(b.createdAt).toLocaleString()}</div>
-                  <div>Nonce: {b.nonce ?? "—"} · Client seed: <code>{b.clientSeed ?? "—"}</code></div>
-                  <div>Server seed hash (published before the bet): <code>{b.serverSeedHash}</code></div>
-                  <div>Server seed: {b.revealedServerSeed ? <code>{b.revealedServerSeed}</code> : "still secret — rotate your seeds in Settings to reveal it, then verify this bet"}</div>
-                  {b.revealedServerSeed && (
-                    <button type="button" onClick={() => void verifyBet(b)} style={{ justifySelf: "start", background: "#f97316", color: "#1c0a00", border: 0, borderRadius: 9, padding: "7px 14px", fontWeight: 900, cursor: "pointer", marginTop: 2 }}>Verify this bet</button>
-                  )}
-                  {verifyOut[b.id] && <div style={{ fontWeight: 700 }}>{verifyOut[b.id]}</div>}
-                </div>
-              )}
-            </div>
             );
           })}
         </div>
+        {selectedBet && (
+          <div style={{ fontSize: 12, color: "#d6d3d1", marginTop: 12, display: "grid", gap: 3, wordBreak: "break-all", background: "#0c0a09", borderRadius: 12, padding: "10px 12px" }}>
+            <div><b style={{ color: "#fafaf9" }}>Bet details</b> — stake {selectedBet.stake} pts · target {((selectedBet.params?.targetCents ?? 0) / 100).toFixed(2)}× · roll {(selectedBet.result?.roll ?? 0).toFixed(2)}× · payout {selectedBet.payout} pts</div>
+            <div>Nonce: {selectedBet.nonce ?? "—"} · Client seed: <code>{selectedBet.clientSeed ?? "—"}</code></div>
+            <div>Server seed hash (published before the bet): <code>{selectedBet.serverSeedHash}</code></div>
+            <div>Server seed: {selectedBet.revealedServerSeed ? <code>{selectedBet.revealedServerSeed}</code> : "still secret — rotate your seeds in Settings to reveal it, then verify this bet"}</div>
+            {selectedBet.revealedServerSeed && (
+              <button type="button" onClick={() => void verifyBet(selectedBet)} style={{ justifySelf: "start", background: "#f97316", color: "#1c0a00", border: 0, borderRadius: 9, padding: "7px 14px", fontWeight: 900, cursor: "pointer", marginTop: 2 }}>Verify this bet</button>
+            )}
+            {verifyOut[selectedBet.id] && <div style={{ fontWeight: 700 }}>{verifyOut[selectedBet.id]}</div>}
+          </div>
+        )}
       </div>
 
       {fairnessCard}
