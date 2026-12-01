@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { setSfxEnabled, sfx } from "../../lib/sfx";
+import SeedSettingSheet from "./SeedSetting";
 
 // Hash Dice screen (Part 32) — BC.Game layout, Blaze maths (3% edge).
 // DISPLAY ONLY: every roll is drawn and settled on the server inside
@@ -127,6 +128,7 @@ export default function HashDiceGame({ onBalance }: { onBalance: (n: number) => 
 
   const [showFair, setShowFair] = useState(false);
   const [sheet, setSheet] = useState(false);
+  const [seedOpen, setSeedOpen] = useState(false);
   const [topic, setTopic] = useState<string | null>(null);
   const [statsOpen, setStatsOpen] = useState(false);
   const [statsSince, setStatsSince] = useState(() => Date.now());
@@ -599,28 +601,46 @@ export default function HashDiceGame({ onBalance }: { onBalance: (n: number) => 
           <span style={{ color: "#a8a29e", fontSize: 12, fontWeight: 700 }}>Last 20 · full history in Profile</span>
         </div>
         {history.length === 0 && <div style={{ color: "#a8a29e" }}>No bets yet.</div>}
-        <div style={{ display: "grid", gap: 6, maxHeight: 660, overflowY: "auto", overscrollBehavior: "contain", paddingRight: 4 }}>
-          {history.slice(0, 20).map((b) => (
-            <div key={b.id} style={{ background: "#0c0a09", borderRadius: 10, padding: "8px 12px" }}>
-              <button type="button" onClick={() => setOpenBet(openBet === b.id ? null : b.id)} aria-expanded={openBet === b.id} style={{ all: "unset", cursor: "pointer", display: "flex", justifyContent: "space-between", width: "100%", fontWeight: 800, gap: 8 }}>
-                <span>{b.state === "cashed_out" ? "✅" : b.state === "placed" ? "⏳" : "💥"} {b.stake} pts · {b.params?.side === "high" ? "High" : "Low"} @ {((b.params?.targetCents ?? 0) / 100).toFixed(2)}× → {pad5(b.result?.roll ?? 0)}</span>
-                <span style={{ color: b.payout > 0 ? "#22c55e" : "#ef4444" }}>{b.state === "placed" ? "open" : b.payout > 0 ? `+${b.payout - b.stake}` : `-${b.stake}`}</span>
-              </button>
-              {openBet === b.id && (
-                <div style={{ fontSize: 12, color: "#d6d3d1", marginTop: 8, display: "grid", gap: 3, wordBreak: "break-all" }}>
-                  <div>Payout: {b.payout} pts · Roll: {pad5(b.result?.roll ?? 0)} · Win count: {b.result?.winCount ?? "—"} · Side: {b.params?.side ?? "—"}</div>
+        {history.length > 0 && (
+          <>
+            {/* BC.Game history layout: Game | Multiplier | Profit */}
+            <div style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", gap: 8, padding: "0 14px", margin: "0 0 8px", color: "#a8a29e", fontSize: 11.5, fontWeight: 800, letterSpacing: 0.6 }} aria-hidden="true">
+              <span>GAME</span><span style={{ textAlign: "center" }}>MULTIPLIER</span><span style={{ textAlign: "right" }}>PROFIT</span>
+            </div>
+            {/* Box height is sized FROM the row: rows are single-line by
+                construction (nowrap + fixed 24px line height + 12px vertical
+                padding = exactly 48px per row at ANY width), so
+                15 rows x 48px + 14 gaps x 6px = 804px shows exactly 15 bets;
+                rows 16-20 scroll inside the box. */}
+            <div style={{ display: "grid", gap: 6, maxHeight: 804, overflowY: "auto", overscrollBehavior: "contain", paddingRight: 4 }}>
+              {history.slice(0, 20).map((b) => (
+                <div key={b.id} style={{ background: "#0c0a09", borderRadius: 14, padding: "12px 14px" }}>
+                  <button type="button" onClick={() => setOpenBet(openBet === b.id ? null : b.id)} aria-expanded={openBet === b.id} style={{ all: "unset", cursor: "pointer", display: "grid", gridTemplateColumns: "1fr auto 1fr", alignItems: "center", width: "100%", fontWeight: 800, gap: 8, whiteSpace: "nowrap", overflow: "hidden", lineHeight: "24px" }}>
+                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>🎰 Hash Dice</span>
+                    <span style={{ textAlign: "center", fontVariantNumeric: "tabular-nums" }}>{((b.params?.targetCents ?? 0) / 100).toFixed(2)}×</span>
+                    {b.state === "placed"
+                      ? <span style={{ textAlign: "right", color: "#a8a29e" }}>open</span>
+                      : b.payout > b.stake
+                        ? <span style={{ textAlign: "right", color: "#22c55e", fontVariantNumeric: "tabular-nums" }}>+{b.payout - b.stake} pts</span>
+                        : <span style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>−{b.stake} pts</span>}
+                  </button>
+                  {openBet === b.id && (
+                    <div style={{ fontSize: 12, color: "#d6d3d1", marginTop: 8, display: "grid", gap: 3, wordBreak: "break-all" }}>
+                      <div>Stake: {b.stake} pts · {new Date(b.createdAt).toLocaleString()} · Payout: {b.payout} pts · Roll: {pad5(b.result?.roll ?? 0)} · Win count: {b.result?.winCount ?? "—"} · Side: {b.params?.side ?? "—"}</div>
                   <div>Nonce: {b.nonce ?? "—"} · Client seed: <code>{b.clientSeed ?? "—"}</code></div>
                   <div>Server seed hash (published before the bet): <code>{b.serverSeedHash}</code></div>
                   <div>Server seed: {b.revealedServerSeed ? <code>{b.revealedServerSeed}</code> : "still secret — rotate your seeds in Settings to reveal it, then verify this bet"}</div>
                   {b.revealedServerSeed && (
                     <button type="button" onClick={() => void verifyBet(b)} style={{ justifySelf: "start", background: "#f97316", color: "#1c0a00", border: 0, borderRadius: 9, padding: "7px 14px", fontWeight: 900, cursor: "pointer", marginTop: 2 }}>Verify this bet</button>
                   )}
-                  {verifyOut[b.id] && <div style={{ fontWeight: 700 }}>{verifyOut[b.id]}</div>}
+                      {verifyOut[b.id] && <div style={{ fontWeight: 700 }}>{verifyOut[b.id]}</div>}
+                    </div>
+                  )}
                 </div>
-              )}
+              ))}
             </div>
-          ))}
-        </div>
+          </>
+        )}
       </div>
 
       {fairnessCard}
@@ -666,6 +686,9 @@ export default function HashDiceGame({ onBalance }: { onBalance: (n: number) => 
             </div>
 
             <div style={{ color: "#a8a29e", fontSize: 12, fontWeight: 800, margin: "16px 0 8px" }}>SEED</div>
+            <button type="button" onClick={() => setSeedOpen(true)} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", background: "#0c0a09", color: "#fafaf9", border: 0, borderRadius: 12, padding: "14px", fontWeight: 800, fontSize: 15, cursor: "pointer", margin: "0 0 8px", boxSizing: "border-box" }}>
+              <span>🌱 Seed Setting</span><span aria-hidden="true">›</span>
+            </button>
             <div style={{ background: "#0c0a09", borderRadius: 12, padding: "12px 14px", display: "grid", gap: 8, fontSize: 12.5, wordBreak: "break-all" }}>
               <div>Active server seed hash: <code style={{ color: "#d6d3d1" }}>{seeds?.serverSeedHash ?? "…"}</code></div>
               <div>Next nonce: <b>{seeds?.nextNonce ?? "—"}</b> (setting new seeds resets the bet count to zero)</div>
@@ -724,6 +747,14 @@ export default function HashDiceGame({ onBalance }: { onBalance: (n: number) => 
           </div>
         </div>
       )}
+
+      {/* ----- shared Seed Setting sheet (Part 34 component, as-is) ----- */}
+      <SeedSettingSheet
+        token={token}
+        open={seedOpen}
+        onClose={() => setSeedOpen(false)}
+        onRotated={() => { void loadSeeds(); }}
+      />
     </div>
   );
 }
