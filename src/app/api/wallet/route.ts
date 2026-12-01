@@ -73,6 +73,15 @@ export async function GET(req: Request) {
   // Settle any due tokens into points BEFORE reading balances/history.
   await settleTokens(svc, user.id);
 
+  // History windowing: the client starts with the latest 30 activity
+  // entries and asks for a bigger limit as the player pages deeper
+  // ("Show more"). Identity still comes only from the Bearer token
+  // above — the limit is a page size, never an identity input.
+  const rawLimit = Number(new URL(req.url).searchParams.get("activityLimit"));
+  const activityLimit = Number.isFinite(rawLimit) && rawLimit > 0
+    ? Math.min(600, Math.max(30, Math.floor(rawLimit)))
+    : 30;
+
   // Conversion rates from admin settings (fallback: current anchor).
   let conversion = FALLBACK_CONVERSION;
   const { data: convSetting } = await svc
@@ -133,7 +142,7 @@ export async function GET(req: Request) {
     .select("id, kind, amount, status, available_at, source_ref, created_at")
     .eq("user_id", user.id)
     .order("created_at", { ascending: false })
-    .limit(50);
+    .limit(Math.max(50, activityLimit));
   const tokenHistory = ((tokenData ?? []) as TokenRow[]).map((row) => ({
     kind: row.kind,
     amount: row.amount,
@@ -170,7 +179,7 @@ export async function GET(req: Request) {
     .select("id, game")
     .eq("user_id", user.id)
     .order("created_at", { ascending: false })
-    .limit(100);
+    .limit(Math.max(100, activityLimit));
   const gameByScoreId = new Map<string, string>();
   for (const sc of (scoreData ?? []) as { id: string; game: string }[]) {
     const label = (GAMES as Record<string, { label: string }>)[sc.game]?.label;
@@ -182,7 +191,7 @@ export async function GET(req: Request) {
     .select("id, method, amount_points, amount_value, status, created_at")
     .eq("user_id", user.id)
     .order("created_at", { ascending: false })
-    .limit(50);
+    .limit(Math.max(50, activityLimit));
   type PayoutRow = { id: string; method: string; amount_points: number; amount_value: number | string; status: string; created_at: string };
   const payouts = (payoutData ?? []) as PayoutRow[];
   const payoutIds = new Set(payouts.map((p) => p.id));
@@ -261,7 +270,8 @@ export async function GET(req: Request) {
   activity.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
   return NextResponse.json({
-    activity: activity.slice(0, 60),
+    activity: activity.slice(0, activityLimit),
+    activityHasMore: activity.length > activityLimit,
     balances: {
       available,
       pending,

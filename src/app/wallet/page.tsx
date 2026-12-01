@@ -45,36 +45,46 @@ export default function WalletPage() {
   const [tokens, setTokens] = useState<Tokens>({ pending: 0, converted: 0 });
   const [tokenHistory, setTokenHistory] = useState<TokenRow[]>([]);
   const [activity, setActivity] = useState<ActivityItem[]>([]);
+  const [activityHasMore, setActivityHasMore] = useState(false);
+  const [feedLimit, setFeedLimit] = useState(30);
+  const [histWindow, setHistWindow] = useState(30);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [typeFilter, setTypeFilter] = useState<"all" | "tokens" | "points" | "conversion" | "tournament">("all");
   const [period, setPeriod] = useState<"all" | "24h" | "7d" | "30d">("all");
   const [state, setState] = useState<"loading" | "guest" | "ready" | "error">("loading");
   const [msg, setMsg] = useState("");
+
+  const fetchWallet = async (limit: number) => {
+    const token = localStorage.getItem("blaze_token") ?? "";
+    const r = await fetch(`/api/wallet?activityLimit=${limit}`, { headers: { Authorization: `Bearer ${token}` } });
+    const d = await r.json();
+    if (!r.ok) {
+      if (r.status === 401) {
+        localStorage.removeItem("blaze_user");
+        localStorage.removeItem("blaze_token");
+        setUser(null); setState("guest");
+        return null;
+      }
+      throw new Error(d.error ?? "Could not load wallet");
+    }
+    setBalances(d.balances as Balances);
+    if (d.conversion) setConversion(d.conversion as Conversion);
+    setTokens((d.tokens ?? { pending: 0, converted: 0 }) as Tokens);
+    setTokenHistory((d.tokenHistory ?? []) as TokenRow[]);
+    setActivity((d.activity ?? []) as ActivityItem[]);
+    setActivityHasMore(Boolean(d.activityHasMore));
+    return d;
+  };
 
   useEffect(() => {
     const raw = localStorage.getItem("blaze_user");
     const token = localStorage.getItem("blaze_token") ?? "";
     if (!raw || !token) { setState("guest"); return; }
     try { setUser(JSON.parse(raw) as BlazeUser); } catch { /* ignore */ }
-    fetch("/api/wallet", { headers: { Authorization: `Bearer ${token}` } })
-      .then(async (r) => {
-        const d = await r.json();
-        if (!r.ok) {
-          if (r.status === 401) {
-            localStorage.removeItem("blaze_user");
-            localStorage.removeItem("blaze_token");
-            setUser(null); setState("guest");
-            return;
-          }
-          throw new Error(d.error ?? "Could not load wallet");
-        }
-        setBalances(d.balances as Balances);
-        if (d.conversion) setConversion(d.conversion as Conversion);
-        setTokens((d.tokens ?? { pending: 0, converted: 0 }) as Tokens);
-        setTokenHistory((d.tokenHistory ?? []) as TokenRow[]);
-        setActivity((d.activity ?? []) as ActivityItem[]);
-        setState("ready");
-      })
+    fetchWallet(30)
+      .then((d) => { if (d) setState("ready"); })
       .catch(() => { setMsg("Could not load your wallet. Check your connection and refresh."); setState("error"); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const available = balances?.available ?? 0;
@@ -87,11 +97,34 @@ export default function WalletPage() {
   const gbPct = Math.round((gbInBlock / 552) * 100);
   const hasGb = available >= 552;
   const periodMs = period === "24h" ? 86_400_000 : period === "7d" ? 7 * 86_400_000 : period === "30d" ? 30 * 86_400_000 : null;
-  const shownActivity = activity.filter((a) => {
+  const filterActivity = (list: ActivityItem[]) => list.filter((a) => {
     if (typeFilter === "tournament" ? a.label !== "Tournament prize" : typeFilter !== "all" && a.category !== typeFilter) return false;
     if (periodMs !== null && Date.now() - new Date(a.createdAt).getTime() > periodMs) return false;
     return true;
   });
+  const shownActivity = filterActivity(activity);
+  const windowedActivity = shownActivity.slice(0, histWindow);
+  const canShowMore = shownActivity.length > histWindow || activityHasMore;
+  const showMore = async () => {
+    const target = histWindow + 30;
+    setHistWindow(target);
+    if (shownActivity.length >= target || !activityHasMore || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      let limit = feedLimit;
+      let latest = activity;
+      let more: boolean = activityHasMore;
+      while (filterActivity(latest).length < target && more && limit < 600) {
+        limit += 60;
+        const d = await fetchWallet(limit);
+        if (!d) break;
+        latest = (d.activity ?? []) as ActivityItem[];
+        more = Boolean(d.activityHasMore);
+        setFeedLimit(limit);
+      }
+    } catch { /* keep the rows already on screen */ }
+    setLoadingMore(false);
+  };
 
   return (
     <main className="shell">
@@ -309,7 +342,7 @@ export default function WalletPage() {
               <div style={{ display: "flex", gap: 10, marginBottom: 6 }}>
                 <label style={{ flex: 1 }}>
                   <span style={{ display: "block", fontSize: 10.5, fontWeight: 800, letterSpacing: .6, color: "#C7D2FE", marginBottom: 5, textTransform: "uppercase" }}>Type</span>
-                  <select aria-label="Filter history by type" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as typeof typeFilter)} style={{ width: "100%", padding: "9px 10px", borderRadius: 10, border: "1px solid rgba(255,255,255,.35)", background: "rgba(255,255,255,.12)", color: "#fff", fontWeight: 700, fontSize: 13 }}>
+                  <select aria-label="Filter history by type" value={typeFilter} onChange={(e) => { setTypeFilter(e.target.value as typeof typeFilter); setHistWindow(30); }} style={{ width: "100%", padding: "9px 10px", borderRadius: 10, border: "1px solid rgba(255,255,255,.35)", background: "rgba(255,255,255,.12)", color: "#fff", fontWeight: 700, fontSize: 13 }}>
                     <option value="all" style={{ color: "#1F2937" }}>All types</option>
                     <option value="tokens" style={{ color: "#1F2937" }}>Tokens</option>
                     <option value="points" style={{ color: "#1F2937" }}>Points</option>
@@ -319,7 +352,7 @@ export default function WalletPage() {
                 </label>
                 <label style={{ flex: 1 }}>
                   <span style={{ display: "block", fontSize: 10.5, fontWeight: 800, letterSpacing: .6, color: "#C7D2FE", marginBottom: 5, textTransform: "uppercase" }}>Period</span>
-                  <select aria-label="Filter history by period" value={period} onChange={(e) => setPeriod(e.target.value as typeof period)} style={{ width: "100%", padding: "9px 10px", borderRadius: 10, border: "1px solid rgba(255,255,255,.35)", background: "rgba(255,255,255,.12)", color: "#fff", fontWeight: 700, fontSize: 13 }}>
+                  <select aria-label="Filter history by period" value={period} onChange={(e) => { setPeriod(e.target.value as typeof period); setHistWindow(30); }} style={{ width: "100%", padding: "9px 10px", borderRadius: 10, border: "1px solid rgba(255,255,255,.35)", background: "rgba(255,255,255,.12)", color: "#fff", fontWeight: 700, fontSize: 13 }}>
                     <option value="all" style={{ color: "#1F2937" }}>All time</option>
                     <option value="24h" style={{ color: "#1F2937" }}>Past 24 hours</option>
                     <option value="7d" style={{ color: "#1F2937" }}>Past 7 days</option>
@@ -335,7 +368,9 @@ export default function WalletPage() {
               {activity.length > 0 && shownActivity.length === 0 && (
                 <div style={{ color: "#C7D2FE", fontSize: 14, padding: "14px 0 8px" }}>Nothing here yet — try a wider period.</div>
               )}
-              {shownActivity.map((item, i) => {
+              {windowedActivity.length > 0 && (
+              <div style={{ maxHeight: 620, overflowY: "auto" }}>
+              {windowedActivity.map((item, i) => {
                 const cat = item.category === "tokens"
                   ? { icon: "🪙", bg: "linear-gradient(160deg,#D97706,#B45309)" }
                   : item.category === "points"
@@ -349,10 +384,10 @@ export default function WalletPage() {
                       ? "#fca5a5"
                       : "#C7D2FE";
                 return (
-                  <div key={item.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "11px 0", borderBottom: i < shownActivity.length - 1 ? "1px solid rgba(255,255,255,.25)" : "none" }}>
+                  <div key={item.id} style={{ display: "flex", alignItems: "center", gap: 12, height: 62, boxSizing: "border-box", padding: "0 2px", borderBottom: i < windowedActivity.length - 1 ? "1px solid rgba(255,255,255,.25)" : "none" }}>
                     <span style={{ width: 40, height: 40, borderRadius: 12, background: cat.bg, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 19, flexShrink: 0 }}>{cat.icon}</span>
                     <span style={{ flex: 1, minWidth: 0 }}>
-                      <span style={{ display: "block", fontWeight: 700, fontSize: 14.5 }}>{item.label}</span>
+                      <span style={{ display: "block", fontWeight: 700, fontSize: 14.5, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{item.label}</span>
                       <span style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 3 }}>
                         <span style={{ color: "#C7D2FE", fontSize: 12.5 }}>{fmtDateTime(item.createdAt)}</span>
                         <span style={{ display: "inline-block", padding: "2px 8px", borderRadius: 999, background: "rgba(255,255,255,.14)", fontSize: 10.5, fontWeight: 800, color: pillColor, textTransform: "uppercase", letterSpacing: .4 }}>
@@ -360,7 +395,7 @@ export default function WalletPage() {
                         </span>
                       </span>
                     </span>
-                    <span style={{ textAlign: "right" }}>
+                    <span style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                       <span style={{ display: "block", fontWeight: 900, color: item.amount >= 0 ? "#4ade80" : "#fca5a5" }}>
                         {item.amount >= 0 ? "+" : "−"}{Math.abs(item.amount).toLocaleString()} {item.unit}
                       </span>
@@ -371,6 +406,13 @@ export default function WalletPage() {
                   </div>
                 );
               })}
+              </div>
+              )}
+              {canShowMore && (
+                <button onClick={showMore} disabled={loadingMore} style={{ width: "100%", marginTop: 12, padding: "11px 0", borderRadius: 12, border: "1px solid rgba(255,255,255,.35)", background: "rgba(255,255,255,.12)", color: "#fff", fontWeight: 800, fontSize: 14, cursor: loadingMore ? "wait" : "pointer" }}>
+                  {loadingMore ? "Loading…" : "Show more"}
+                </button>
+              )}
             </div>
 
             {/* How points work */}
