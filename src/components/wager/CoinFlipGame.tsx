@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { setSfxEnabled, sfx } from "@/lib/sfx";
+import SeedSettingSheet from "@/components/wager/SeedSetting";
 
 // Coin Flip screen — SERIES staking game (BC.Game CoinFlip model). DISPLAY
 // ONLY: every flip is resolved on the server from the bet's stored seed +
@@ -88,6 +89,7 @@ export default function CoinFlipGame({ onBalance }: { onBalance: (n: number) => 
   const [flipping, setFlipping] = useState(false);
   const [lastChoice, setLastChoice] = useState<Side>("heads");
   const [sheet, setSheet] = useState(false);
+  const [seedOpen, setSeedOpen] = useState(false);
   const [topic, setTopic] = useState<string | null>(null);
   const [statsOpen, setStatsOpen] = useState(false);
   const [statsSince, setStatsSince] = useState(() => Date.now());
@@ -96,6 +98,7 @@ export default function CoinFlipGame({ onBalance }: { onBalance: (n: number) => 
   const [clientSeedInput, setClientSeedInput] = useState("");
   const [seedMsg, setSeedMsg] = useState("");
   const [verifyOut, setVerifyOut] = useState<Record<string, string>>({});
+  const [expandedBet, setExpandedBet] = useState<string | null>(null);
   const idem = useRef<string | null>(null);
   const flipTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -404,34 +407,63 @@ export default function CoinFlipGame({ onBalance }: { onBalance: (n: number) => 
           ↻ Rotate seeds{live ? " (finish your series first)" : ""}
         </button>
         {seedMsg && <div style={{ color: "#d6d3d1", fontSize: 13, marginTop: 10 }}>{seedMsg}</div>}
+        <button type="button" onClick={() => setSeedOpen(true)} style={{ width: "100%", background: "rgba(34,197,94,0.12)", color: "#86efac", border: "1px solid rgba(34,197,94,0.4)", borderRadius: 11, padding: 12, fontWeight: 900, cursor: "pointer", marginTop: 10 }}>
+          🌱 Seed Setting
+        </button>
       </div>
+      <SeedSettingSheet token={token} open={seedOpen} onClose={() => setSeedOpen(false)} onRotated={() => { void loadAll(); }} />
 
       {/* ----- my bets ----- */}
       <div style={{ background: "#1c1917", border: "1px solid #292524", borderRadius: 18, padding: 18, marginTop: 14 }}>
         <h3 style={{ margin: "0 0 4px", fontSize: 16 }}>My bets</h3>
         <p style={{ color: "#a8a29e", fontSize: 12.5, margin: "0 0 12px" }}>Your last 20 bets — your full bet history is in your Profile.</p>
         {history.length === 0 && <div style={{ color: "#a8a29e", fontSize: 13.5 }}>No Coin Flip bets yet — your finished series will appear here.</div>}
-        {/* Recent-20 window (Emmanuel, 30 Nov 2026): the list scrolls
-            INSIDE this box — visible height fits ~14-15 rows at the
-            current row size — so the page never grows with the list. */}
-        <div style={{ display: "grid", gap: 6, maxHeight: 1230, overflowY: "auto", overscrollBehavior: "contain", paddingRight: 4 }}>
-          {history.slice(0, 20).map((b) => (
-            <div key={b.id} style={{ background: "#0c0a09", borderRadius: 11, padding: "10px 12px", fontSize: 13.5 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
-                <span style={{ fontWeight: 800 }}>{b.stake} pts</span>
-                <span style={{ color: "#a8a29e" }}>series {b.result?.series ?? 0} · {mult(b.result?.multiplierCents ?? 0)}</span>
-                {b.state === "cashed_out"
-                  ? <span style={{ color: "#4ade80", fontWeight: 900 }}>+{b.payout} pts</span>
-                  : <span style={{ color: "#f87171", fontWeight: 900 }}>Busted</span>}
+        {/* BC.Game history design (Emmanuel, 30 Nov 2026): header
+            Game | Multiplier | Profit over spacious rounded cards —
+            icon + name left, multiplier centred, profit right (wins
+            green with +, losses plain with −). Stake / flips / time /
+            verify live in the tap-to-expand detail, not on the face.
+            Recent-20 window with EXACTLY 15 rows visible: each collapsed
+            card face is a FIXED 68px by construction at every width, so
+            the box is exact on phone and desktop alike:
+            15 x 68px + 14 gaps x 8px = 1132px. Rows 16-20 scroll inside. */}
+        <div aria-hidden="true" style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", padding: "0 14px", marginBottom: 8, color: "#a8a29e", fontSize: 12, fontWeight: 800, textTransform: "uppercase", letterSpacing: 0.4 }}>
+          <span>Game</span>
+          <span style={{ textAlign: "center" }}>Multiplier</span>
+          <span style={{ textAlign: "right" }}>Profit</span>
+        </div>
+        <div style={{ display: "grid", gap: 8, maxHeight: 1132, overflowY: "auto", overscrollBehavior: "contain", paddingRight: 4 }}>
+          {history.slice(0, 20).map((b) => {
+            const profit = b.state === "cashed_out" ? b.payout - b.stake : -b.stake;
+            const open = expandedBet === b.id;
+            return (
+              <div key={b.id} data-bet-row style={{ background: "#0c0a09", borderRadius: 14, overflow: "hidden" }}>
+                <button type="button" onClick={() => setExpandedBet(open ? null : b.id)} aria-expanded={open} aria-label={`${open ? "Hide" : "Show"} bet details`}
+                  style={{ all: "unset", boxSizing: "border-box", cursor: "pointer", display: "grid", gridTemplateColumns: "1fr auto 1fr", alignItems: "center", width: "100%", height: 68, padding: "0 14px" }}>
+                  <span style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+                    <span aria-hidden="true" style={{ width: 40, height: 40, borderRadius: "50%", background: "radial-gradient(circle at 35% 30%, #fef08a, #eab308 70%)", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 19, flexShrink: 0, border: "2px solid rgba(0,0,0,.25)" }}>🪙</span>
+                    <span style={{ fontWeight: 800, fontSize: 15, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>Coin Flip</span>
+                  </span>
+                  <span style={{ fontWeight: 900, fontSize: 16, color: "#facc15", textAlign: "center", whiteSpace: "nowrap" }}>{mult(b.result?.multiplierCents ?? 0)}</span>
+                  <span style={{ fontWeight: 900, fontSize: 15, textAlign: "right", whiteSpace: "nowrap", color: profit > 0 ? "#4ade80" : "#d6d3d1" }}>
+                    {profit > 0 ? `+${profit.toLocaleString()}` : profit < 0 ? `−${Math.abs(profit).toLocaleString()}` : "0"} pts <span aria-hidden="true" style={{ color: "#a8a29e", fontSize: 11 }}>{open ? "▾" : "▸"}</span>
+                  </span>
+                </button>
+                {open && (
+                  <div style={{ padding: "0 14px 14px", fontSize: 13, color: "#d6d3d1", display: "grid", gap: 5 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between" }}><span style={{ color: "#a8a29e" }}>Stake</span><b>{b.stake.toLocaleString()} pts</b></div>
+                    <div style={{ display: "flex", justifyContent: "space-between" }}><span style={{ color: "#a8a29e" }}>Series</span><b>{b.result?.series ?? 0} win{(b.result?.series ?? 0) === 1 ? "" : "s"}</b></div>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}><span style={{ color: "#a8a29e" }}>Flips</span><b style={{ textAlign: "right" }}>{(b.result?.flips ?? []).map((f) => `${f.side === "heads" ? "H" : "T"}${f.correct ? "" : "✗"}`).join(" · ") || "—"}</b></div>
+                    {b.state === "cashed_out" && <div style={{ display: "flex", justifyContent: "space-between" }}><span style={{ color: "#a8a29e" }}>Paid out</span><b>{b.payout.toLocaleString()} pts{b.result?.reason === "cap" ? " (maximum)" : ""}</b></div>}
+                    <div style={{ display: "flex", justifyContent: "space-between" }}><span style={{ color: "#a8a29e" }}>Time</span><b>{new Date(b.createdAt).toLocaleString()}</b></div>
+                    <div style={{ display: "flex", justifyContent: "space-between" }}><span style={{ color: "#a8a29e" }}>Nonce</span><b>{b.nonce ?? "—"}</b></div>
+                    <button type="button" onClick={() => void verifyBet(b)} style={{ background: "none", border: 0, color: "#fb923c", fontWeight: 800, cursor: "pointer", padding: "4px 0 0", fontSize: 12.5, textAlign: "left" }}>Verify fairness</button>
+                    {verifyOut[b.id] && <div style={{ color: "#d6d3d1", fontSize: 12.5 }}>{verifyOut[b.id]}</div>}
+                  </div>
+                )}
               </div>
-              <div style={{ color: "#a8a29e", fontSize: 12, marginTop: 4 }}>
-                {(b.result?.flips ?? []).map((f) => `${f.side === "heads" ? "H" : "T"}${f.correct ? "" : "✗"}`).join(" · ") || "—"}
-                {" · "}{new Date(b.createdAt).toLocaleString()}
-              </div>
-              <button type="button" onClick={() => void verifyBet(b)} style={{ background: "none", border: 0, color: "#fb923c", fontWeight: 800, cursor: "pointer", padding: "4px 0 0", fontSize: 12.5 }}>Verify fairness</button>
-              {verifyOut[b.id] && <div style={{ color: "#d6d3d1", fontSize: 12.5, marginTop: 2 }}>{verifyOut[b.id]}</div>}
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 
