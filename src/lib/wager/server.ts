@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { createServiceSupabase } from "@/lib/supabase";
 import { pointsSummary, userFromToken } from "@/lib/accounts";
-import { newDefaultClientSeed, newServerSeed, plinkoPath, rFor, sha256Hex } from "./fair";
+import { hmacDigest, newDefaultClientSeed, newServerSeed, plinkoPath, rFor, sha256Hex } from "./fair";
 import { payoutFor, planCrash, planFromCrashCents, resolveCrash } from "./crash";
 import { isLimboWin, limboResultCents, MAX_TARGET_CENTS, MIN_TARGET_CENTS } from "./limbo";
 import { flipFor, isCoinSide, liveState, seriesMultiplierCents, type CoinFlipLive, type CoinSide, type FlipRecord } from "./coinflip";
@@ -12,6 +12,7 @@ import { isHashDiceWin, rollFor as hashDiceRollFor, winCountFor, MAX_PAYOUT_CENT
 import { initialState, isMinesCount, liveView, stateAfterSafePick, TILES, type MinesLive, type MinesState } from "./mines";
 import { buildRound, phaseAt, type CrashRound } from "./rounds";
 import { fullBoard, isTowerDifficulty, liveState as towerLiveState, multiplierCents as towerMultiplierCents, trapsForFloor, TOWER_FLOORS, type TowerDifficulty, type TowerLive, type TowerPick } from "./tower";
+import { MAX_SEGMENTS, MIN_SEGMENTS, WHEEL_RISKS, wheelLayout, wheelPositionFromU, wheelUFromDigest, type WheelRisk } from "./wheel";
 import { isPlinkoMode, isPlinkoRows, plinkoMultiplierCents } from "./plinko";
 
 // Server-side wagering helpers shared by every /api/wager/* route.
@@ -20,7 +21,7 @@ import { isPlinkoMode, isPlinkoRows, plinkoMultiplierCents } from "./plinko";
 export const WAGER_GAMES = ["crash", "dice", "limbo", "plinko", "wheel", "coin_flip", "hi_lo", "mines", "hash_dice", "keno", "tower_legend"] as const;
 export type WagerGame = (typeof WAGER_GAMES)[number];
 /** Games whose engines are live. Add each game here only when it passes its test gates. */
-export const LIVE_GAMES: WagerGame[] = ["crash", "coin_flip", "limbo", "mines", "hash_dice", "keno", "tower_legend", "dice", "plinko"];
+export const LIVE_GAMES: WagerGame[] = ["crash", "coin_flip", "limbo", "mines", "hash_dice", "keno", "tower_legend", "dice", "plinko", "wheel"];
 
 export type WagerSettings = {
   enabled: boolean; minStake: number; maxStake: number; maxPayoutPoints: number;
@@ -194,6 +195,7 @@ export async function advanceBet(svc: SupabaseClient, bet: BetRow, settings: Wag
   if (bet.game === "keno") return advanceKenoBet(svc, bet, settings);
   if (bet.game === "dice") return advanceDiceBet(svc, bet, settings);
   if (bet.game === "plinko") return advancePlinkoBet(svc, bet, settings);
+  if (bet.game === "wheel") return advanceWheelBet(svc, bet, settings);
   if (bet.game !== "crash") return bet; // other engines arrive in later change-sets
   if (bet.seed_id == null || bet.client_seed == null || bet.nonce == null) return bet; // solo bets always carry seed fields
   const { data: seedRow } = await svc.from("user_seeds").select("server_seed").eq("id", bet.seed_id).maybeSingle();
@@ -343,6 +345,39 @@ async function advancePlinkoBet(svc: SupabaseClient, bet: BetRow, settings: Wage
   const result = { path: path.join(""), slot, multiplier: multCents / 100, mode, rows };
   const payout = payoutFor(bet.stake_points, multCents, settings.maxPayoutPoints);
   if (payout <= 0) return settle(svc, bet.id, "busted", 0, result);
+  return settle(svc, bet.id, "cashed_out", payout, result);
+}
+
+// ---------- Wheel (instant game) ----------
+
+/**
+ * Wheel settles the moment it is touched, exactly like Limbo: the
+ * position is re-derived from the stored seed + nonce via Wheel's
+ * published fairness formula (HMAC-SHA256 digest → first 8 hex as a
+ * 32-bit uniform → position = min(segments, floor(u × segments) + 1),
+ * see wheel.ts), the segment's multiplier is read from the PUBLIC
+ * layout for the segments + risk stored in params at placement, and
+ * the bet settles in the same request that placed it. Params are
+ * re-validated here — nothing the client sent after placement can
+ * change the outcome.
+ */
+async function advanceWheelBet(svc: SupabaseClient, bet: BetRow, settings: WagerSettings): Promise<BetRow> {
+  if (bet.seed_id == null || bet.client_seed == null || bet.nonce == null) return bet;
+  const segments = bet.params?.segments;
+  const risk = bet.params?.risk as WheelRisk;
+  if (typeof segments !== "number" || !Number.isInteger(segments) || segments < MIN_SEGMENTS || segments > MAX_SEGMENTS) return bet;
+  if (!WHEEL_RISKS.includes(risk)) return bet;
+  const { data: seedRow } = await svc.from("user_seeds").select("server_seed").eq("id", bet.seed_id).maybeSingle();
+  if (!seedRow) throw new Error("seed missing");
+  const digest = hmacDigest(seedRow.server_seed as string, bet.client_seed, bet.nonce);
+  const u = wheelUFromDigest(digest);
+  const position = wheelPositionFromU(u, segments);
+  const segmentIndex = position - 1;
+  const layout = wheelLayout(segments, risk);
+  const multiplierCents = layout[segmentIndex];
+  const result = { segments, risk, position, segmentIndex, multiplier: multiplierCents / 100 };
+  if (multiplierCents <= 0) return settle(svc, bet.id, "busted", 0, result);
+  const payout = payoutFor(bet.stake_points, multiplierCents, settings.maxPayoutPoints);
   return settle(svc, bet.id, "cashed_out", payout, result);
 }
 

@@ -70,4 +70,15 @@ export const sfx = {
       tone(220, 140, 0.12, "triangle", 0.09);
     }
   },
+  spin() {
+    // A wheel spinning up: two soft rising sweeps.
+    tone(220, 660, 0.35, "triangle", 0.08);
+    tone(330, 880, 0.35, "triangle", 0.05, 0.08);
+  },
+  win() {
+    // A short three-note win chime.
+    tone(784, 784, 0.09, "sine", 0.12);
+    tone(988, 988, 0.09, "sine", 0.12, 0.09);
+    tone(1318, 1318, 0.16, "sine", 0.12, 0.18);
+  },
 };
