@@ -12,14 +12,16 @@ import { isHashDiceWin, rollFor as hashDiceRollFor, winCountFor, MAX_PAYOUT_CENT
 import { initialState, isMinesCount, liveView, stateAfterSafePick, TILES, type MinesLive, type MinesState } from "./mines";
 import { buildRound, phaseAt, type CrashRound } from "./rounds";
 import { fullBoard, isTowerDifficulty, liveState as towerLiveState, multiplierCents as towerMultiplierCents, trapsForFloor, TOWER_FLOORS, type TowerDifficulty, type TowerLive, type TowerPick } from "./tower";
+import { isDoubleColor, isWinningColor, multiplierForColor } from "./double";
+import { buildDoubleRound, doublePhaseAt, nextOpensMs, type DoubleRound } from "./double-rounds";
 
 // Server-side wagering helpers shared by every /api/wager/* route.
 // SERVER ONLY (uses the service-role client and the active server seed).
 
-export const WAGER_GAMES = ["crash", "dice", "limbo", "plinko", "wheel", "coin_flip", "hi_lo", "mines", "hash_dice", "keno", "tower_legend"] as const;
+export const WAGER_GAMES = ["crash", "dice", "limbo", "plinko", "wheel", "coin_flip", "hi_lo", "mines", "hash_dice", "keno", "tower_legend", "double"] as const;
 export type WagerGame = (typeof WAGER_GAMES)[number];
 /** Games whose engines are live. Add each game here only when it passes its test gates. */
-export const LIVE_GAMES: WagerGame[] = ["crash", "coin_flip", "limbo", "mines", "hash_dice", "keno", "tower_legend", "dice"];
+export const LIVE_GAMES: WagerGame[] = ["crash", "coin_flip", "limbo", "mines", "hash_dice", "keno", "tower_legend", "dice", "double"];
 
 export type WagerSettings = {
   enabled: boolean; minStake: number; maxStake: number; maxPayoutPoints: number;
@@ -90,6 +92,7 @@ export function rpcError(message: string | undefined): NextResponse {
   if (m.includes("wager_round_active")) return NextResponse.json({ error: "Finish your active round first" }, { status: 409 });
   if (m.includes("wager_no_round")) return NextResponse.json({ error: "Rounds unavailable, try again" }, { status: 503 });
   if (m.includes("wager_slot_invalid")) return NextResponse.json({ error: "Invalid bet slot" }, { status: 400 });
+  if (m.includes("wager_color_invalid")) return NextResponse.json({ error: "Pick red, black or diamond" }, { status: 400 });
   return NextResponse.json({ error: "Could not complete the request" }, { status: 500 });
 }
 
@@ -163,6 +166,7 @@ export type BetRow = {
   seed_id: string | null; client_seed: string | null; nonce: number | null; server_seed_hash: string;
   params: Record<string, unknown>; result: Record<string, unknown> | null;
   round_id: number | null;
+  double_round_id?: number | null;
   created_at: string; settled_at: string | null;
 };
 
@@ -184,6 +188,7 @@ async function settle(svc: SupabaseClient, betId: string, state: "cashed_out" | 
  */
 export async function advanceBet(svc: SupabaseClient, bet: BetRow, settings: WagerSettings, opts: { cashout?: boolean; nowMs: number }): Promise<BetRow> {
   if (bet.state !== "placed") return bet;
+  if (bet.game === "double" || bet.double_round_id != null) return advanceDoubleBet(svc, bet, settings, opts);
   if (bet.round_id != null) return advanceRoundBet(svc, bet, settings, opts);
   if (bet.game === "coin_flip") return advanceCoinFlip(svc, bet, settings, opts);
   if (bet.game === "mines") return advanceMines(svc, bet, settings, opts);
@@ -578,6 +583,7 @@ export type BetView = {
   id: string; game: string; stake: number; payout: number; state: string; nonce: number | null;
   clientSeed: string | null; serverSeedHash: string; revealedServerSeed: string | null;
   roundNumber: number | null;
+  doubleRoundNumber: number | null;
   round: { crashPoint: number; revealedServerSeed: string | null } | null;
   params: Record<string, unknown>; result: Record<string, unknown> | null;
   /** Coin Flip only: the live series state of a still-placed bet (past
@@ -602,6 +608,7 @@ export function betView(bet: BetRow, revealedServerSeed: string | null = null, r
     nonce: bet.nonce, clientSeed: bet.client_seed, serverSeedHash: bet.server_seed_hash,
     revealedServerSeed: bet.state === "placed" ? null : revealedServerSeed,
     roundNumber: bet.round_id ?? null,
+    doubleRoundNumber: bet.double_round_id ?? null,
     round: bet.state === "placed" ? null : roundInfo,
     params: bet.params ?? {}, result: bet.state === "placed" ? null : bet.result,
     live: bet.game === "coin_flip" && bet.state === "placed" ? coinFlipLiveOf(bet) : null,
@@ -716,4 +723,94 @@ export async function advanceRoundBet(svc: SupabaseClient, bet: BetRow, settings
   return settle(svc, bet.id, "cashed_out", payout, {
     crashPoint: r.crash_cents / 100, cashedOutAt: res.cents / 100, reason: res.reason, round: r.round_number,
   });
+}
+
+// ---------- Shared Double rounds ----------
+
+export type DoubleRoundView = {
+  number: number; phase: "betting" | "spinning" | "rolled";
+  bettingOpensAt: string; startedAt: string; rolledAt: string;
+  serverSeedHash: string;
+  /** Result segment — included ONLY once betting has closed (now >=
+   *  started_at), when no bet can still be placed on the round. */
+  resultIndex: number | null; resultValue: number | null;
+};
+
+export function doubleRoundView(round: DoubleRound, nowMs: number): DoubleRoundView {
+  const revealed = nowMs >= Date.parse(round.started_at);
+  return {
+    number: round.round_number, phase: doublePhaseAt(round, nowMs),
+    bettingOpensAt: round.betting_opens_at, startedAt: round.started_at, rolledAt: round.rolled_at,
+    serverSeedHash: round.server_seed_hash,
+    resultIndex: revealed ? round.result_index : null,
+    resultValue: revealed ? round.result_value : null,
+  };
+}
+
+async function latestDoubleRound(svc: SupabaseClient): Promise<DoubleRound | null> {
+  const { data } = await svc.from("double_rounds").select("*")
+    .order("round_number", { ascending: false }).limit(1).maybeSingle();
+  return (data as DoubleRound | null) ?? null;
+}
+
+/** Chain Double rounds exactly like Crash's ensureRounds: never restart
+ *  at "now", backfill idle gaps (already rolled, never bettable), and
+ *  keep a current round plus a queued next round available. */
+export async function ensureDoubleRounds(svc: SupabaseClient): Promise<void> {
+  const now = Date.now();
+  const latest = await latestDoubleRound(svc);
+  const rows: DoubleRound[] = [];
+  let last: DoubleRound;
+  if (latest) {
+    last = latest;
+  } else {
+    last = buildDoubleRound(1, now);
+    rows.push(last);
+  }
+  while ((nextOpensMs(last) <= now || Date.parse(last.started_at) <= now) && rows.length < 2000) {
+    last = buildDoubleRound(last.round_number + 1, nextOpensMs(last));
+    rows.push(last);
+  }
+  if (rows.length) {
+    const { error } = await svc.from("double_rounds")
+      .upsert(rows, { onConflict: "round_number", ignoreDuplicates: true });
+    if (error) throw new Error(error.message);
+  }
+  // Keep the stored status in step with the clock (display/audit only —
+  // phases are always derived from timestamps, never from this column).
+  await svc.from("double_rounds").update({ status: "rolled" })
+    .lte("rolled_at", new Date(now).toISOString()).neq("status", "rolled");
+  await svc.from("double_rounds").update({ status: "spinning" })
+    .lte("started_at", new Date(now).toISOString()).gt("rolled_at", new Date(now).toISOString())
+    .eq("status", "betting");
+}
+
+/** The round currently betting, spinning or in its result hold. */
+export async function currentDoubleRound(svc: SupabaseClient, nowMs: number): Promise<DoubleRound | null> {
+  const { data } = await svc.from("double_rounds").select("*")
+    .gt("rolled_at", new Date(nowMs - 1000).toISOString())
+    .order("round_number", { ascending: true }).limit(1).maybeSingle();
+  return (data as DoubleRound | null) ?? null;
+}
+
+/** Settle a Double bet once its round has rolled: winners are cashed_out
+ *  at x2 / x14 (capped by max payout), losers busted. The outcome comes
+ *  from the round row (server-side only), never from the client. */
+export async function advanceDoubleBet(svc: SupabaseClient, bet: BetRow, settings: WagerSettings, opts: { nowMs: number }): Promise<BetRow> {
+  if (bet.state !== "placed" || bet.double_round_id == null) return bet;
+  const { data: round } = await svc.from("double_rounds").select("*").eq("round_number", bet.double_round_id).maybeSingle();
+  if (!round) throw new Error("round missing");
+  const r = round as DoubleRound;
+  if (opts.nowMs < Date.parse(r.rolled_at)) return bet; // still betting / spinning
+  const color = (bet.params as Record<string, unknown>)?.color;
+  if (!isDoubleColor(color)) return settle(svc, bet.id, "busted", 0, { resultValue: r.result_value, resultIndex: r.result_index, round: r.round_number, reason: "invalid_color" });
+  const result = {
+    resultValue: r.result_value, resultIndex: r.result_index, color,
+    multiplier: multiplierForColor(color), round: r.round_number,
+  };
+  if (!isWinningColor(color, r.result_value)) {
+    return settle(svc, bet.id, "busted", 0, { ...result, reason: "lose" });
+  }
+  const payout = Math.min(settings.maxPayoutPoints, bet.stake_points * multiplierForColor(color));
+  return settle(svc, bet.id, "cashed_out", payout, { ...result, reason: "win" });
 }
