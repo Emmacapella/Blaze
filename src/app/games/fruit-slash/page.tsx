@@ -573,7 +573,10 @@ export default function FruitSlashPage() {
         </div>
       )}
 
+      {/* Ad counts (Emmanuel, 2 Dec 2026): 12 normally, 14 while a game is in play — top 2 + bottom 6 fixed; the two mid seams carry 2 each normally, 3 each in play. */}
+      <AdSlot placement="mid" count={(phase === "playing") ? 3 : 2} />
       {mounted && <GameLeaderboard game="fruit_slash" />}
+      <AdSlot placement="mid" count={(phase === "playing") ? 3 : 2} />
 
       <AdSlot placement="bottom" />
     </main>

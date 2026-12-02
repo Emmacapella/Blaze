@@ -253,6 +253,7 @@ export default function TournamentPage() {
         </>
       )}
 
+      <AdSlot placement="mid" count={2} />
       {/* Past winners — previous completed week */}
       {data?.pastWeek && (
         <section aria-labelledby="past-winners-heading" style={{ marginTop: 22, background: "#1c1917", border: "1px solid #292524", borderRadius: 16, padding: "16px" }}>
@@ -323,6 +324,7 @@ export default function TournamentPage() {
 
       <div style={{ color: "#57534e", fontSize: 11.5, textAlign: "center", marginTop: 16 }}>Scores are validated server-side · Fair play enforced · 1 account per device</div>
 
+      <AdSlot placement="mid" count={2} />
       <AdSlot placement="bottom" />
 
       {/* Bottom nav */}

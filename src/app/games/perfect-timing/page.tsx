@@ -319,6 +319,8 @@ export default function PerfectTimingPage() {
         </div>
       )}
 
+      {/* Ad counts (Emmanuel, 2 Dec 2026): 12 normally, 14 while a game is in play — top 2 + bottom 6 fixed; the two mid seams carry 2 each normally, 3 each in play. */}
+      <AdSlot placement="mid" count={(phase === "playing") ? 3 : 2} />
       {mounted && phase === "done" && (
         <>
         <div style={{ background: "#1c1917", border: "1px solid #292524", borderRadius: 18, padding: 22, marginTop: 20, textAlign: "center" }}>
@@ -350,6 +352,7 @@ export default function PerfectTimingPage() {
         <GameLeaderboard game="perfect_timing" />
         </>
       )}
+      <AdSlot placement="mid" count={(phase === "playing") ? 3 : 2} />
 
       <AdSlot placement="bottom" />
     </main>

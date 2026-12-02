@@ -44,6 +44,7 @@ export default function TowerLegendPage() {
       )}
 
       {mounted && <TowerGame onBalance={setBalance} />}
+      <AdSlot placement="mid" count={4} />
 
       <AdSlot placement="bottom" />
     </main>

@@ -338,6 +338,7 @@ export default function WalletPage() {
               <DailyRewards />
             </div>
 
+            <AdSlot placement="mid" count={2} />
             {/* History — unified activity feed */}
             <div id="history" className="a-history" style={{ ...card, background: "linear-gradient(165deg,#3730A3,#312E81)", border: "1px solid rgba(255,255,255,.4)" }}>
               <h2 style={{ fontSize: 17, margin: "0 0 10px" }}>📜 History</h2>
@@ -419,6 +420,7 @@ export default function WalletPage() {
               )}
             </div>
 
+            <AdSlot placement="mid" count={2} />
             {/* How points work */}
             <div className="a-how" style={{ ...card, background: "linear-gradient(165deg,#6D28D9,#4C1D95)", border: "1px solid rgba(255,255,255,.4)" }}>
               <h2 style={{ fontSize: 17, margin: "0 0 12px" }}>How it works</h2>

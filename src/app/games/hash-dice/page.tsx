@@ -47,6 +47,7 @@ export default function HashDicePage() {
       )}
 
       {mounted && <HashDiceGame onBalance={setBalance} />}
+      <AdSlot placement="mid" count={4} />
 
       <AdSlot placement="bottom" />
     </main>
