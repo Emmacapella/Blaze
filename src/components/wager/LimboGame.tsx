@@ -107,6 +107,9 @@ export default function LimboGame({ onBalance }: { onBalance: (n: number) => voi
 
   const [lastRoll, setLastRoll] = useState<{ rollCents: number; targetCents: number; win: boolean; payout: number; stake: number } | null>(null);
   const [rolling, setRolling] = useState(false);
+  const [settling, setSettling] = useState(false);
+  const settleTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const displayRef = useRef(100);
   const [displayCents, setDisplayCents] = useState(100);
   const rollTimer = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -187,15 +190,65 @@ export default function LimboGame({ onBalance }: { onBalance: (n: number) => voi
     rollTimer.current = setInterval(() => {
       // Display-only tumble: values from the same shape as real rolls.
       const r = Math.random();
-      setDisplayCents(Math.max(100, Math.floor((0.97 / (1 - r)) * 100)));
+      const c = Math.max(100, Math.floor((0.97 / (1 - r)) * 100));
+      displayRef.current = c;
+      setDisplayCents(c);
     }, 55);
   }, []);
   const stopScramble = useCallback((finalCents: number) => {
     if (rollTimer.current) clearInterval(rollTimer.current);
+    displayRef.current = finalCents;
     setDisplayCents(finalCents);
     setRolling(false);
   }, []);
-  useEffect(() => () => { if (rollTimer.current) clearInterval(rollTimer.current); }, []);
+  // Normal mode's deliberate settle tail (~600ms): the tumbling number
+  // eases into the final value BEFORE the result locks (win/loss, colour,
+  // sound). Instant mode never calls this — it locks on the server answer.
+  const settleTo = (finalCents: number) => new Promise<void>((resolve) => {
+    if (rollTimer.current) clearInterval(rollTimer.current);
+    setRolling(false);
+    setSettling(true);
+    const from = displayRef.current;
+    const t0 = performance.now();
+    if (settleTimer.current) clearInterval(settleTimer.current);
+    settleTimer.current = setInterval(() => {
+      const t = Math.min(1, (performance.now() - t0) / 600);
+      const eased = 1 - Math.pow(1 - t, 3);
+      const c = Math.round(from + (finalCents - from) * eased);
+      displayRef.current = c;
+      setDisplayCents(c);
+      if (t >= 1) {
+        if (settleTimer.current) clearInterval(settleTimer.current);
+        setSettling(false);
+        resolve();
+      }
+    }, 30);
+  });
+  // Tap-to-result timing (testing aid): read medians off
+  // window.__limboTimings or the console after a few bets in each mode.
+  const recordTiming = (mode: "instant" | "normal", ms: number) => {
+    try {
+      const w = window as unknown as { __limboTimings?: { mode: string; ms: number }[] };
+      (w.__limboTimings ??= []).push({ mode, ms: Math.round(ms) });
+      console.info(`[limbo-timing] ${mode} tap-to-result ${Math.round(ms)}ms`);
+    } catch { /* ignore */ }
+  };
+  useEffect(() => () => { if (rollTimer.current) clearInterval(rollTimer.current); if (settleTimer.current) clearInterval(settleTimer.current); }, []);
+
+  // Warm connection: while the page is open and visible, a HEAD ping to
+  // this page's own origin every ~20s keeps DNS/TCP/TLS hot, so the bet
+  // POST doesn't pay connection setup inside the tap. Stops when hidden.
+  useEffect(() => {
+    const ping = () => {
+      if (document.visibilityState !== "visible") return;
+      void fetch(window.location.pathname, { method: "HEAD", cache: "no-store" }).catch(() => { /* best effort */ });
+    };
+    ping();
+    const id = setInterval(ping, 20000);
+    const onVis = () => { if (document.visibilityState === "visible") ping(); };
+    document.addEventListener("visibilitychange", onVis);
+    return () => { clearInterval(id); document.removeEventListener("visibilitychange", onVis); };
+  }, []);
 
   const placeOnce = useCallback(async (stakeN: number, target: number): Promise<{ ok: boolean; bet?: Bet; error?: string; balance?: number }> => {
     const { res, data } = await api("/api/wager/bet", {
@@ -213,23 +266,30 @@ export default function LimboGame({ onBalance }: { onBalance: (n: number) => voi
     if (!Number.isInteger(stakeN) || stakeN < limits.minStake || stakeN > limits.maxStake) { setError(`Stake must be a whole number between ${limits.minStake} and ${limits.maxStake} pts.`); return; }
     setError(""); setBusy(true);
     const t0 = Date.now();
-    if (!instantOn) startScramble();
-    // Instant ON: no scramble, no minimum wait — the settled result shows
-    // the moment the server answers. Instant OFF: the animated path below
-    // is byte-for-byte the previous behaviour.
-    const reveal = (rollC: number) => { if (instantOn) { setDisplayCents(rollC); setRolling(false); } else stopScramble(rollC); };
+    const t0p = performance.now();
+    // BOTH modes react on the tap itself — the scramble starts in the same
+    // frame, so the stage never sits frozen on the last result while the
+    // POST is in flight (the "instant feels slower" fix, 2 Dec 2026).
+    startScramble();
+    const reveal = (rollC: number) => { if (instantOn) { displayRef.current = rollC; setDisplayCents(rollC); setRolling(false); } else stopScramble(rollC); };
     try {
       const out = await placeOnce(stakeN, targetCents);
-      if (!instantOn) {
-        const wait = Math.max(0, 550 - (Date.now() - t0));
-        if (wait) await new Promise((r) => setTimeout(r, wait));
-      }
       if (!out.ok || !out.bet) { reveal(lastRoll?.rollCents ?? 100); setError(out.error || "Could not place bet"); }
       else {
         const rollC = Math.round((out.bet.result?.roll ?? 1) * 100);
-        reveal(rollC);
+        if (instantOn) {
+          // Instant: ZERO added waits — lock the moment the answer lands.
+          reveal(rollC);
+        } else {
+          // Normal: the 550ms reveal floor, then the ~600ms settle tail —
+          // the number eases into the final value before the result locks.
+          const wait = Math.max(0, 550 - (Date.now() - t0));
+          if (wait) await new Promise((r) => setTimeout(r, wait));
+          await settleTo(rollC);
+        }
         const win = out.bet.state === "cashed_out";
         setLastRoll({ rollCents: rollC, targetCents: out.bet.params?.targetCents ?? targetCents, win, payout: out.bet.payout, stake: out.bet.stake });
+        recordTiming(instantOn ? "instant" : "normal", performance.now() - t0p);
         if (win) sfx.cashout(); else sfx.crash();
         void loadHistory();
       }
@@ -336,8 +396,8 @@ export default function LimboGame({ onBalance }: { onBalance: (n: number) => voi
   const stakeNum = Number(stake);
   const stakeOk = Number.isInteger(stakeNum) && stakeNum >= limits.minStake && stakeNum <= limits.maxStake;
   const potentialPayout = Math.min(limits.maxPayout, Math.floor(((Number.isInteger(stakeNum) ? stakeNum : 0) * targetCents) / 100));
-  const shownCents = rolling ? displayCents : (lastRoll?.rollCents ?? 100);
-  const stageColor = rolling ? "#fafaf9" : lastRoll ? (lastRoll.win ? "#22c55e" : "#f43f5e") : "#fafaf9";
+  const shownCents = rolling || settling ? displayCents : (lastRoll?.rollCents ?? 100);
+  const stageColor = rolling || settling ? "#fafaf9" : lastRoll ? (lastRoll.win ? "#22c55e" : "#f43f5e") : "#fafaf9";
 
   const fairnessCard = (
     <div style={card}>
@@ -382,6 +442,8 @@ export default function LimboGame({ onBalance }: { onBalance: (n: number) => voi
         .limbo-stage{background:#000;background-image:radial-gradient(1px 1px at 12% 22%,#fff 50%,transparent 51%),radial-gradient(1.5px 1.5px at 32% 68%,#e7e5e4 50%,transparent 51%),radial-gradient(1px 1px at 54% 14%,#fff 50%,transparent 51%),radial-gradient(1px 1px at 71% 42%,#d6d3d1 50%,transparent 51%),radial-gradient(1.5px 1.5px at 86% 76%,#fff 50%,transparent 51%),radial-gradient(1px 1px at 44% 86%,#e7e5e4 50%,transparent 51%),radial-gradient(1px 1px at 92% 18%,#fff 50%,transparent 51%),radial-gradient(1px 1px at 6% 58%,#d6d3d1 50%,transparent 51%),radial-gradient(1px 1px at 63% 92%,#fff 50%,transparent 51%),radial-gradient(1.5px 1.5px at 24% 44%,#fff 50%,transparent 51%);border-radius:12px}
         @keyframes rocketshake{0%,100%{transform:translateY(0) rotate(0deg)}25%{transform:translateY(-4px) rotate(-3deg)}75%{transform:translateY(-9px) rotate(3deg)}}
         .rocket-live{animation:rocketshake .28s ease-in-out infinite}
+        @keyframes instpulse{0%,100%{opacity:1}50%{opacity:.35}}
+        .limbo-inst-pulse{animation:instpulse .45s ease-in-out infinite}
       `}</style>
 
       {/* recent rolls strip (mine) */}
@@ -431,7 +493,7 @@ export default function LimboGame({ onBalance }: { onBalance: (n: number) => voi
               </div>
 
               <button type="button" onClick={() => void placeManual()} disabled={busy || rolling || autoOn || !stakeOk} style={{ width: "100%", background: stakeOk ? "#22c55e" : "#44403c", color: "#052e16", border: 0, borderRadius: 12, padding: 15, fontSize: 17, fontWeight: 900, cursor: stakeOk ? "pointer" : "not-allowed" }}>
-                {rolling ? "Rolling…" : "Bet"}
+                {rolling || settling ? "Rolling…" : "Bet"}
               </button>
               <div style={{ color: "#a8a29e", fontSize: 12, marginTop: 8, textAlign: "center" }}>Stake {limits.minStake}–{limits.maxStake} pts. Max win per bet {limits.maxPayout} pts.</div>
             </>
@@ -534,12 +596,12 @@ export default function LimboGame({ onBalance }: { onBalance: (n: number) => voi
         {/* ----- stage ----- */}
         <div style={{ ...card, textAlign: "center", display: "flex", flexDirection: "column" }}>
           <div className="limbo-stage" style={{ padding: "30px 16px 26px", position: "relative", overflow: "hidden" }}>
-            <div className={rolling ? "rocket-live" : undefined} style={{ fontSize: 52 }} aria-hidden="true">🚀</div>
-            <div style={{ fontSize: 64, fontWeight: 900, color: stageColor, lineHeight: 1.05, marginTop: 6, fontVariantNumeric: "tabular-nums" }} aria-live="polite">
+            <div className={rolling || settling ? "rocket-live" : undefined} style={{ fontSize: 52 }} aria-hidden="true">🚀</div>
+            <div className={instantOn && rolling ? "limbo-inst-pulse" : undefined} style={{ fontSize: 64, fontWeight: 900, color: stageColor, lineHeight: 1.05, marginTop: 6, fontVariantNumeric: "tabular-nums" }} aria-live="polite">
               {(shownCents / 100).toFixed(2)}×
             </div>
             <div style={{ minHeight: 22, fontWeight: 800, fontSize: 14.5, color: "#d6d3d1", marginTop: 6 }}>
-              {rolling ? "Rolling…" : lastRoll
+              {rolling || settling ? "Rolling…" : lastRoll
                 ? lastRoll.win
                   ? <span style={{ color: "#4ade80" }}>🎉 Won {lastRoll.payout} pts — rolled {(lastRoll.rollCents / 100).toFixed(2)}× ≥ {(lastRoll.targetCents / 100).toFixed(2)}× target</span>
                   : <span style={{ color: "#fca5a5" }}>Rolled {(lastRoll.rollCents / 100).toFixed(2)}× — below your {(lastRoll.targetCents / 100).toFixed(2)}× target</span>
