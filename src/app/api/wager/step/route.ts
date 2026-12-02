@@ -4,7 +4,7 @@ import { isCoinSide } from "@/lib/wager/coinflip";
 import { TILES } from "@/lib/wager/mines";
 import { TOWER_DIFFICULTIES, isTowerDifficulty } from "@/lib/wager/tower";
 import {
-  advanceBet, availableBalance, betView, readJson, stepCoinFlip, stepMines, stepTower, towerLiveOf, wagerGuard, type BetRow,
+  advanceBet, availableBalance, betView, readJson, stepCoinFlip, stepHiLo, stepMines, stepTower, towerLiveOf, wagerGuard, type BetRow,
 } from "@/lib/wager/server";
 
 export const dynamic = "force-dynamic";
@@ -14,6 +14,8 @@ export const dynamic = "force-dynamic";
 //   mines:     params:{tile}   — the tile (0..24) the player picks.
 //   tower_legend: params:{tile} — the tile within the CURRENT floor's row;
 //              that floor's traps are derived server-side (seed+nonce+floor).
+//   hi_lo:     params:{action} — "higher" | "lower" | "skip"; the next
+//              card is drawn server-side (seed+nonce+card index).
 // The client sends only the bet id and its own input; every outcome is
 // derived server-side from the bet's stored seed + nonce / stored board.
 // The kill switch blocks steps (default guard) but never cash-outs.
@@ -62,6 +64,15 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "That tile is already revealed" }, { status: 400 });
     }
     const stepped = await stepMines(svc, bet, tile, settings);
+    return NextResponse.json({ bet: betView(stepped), balance: await availableBalance(svc, user.id), serverNow: Date.now() });
+  }
+
+  if (bet.game === "hi_lo") {
+    const action = params.action;
+    if (action !== "higher" && action !== "lower" && action !== "skip") {
+      return NextResponse.json({ error: "Pick higher, lower or skip" }, { status: 400 });
+    }
+    const stepped = await stepHiLo(svc, bet, action, settings);
     return NextResponse.json({ bet: betView(stepped), balance: await availableBalance(svc, user.id), serverNow: Date.now() });
   }
 

@@ -12,6 +12,7 @@ import { isHashDiceWin, rollFor as hashDiceRollFor, winCountFor, MAX_PAYOUT_CENT
 import { initialState, isMinesCount, liveView, stateAfterSafePick, TILES, type MinesLive, type MinesState } from "./mines";
 import { buildRound, phaseAt, type CrashRound } from "./rounds";
 import { fullBoard, isTowerDifficulty, liveState as towerLiveState, multiplierCents as towerMultiplierCents, trapsForFloor, TOWER_FLOORS, type TowerDifficulty, type TowerLive, type TowerPick } from "./tower";
+import { drawCard, emptyResult, isCorrectGuess, stepMultiplierCents, type HiloAction, type HiloResult } from "./hilo";
 
 // Server-side wagering helpers shared by every /api/wager/* route.
 // SERVER ONLY (uses the service-role client and the active server seed).
@@ -19,7 +20,7 @@ import { fullBoard, isTowerDifficulty, liveState as towerLiveState, multiplierCe
 export const WAGER_GAMES = ["crash", "dice", "limbo", "plinko", "wheel", "coin_flip", "hi_lo", "mines", "hash_dice", "keno", "tower_legend"] as const;
 export type WagerGame = (typeof WAGER_GAMES)[number];
 /** Games whose engines are live. Add each game here only when it passes its test gates. */
-export const LIVE_GAMES: WagerGame[] = ["crash", "coin_flip", "limbo", "mines", "hash_dice", "keno", "tower_legend", "dice"];
+export const LIVE_GAMES: WagerGame[] = ["crash", "coin_flip", "limbo", "mines", "hash_dice", "keno", "tower_legend", "dice", "hi_lo"];
 
 export type WagerSettings = {
   enabled: boolean; minStake: number; maxStake: number; maxPayoutPoints: number;
@@ -188,6 +189,7 @@ export async function advanceBet(svc: SupabaseClient, bet: BetRow, settings: Wag
   if (bet.game === "coin_flip") return advanceCoinFlip(svc, bet, settings, opts);
   if (bet.game === "mines") return advanceMines(svc, bet, settings, opts);
   if (bet.game === "tower_legend") return advanceTower(svc, bet, settings, opts);
+  if (bet.game === "hi_lo") return advanceHiLo(svc, bet, settings, opts);
   if (bet.game === "limbo") return advanceLimboBet(svc, bet, settings);
   if (bet.game === "hash_dice") return advanceHashDiceBet(svc, bet, settings);
   if (bet.game === "keno") return advanceKenoBet(svc, bet, settings);
@@ -574,6 +576,108 @@ async function advanceTower(svc: SupabaseClient, bet: BetRow, settings: WagerSet
   return bet;
 }
 
+// ---------- Hi-Lo (step game) ----------
+
+/**
+ * Live Hi-Lo state stored in bets.result while a bet is placed. Unlike
+ * Mines, NOTHING in it is secret: every card in it has already been dealt
+ * face-up to the player, and the NEXT card is never stored — it is drawn
+ * server-side at step time from (seed, nonce, card index). betView can
+ * therefore expose it verbatim as `hilo` while the bet is placed.
+ */
+export function hiloLiveOf(bet: BetRow): HiloResult | null {
+  if (!bet.result) return null;
+  const r = bet.result as unknown as HiloResult;
+  return Array.isArray(r.cards) && r.cards.length > 0 && typeof r.multiplierCents === "number"
+    && typeof r.correctGuesses === "number" ? r : null;
+}
+
+async function hiloServerSeed(svc: SupabaseClient, bet: BetRow): Promise<string> {
+  if (bet.seed_id == null || bet.client_seed == null || bet.nonce == null) throw new Error("seed missing");
+  const { data: seedRow } = await svc.from("user_seeds").select("server_seed").eq("id", bet.seed_id).maybeSingle();
+  if (!seedRow) throw new Error("seed missing");
+  return seedRow.server_seed as string;
+}
+
+async function writeHiLoState(svc: SupabaseClient, bet: BetRow, result: HiloResult): Promise<BetRow> {
+  const { data, error } = await svc.from("bets")
+    .update({ result: result as unknown as Record<string, unknown> })
+    .eq("id", bet.id).eq("state", "placed").select("*").maybeSingle();
+  if (error) throw new Error(error.message);
+  return (data as BetRow | null) ?? { ...bet, result: result as unknown as Record<string, unknown> };
+}
+
+/** Deal card 0 for a freshly placed Hi-Lo bet (idempotent: a bet that
+ *  already has cards — an idempotent replay — is returned untouched). */
+async function ensureHiLoState(svc: SupabaseClient, bet: BetRow): Promise<{ bet: BetRow; live: HiloResult } | null> {
+  const existing = hiloLiveOf(bet);
+  if (existing) return { bet, live: existing };
+  if (bet.seed_id == null || bet.client_seed == null || bet.nonce == null) return null;
+  const serverSeed = await hiloServerSeed(svc, bet);
+  const live = emptyResult(drawCard(serverSeed, bet.client_seed, bet.nonce, 0));
+  const updated = await writeHiLoState(svc, bet, live);
+  return { bet: updated, live };
+}
+
+/**
+ * Resolve ONE Hi-Lo action, decided entirely server-side: the next card
+ * is drawn at request time from the bet's stored seed + nonce + the
+ * current card count; the client supplies only "higher" | "lower" |
+ * "skip". Skip replaces the current card (no guess, no multiplier
+ * change). A wrong guess busts; a correct guess steps the multiplier by
+ * 0.97 / P(guess) in floored integer cents (see hilo.ts); reaching the
+ * payout cap auto-cashes at the cap.
+ */
+export async function stepHiLo(svc: SupabaseClient, bet: BetRow, action: HiloAction, settings: WagerSettings): Promise<BetRow> {
+  if (bet.state !== "placed" || bet.game !== "hi_lo") return bet;
+  const ensured = await ensureHiLoState(svc, bet);
+  if (!ensured) return bet;
+  const { live } = ensured;
+  const serverSeed = await hiloServerSeed(svc, ensured.bet);
+  const current = live.cards[live.cards.length - 1];
+  const next = drawCard(serverSeed, ensured.bet.client_seed!, ensured.bet.nonce!, live.cards.length);
+
+  if (action === "skip") {
+    const cards = [...live.cards.slice(0, -1), next];
+    return writeHiLoState(svc, ensured.bet, { ...live, cards, skips: live.skips + 1 });
+  }
+  if (!isCorrectGuess(action, current.rank, next.rank)) {
+    return settle(svc, ensured.bet.id, "busted", 0, {
+      cards: [...live.cards, next], multiplierCents: live.multiplierCents,
+      correctGuesses: live.correctGuesses, skips: live.skips, cashedOut: false, reason: "wrong_guess",
+    });
+  }
+  const multiplierCents = stepMultiplierCents(live.multiplierCents, current.rank, action);
+  const result: HiloResult = {
+    cards: [...live.cards, next], multiplierCents,
+    correctGuesses: live.correctGuesses + 1, skips: live.skips,
+  };
+  const payout = payoutFor(ensured.bet.stake_points, multiplierCents, settings.maxPayoutPoints);
+  if (payout >= settings.maxPayoutPoints) {
+    return settle(svc, ensured.bet.id, "cashed_out", settings.maxPayoutPoints, { ...result, cashedOut: true, reason: "cap" });
+  }
+  return writeHiLoState(svc, ensured.bet, result);
+}
+
+/**
+ * Hi-Lo has no clock: a placed bet changes only when the player acts.
+ * advanceBet therefore (a) deals card 0 for a fresh bet (the bet route
+ * calls advanceBet right after place_bet), and (b) settles a cash-out
+ * request at stake x the current multiplier, recomputed here from the
+ * stored live state — only after >= 1 correct guess (BC.Game: before
+ * that there is nothing to claim; the player can only guess or skip).
+ */
+async function advanceHiLo(svc: SupabaseClient, bet: BetRow, settings: WagerSettings, opts: { cashout?: boolean }): Promise<BetRow> {
+  const ensured = await ensureHiLoState(svc, bet);
+  if (!ensured) return bet;
+  const { live } = ensured;
+  if (opts.cashout && live.correctGuesses >= 1) {
+    const payout = payoutFor(ensured.bet.stake_points, live.multiplierCents, settings.maxPayoutPoints);
+    return settle(svc, ensured.bet.id, "cashed_out", payout, { ...live, cashedOut: true, reason: "manual" });
+  }
+  return ensured.bet;
+}
+
 export type BetView = {
   id: string; game: string; stake: number; payout: number; state: string; nonce: number | null;
   clientSeed: string | null; serverSeedHash: string; revealedServerSeed: string | null;
@@ -590,6 +694,11 @@ export type BetView = {
    *  carries ONLY cleared floors' picks + their (already revealed) traps;
    *  the current and future floors' traps are never included. */
   tower: TowerLive | null;
+  /** Hi-Lo only: the live state of a still-placed bet — the cards dealt
+   *  face-up so far, the running multiplier and the correct-guess count.
+   *  The next card is never included: it is drawn server-side at step
+   *  time and stored nowhere. */
+  hilo: HiloResult | null;
   createdAt: string; settledAt: string | null;
 };
 
@@ -607,6 +716,7 @@ export function betView(bet: BetRow, revealedServerSeed: string | null = null, r
     live: bet.game === "coin_flip" && bet.state === "placed" ? coinFlipLiveOf(bet) : null,
     minesLive: bet.game === "mines" && bet.state === "placed" ? (() => { const s = minesStateOf(bet); return s ? liveView(s) : null; })() : null,
     tower: bet.game === "tower_legend" && bet.state === "placed" ? towerLiveOf(bet) : null,
+    hilo: bet.game === "hi_lo" && bet.state === "placed" ? hiloLiveOf(bet) : null,
     createdAt: bet.created_at, settledAt: bet.settled_at,
   };
 }
