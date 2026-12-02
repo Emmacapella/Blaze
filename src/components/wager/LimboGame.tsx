@@ -273,7 +273,7 @@ export default function LimboGame({ onBalance }: { onBalance: (n: number) => voi
     // in the moment the server answers. Instant OFF: tumble on the tap,
     // 550ms floor, then the ~600ms settle onto the final value.
     if (!instantOn) startScramble();
-    const reveal = (rollC: number) => { if (instantOn) { displayRef.current = rollC; setDisplayCents(rollC); setRolling(false); } else stopScramble(rollC); };
+    const reveal = (rollC: number) => { if (instantOn) { if (rollTimer.current) clearInterval(rollTimer.current); displayRef.current = rollC; setDisplayCents(rollC); setRolling(false); } else stopScramble(rollC); };
     try {
       const out = await placeOnce(stakeN, targetCents);
       if (!out.ok || !out.bet) { reveal(lastRoll?.rollCents ?? 100); setError(out.error || "Could not place bet"); }
