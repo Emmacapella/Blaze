@@ -44,6 +44,7 @@ export default function AllGamesPage() {
           ))}
         </div>
 
+        <AdSlot placement="mid" count={2} />
         {/* Full grid */}
         <div className="all-grid" style={{ marginTop: 16 }}>
           {shown.map((g) => (
@@ -62,6 +63,7 @@ export default function AllGamesPage() {
           ))}
         </div>
 
+        <AdSlot placement="mid" count={2} />
         <AdSlot placement="bottom" />
       </div>
     </main>

@@ -47,6 +47,7 @@ export default function CoinFlipPage() {
       )}
 
       {mounted && <CoinFlipGame onBalance={setBalance} />}
+      <AdSlot placement="mid" count={4} />
 
       <AdSlot placement="bottom" />
     </main>

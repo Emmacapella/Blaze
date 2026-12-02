@@ -282,6 +282,8 @@ export default function AccountPage() {
             ))}
           </div>
 
+          {/* Mid ad stack — 6 units between the games grid and the convert banner (redistribution, Emmanuel, 2 Dec 2026) */}
+          <AdSlot placement="mid" count={6} />
           {/* Convert banner */}
           <a href="/payouts" style={{ display: "flex", alignItems: "center", gap: 14, marginTop: 16, borderRadius: 18, padding: "16px", background: "linear-gradient(120deg,#059669,#16A34A)", border: "1px solid #6EE7B7", textDecoration: "none", color: "#fafaf9" }}>
             <span style={{ fontSize: 34 }}>💸</span>
@@ -294,8 +296,8 @@ export default function AccountPage() {
 
           <div style={{ color: "#DDD6FE", fontSize: 11.5, textAlign: "center", marginTop: 16 }}>Device {fp.slice(0, 14)}… · 1 account per device · Fair play enforced</div>
 
-          {/* Ad slot — bottom of the lobby only (Emmanuel, 26 Nov 2026) */}
-          <AdSlot placement="lobby" />
+          {/* Bottom ad stack — 6 units (redistribution, Emmanuel, 2 Dec 2026) */}
+          <AdSlot placement="bottom" />
 
           {/* Bottom nav */}
           <nav className="bottom-nav" style={{ position: "fixed", left: 0, right: 0, bottom: 0, background: "rgba(46,16,101,.97)", borderTop: "1px solid rgba(255,255,255,.3)", display: "flex", justifyContent: "space-around", padding: "8px 4px 12px", zIndex: 50 }}>

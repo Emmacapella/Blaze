@@ -45,6 +45,7 @@ export default function CrashPage() {
       )}
 
       {mounted && <CrashGame onBalance={setBalance} />}
+      <AdSlot placement="mid" count={4} />
 
       <AdSlot placement="bottom" />
     </main>

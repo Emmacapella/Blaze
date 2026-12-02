@@ -281,6 +281,7 @@ export default function PayoutsPage() {
           </div>
 
           <div className="pay-grid">
+            <AdSlot placement="mid" count={2} />
             {/* Convert card */}
             <div style={{ ...card, background: "linear-gradient(165deg,#1E40AF,#1D4ED8)" }}>
               <h2 style={{ fontSize: 17, margin: "0 0 12px" }}>Convert points</h2>
@@ -407,6 +408,7 @@ export default function PayoutsPage() {
               </p>
             </div>
 
+            <AdSlot placement="mid" count={2} />
             {/* History card */}
             <div style={{ ...card, background: "linear-gradient(165deg,#3730A3,#312E81)" }}>
               <h2 style={{ fontSize: 17, margin: "0 0 6px" }}>📜 Payout history</h2>
