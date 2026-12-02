@@ -16,16 +16,17 @@ export const GAME_CARDS = [
   { cat: "Quiz", href: "/games/trivia-quiz", art: "❓", name: "Trivia Quiz", tag: "QUIZ · KNOWLEDGE", badge: "NEW", grad: "linear-gradient(140deg,#9333ea,#0891b2)" },
   { cat: "Tournament", href: "/tournament", art: "🏆", name: "Tournament", tag: "WEEKLY · TOP 20", badge: "USDT PRIZES", grad: "linear-gradient(140deg,#b45309,#eab308)" },
   { cat: "Staking", href: "/games/crash", art: "🚀", name: "Crash", tag: "STAKING · MULTIPLIER", badge: "LIVE", grad: "linear-gradient(140deg,#dc2626,#f97316)", sub: "Stake points · Cash out in time" },
-  { cat: "Staking", href: "/games/dice", art: "🎲", name: "Dice", tag: "STAKING · ROLL OVER", badge: "COMING SOON", grad: "linear-gradient(140deg,#b91c1c,#f97316)", sub: "Stake points · roll over to win", soon: true },
-  { cat: "Staking", href: "/games/plinko", art: "🎯", name: "Plinko", tag: "STAKING · DROP & BOUNCE", badge: "COMING SOON", grad: "linear-gradient(140deg,#db2777,#9333ea)", sub: "Stake points · drop and bounce to win", soon: true },
-  { cat: "Staking", href: "/games/wheel", art: "🎡", name: "Wheel", tag: "STAKING · SPIN", badge: "COMING SOON", grad: "linear-gradient(140deg,#d97706,#fde047)", sub: "Stake points · spin to win", soon: true },
+  { cat: "Staking", href: "/games/dice", art: "🎲", name: "Dice", tag: "STAKING · ROLL OVER", badge: "LIVE", grad: "linear-gradient(140deg,#b91c1c,#f97316)", sub: "Stake points · roll over to win" },
+  { cat: "Staking", href: "/games/plinko", art: "🎯", name: "Plinko", tag: "STAKING · DROP & BOUNCE", badge: "LIVE", grad: "linear-gradient(140deg,#db2777,#9333ea)", sub: "Stake points · drop and bounce to win" },
+  { cat: "Staking", href: "/games/wheel", art: "🎡", name: "Wheel", tag: "STAKING · SPIN", badge: "LIVE", grad: "linear-gradient(140deg,#d97706,#fde047)", sub: "Stake points · spin to win" },
   { cat: "Staking", href: "/games/limbo", art: "🚀", name: "Limbo", tag: "STAKING · MULTIPLIER", badge: "LIVE", grad: "linear-gradient(140deg,#6d28d9,#2563eb)", sub: "Stake points · beat the multiplier" },
   { cat: "Staking", href: "/games/coin-flip", art: "🪙", name: "Coin Flip", tag: "STAKING · HEADS OR TAILS", badge: "LIVE", grad: "linear-gradient(140deg,#065f46,#2dd4bf)", sub: "Stake points · heads or tails" },
-  { cat: "Staking", href: "/games/hi-lo", art: "🃏", name: "Hi-Lo", tag: "STAKING · HIGHER OR LOWER", badge: "COMING SOON", grad: "linear-gradient(140deg,#3730a3,#06b6d4)", sub: "Stake points · higher or lower", soon: true },
+  { cat: "Staking", href: "/games/hi-lo", art: "🃏", name: "Hi-Lo", tag: "STAKING · HIGHER OR LOWER", badge: "LIVE", grad: "linear-gradient(140deg,#3730a3,#06b6d4)", sub: "Stake points · higher or lower" },
   { cat: "Staking", href: "/games/mines", art: "💎", name: "Mines", tag: "STAKING · TILE PICK", badge: "LIVE", grad: "linear-gradient(140deg,#1e293b,#7c3aed)", sub: "Pick tiles, dodge the mines · Cash out anytime" },
   { cat: "Staking", href: "/games/keno", art: "🎱", name: "Keno", tag: "STAKING · NUMBER DRAW", badge: "LIVE", grad: "linear-gradient(140deg,#1d4ed8,#06b6d4)", sub: "Pick numbers, match the draw" },
   { cat: "Staking", href: "/games/hash-dice", art: "#️⃣", name: "Hash Dice", tag: "STAKING · HASH ROLL", badge: "LIVE", grad: "linear-gradient(140deg,#0ea5e9,#7c3aed)", sub: "Pick a payout · Roll under the hash" },
   { cat: "Staking", href: "/games/tower-legend", art: "🗼", name: "Tower Legend", tag: "STAKING · TOWER CLIMB", badge: "LIVE", grad: "linear-gradient(140deg,#78350f,#f59e0b)", sub: "Climb the tower · Dodge the traps" },
+  { cat: "Staking", href: "/games/double", art: "🔴", name: "Double", tag: "STAKING · RED OR BLACK", badge: "LIVE", grad: "linear-gradient(140deg,#dc2626,#111827)", sub: "Stake points · red, black or diamond" },
 ];
 
 export const CHIP_EMOJI: Record<string, string> = {
