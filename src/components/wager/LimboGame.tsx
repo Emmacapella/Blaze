@@ -271,15 +271,22 @@ export default function LimboGame({ onBalance }: { onBalance: (n: number) => voi
     // frame, so the stage never sits frozen on the last result while the
     // POST is in flight (the "instant feels slower" fix, 2 Dec 2026).
     startScramble();
-    const reveal = (rollC: number) => { if (instantOn) { displayRef.current = rollC; setDisplayCents(rollC); setRolling(false); } else stopScramble(rollC); };
+    const stopInstant = (rollC: number) => { if (rollTimer.current) clearInterval(rollTimer.current); displayRef.current = rollC; setDisplayCents(rollC); setRolling(false); };
+    const reveal = (rollC: number) => { if (instantOn) stopInstant(rollC); else stopScramble(rollC); };
     try {
       const out = await placeOnce(stakeN, targetCents);
       if (!out.ok || !out.bet) { reveal(lastRoll?.rollCents ?? 100); setError(out.error || "Could not place bet"); }
       else {
         const rollC = Math.round((out.bet.result?.roll ?? 1) * 100);
         if (instantOn) {
-          // Instant: ZERO added waits — lock the moment the answer lands.
-          reveal(rollC);
+          // Instant roll (Emmanuel, 2 Dec 2026): the result must NOT pop
+          // in. The fast tumble that started on the tap keeps running for
+          // a short fixed burst (~280ms) after the answer lands, then
+          // stops dead on the exact final multiplier — colour, caption
+          // and sound lock at the stop (below). Total added ≈ 280ms,
+          // still well over 2x faster than Normal's floor + settle tail.
+          await new Promise((r) => setTimeout(r, 280));
+          stopInstant(rollC);
         } else {
           // Normal: the 550ms reveal floor, then the ~600ms settle tail —
           // the number eases into the final value before the result locks.
@@ -442,8 +449,6 @@ export default function LimboGame({ onBalance }: { onBalance: (n: number) => voi
         .limbo-stage{background:#000;background-image:radial-gradient(1px 1px at 12% 22%,#fff 50%,transparent 51%),radial-gradient(1.5px 1.5px at 32% 68%,#e7e5e4 50%,transparent 51%),radial-gradient(1px 1px at 54% 14%,#fff 50%,transparent 51%),radial-gradient(1px 1px at 71% 42%,#d6d3d1 50%,transparent 51%),radial-gradient(1.5px 1.5px at 86% 76%,#fff 50%,transparent 51%),radial-gradient(1px 1px at 44% 86%,#e7e5e4 50%,transparent 51%),radial-gradient(1px 1px at 92% 18%,#fff 50%,transparent 51%),radial-gradient(1px 1px at 6% 58%,#d6d3d1 50%,transparent 51%),radial-gradient(1px 1px at 63% 92%,#fff 50%,transparent 51%),radial-gradient(1.5px 1.5px at 24% 44%,#fff 50%,transparent 51%);border-radius:12px}
         @keyframes rocketshake{0%,100%{transform:translateY(0) rotate(0deg)}25%{transform:translateY(-4px) rotate(-3deg)}75%{transform:translateY(-9px) rotate(3deg)}}
         .rocket-live{animation:rocketshake .28s ease-in-out infinite}
-        @keyframes instpulse{0%,100%{opacity:1}50%{opacity:.35}}
-        .limbo-inst-pulse{animation:instpulse .45s ease-in-out infinite}
       `}</style>
 
       {/* recent rolls strip (mine) */}
@@ -597,7 +602,7 @@ export default function LimboGame({ onBalance }: { onBalance: (n: number) => voi
         <div style={{ ...card, textAlign: "center", display: "flex", flexDirection: "column" }}>
           <div className="limbo-stage" style={{ padding: "30px 16px 26px", position: "relative", overflow: "hidden" }}>
             <div className={rolling || settling ? "rocket-live" : undefined} style={{ fontSize: 52 }} aria-hidden="true">🚀</div>
-            <div className={instantOn && rolling ? "limbo-inst-pulse" : undefined} style={{ fontSize: 64, fontWeight: 900, color: stageColor, lineHeight: 1.05, marginTop: 6, fontVariantNumeric: "tabular-nums" }} aria-live="polite">
+            <div style={{ fontSize: 64, fontWeight: 900, color: stageColor, lineHeight: 1.05, marginTop: 6, fontVariantNumeric: "tabular-nums" }} aria-live="polite">
               {(shownCents / 100).toFixed(2)}×
             </div>
             <div style={{ minHeight: 22, fontWeight: 800, fontSize: 14.5, color: "#d6d3d1", marginTop: 6 }}>
