@@ -26,6 +26,24 @@ export type WagerGame = (typeof WAGER_GAMES)[number];
 /** Games whose engines are live. Add each game here only when it passes its test gates. */
 export const LIVE_GAMES: WagerGame[] = ["crash", "coin_flip", "limbo", "mines", "hash_dice", "keno", "tower_legend", "dice", "plinko", "wheel", "hi_lo", "double"];
 
+/**
+ * Games with a per-user seed pair (migration-016: ONE pair per game — a seed
+ * revealed in one game must never let a player compute another game's
+ * values). Crash and Double are excluded: shared per-round seeds.
+ */
+export const SEED_GAMES: WagerGame[] = ["dice", "limbo", "plinko", "wheel", "coin_flip", "hi_lo", "mines", "hash_dice", "keno", "tower_legend"];
+
+/**
+ * user_seeds.game value of the pre-016 shared pair (retired in place by
+ * migration-016a) and of the housekeeping row the Crash/Double paths use —
+ * those games hold no pair of their own.
+ */
+export const LEGACY_SEED_GAME = "legacy";
+
+export function isSeedGame(game: unknown): game is WagerGame {
+  return typeof game === "string" && (SEED_GAMES as string[]).includes(game);
+}
+
 export type WagerSettings = {
   enabled: boolean; minStake: number; maxStake: number; maxPayoutPoints: number;
   bettingSeconds: number; crashMaxCents: number;
@@ -103,17 +121,23 @@ export function rpcError(message: string | undefined): NextResponse {
 
 export type ActiveSeedPublic = { id: string; server_seed_hash: string; client_seed: string; next_nonce: number };
 
-/** Active seed row WITHOUT the secret server seed — safe to shape into responses. */
-export async function ensureSeeds(svc: SupabaseClient, userId: string): Promise<ActiveSeedPublic> {
+/**
+ * Active seed row for ONE game (migration-016: per-game pairs) WITHOUT the
+ * secret server seed — safe to shape into responses. A game that has no pair
+ * yet lazily gets a FRESH pair of its own — never a copy of another game's.
+ * `game` defaults to the retired legacy pair for callers that hold no pair
+ * (Crash/Double housekeeping).
+ */
+export async function ensureSeeds(svc: SupabaseClient, userId: string, game: string = LEGACY_SEED_GAME): Promise<ActiveSeedPublic> {
   const read = () =>
     svc.from("user_seeds").select("id, server_seed_hash, client_seed, next_nonce")
-      .eq("user_id", userId).eq("active", true).maybeSingle();
+      .eq("user_id", userId).eq("active", true).eq("game", game).maybeSingle();
   const first = await read();
   if (first.data) return first.data as ActiveSeedPublic;
   const seed = newServerSeed();
   // A concurrent first request may win the unique-active index; re-read below.
   await svc.from("user_seeds").insert({
-    user_id: userId, server_seed: seed, server_seed_hash: sha256Hex(seed), client_seed: newDefaultClientSeed(),
+    user_id: userId, game, server_seed: seed, server_seed_hash: sha256Hex(seed), client_seed: newDefaultClientSeed(),
   });
   const again = await read();
   if (!again.data) throw new Error("seed unavailable");
@@ -135,11 +159,11 @@ export type NextSeedCommit = { seed: string; hash: string };
  * are unavailable (migration not run yet) so callers fall back to a fresh
  * pair and rotation keeps working exactly as before.
  */
-export async function ensureNextSeed(svc: SupabaseClient, userId: string): Promise<NextSeedCommit | null> {
+export async function ensureNextSeed(svc: SupabaseClient, userId: string, game: string = LEGACY_SEED_GAME): Promise<NextSeedCommit | null> {
   try {
     const read = () =>
       svc.from("user_seeds").select("next_server_seed, next_server_seed_hash")
-        .eq("user_id", userId).eq("active", true).maybeSingle();
+        .eq("user_id", userId).eq("active", true).eq("game", game).maybeSingle();
     const first = await read();
     if (first.error) return null;
     if (first.data?.next_server_seed && first.data?.next_server_seed_hash) {
@@ -149,7 +173,7 @@ export async function ensureNextSeed(svc: SupabaseClient, userId: string): Promi
     // Only fill a still-empty slot: a concurrent request's commit wins.
     const upd = await svc.from("user_seeds")
       .update({ next_server_seed: seed, next_server_seed_hash: hash })
-      .eq("user_id", userId).eq("active", true).is("next_server_seed", null);
+      .eq("user_id", userId).eq("active", true).eq("game", game).is("next_server_seed", null);
     if (upd.error) return null;
     const again = await read();
     if (again.data?.next_server_seed && again.data?.next_server_seed_hash) {

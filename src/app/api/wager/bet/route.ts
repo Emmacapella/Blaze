@@ -10,7 +10,7 @@ import { isTowerDifficulty } from "@/lib/wager/tower";
 import { MAX_SEGMENTS, MIN_SEGMENTS, WHEEL_RISKS, type WheelRisk } from "@/lib/wager/wheel";
 import { isPlinkoMode, isPlinkoRows } from "@/lib/wager/plinko";
 import {
-  LIVE_GAMES, WAGER_GAMES, advanceBet, availableBalance, betView, ensureDoubleRounds, ensureRounds, ensureSeeds, readJson, rpcError, wagerGuard,
+  LEGACY_SEED_GAME, LIVE_GAMES, WAGER_GAMES, advanceBet, availableBalance, betView, ensureDoubleRounds, ensureRounds, ensureSeeds, isSeedGame, readJson, rpcError, wagerGuard,
   type BetRow, type WagerGame,
 } from "@/lib/wager/server";
 
@@ -210,7 +210,10 @@ export async function POST(req: Request) {
     params.color = p.color;
   }
 
-  await ensureSeeds(svc, user.id);
+  // Per-game seed pairs (migration-016): a seed game ensures ITS OWN pair;
+  // Crash/Double hold no pair and ensure the legacy housekeeping row their
+  // RPCs lock against.
+  await ensureSeeds(svc, user.id, isSeedGame(game) ? game : LEGACY_SEED_GAME);
 
   // Double bets land on the CURRENTLY OPEN shared round only (no
   // next-round queue): place_double_bet() resolves that round, debits
