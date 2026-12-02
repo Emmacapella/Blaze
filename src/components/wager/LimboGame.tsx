@@ -129,6 +129,11 @@ export default function LimboGame({ onBalance }: { onBalance: (n: number) => voi
   const [hotkeysOn, setHotkeysOn] = useState(() => { try { return localStorage.getItem("blaze-hotkeys") === "on"; } catch { return false; } });
   useEffect(() => { setSfxEnabled(sfxOn); try { localStorage.setItem("blaze-sfx", sfxOn ? "on" : "off"); } catch { /* private mode */ } }, [sfxOn]);
   useEffect(() => { try { localStorage.setItem("blaze-hotkeys", hotkeysOn ? "on" : "off"); } catch { /* private mode */ } }, [hotkeysOn]);
+  // Instant Bet (Emmanuel, 30 Nov 2026): ON skips ONLY the client reveal
+  // animation — the outcome is computed server-side from the seed at
+  // placement either way, so nothing about the bet itself changes.
+  const [instantOn, setInstantOn] = useState(() => { try { return localStorage.getItem("blaze-instant") === "on"; } catch { return false; } });
+  useEffect(() => { try { localStorage.setItem("blaze-instant", instantOn ? "on" : "off"); } catch { /* private mode */ } }, [instantOn]);
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -208,21 +213,27 @@ export default function LimboGame({ onBalance }: { onBalance: (n: number) => voi
     if (!Number.isInteger(stakeN) || stakeN < limits.minStake || stakeN > limits.maxStake) { setError(`Stake must be a whole number between ${limits.minStake} and ${limits.maxStake} pts.`); return; }
     setError(""); setBusy(true);
     const t0 = Date.now();
-    startScramble();
+    if (!instantOn) startScramble();
+    // Instant ON: no scramble, no minimum wait — the settled result shows
+    // the moment the server answers. Instant OFF: the animated path below
+    // is byte-for-byte the previous behaviour.
+    const reveal = (rollC: number) => { if (instantOn) { setDisplayCents(rollC); setRolling(false); } else stopScramble(rollC); };
     try {
       const out = await placeOnce(stakeN, targetCents);
-      const wait = Math.max(0, 550 - (Date.now() - t0));
-      if (wait) await new Promise((r) => setTimeout(r, wait));
-      if (!out.ok || !out.bet) { stopScramble(lastRoll?.rollCents ?? 100); setError(out.error || "Could not place bet"); }
+      if (!instantOn) {
+        const wait = Math.max(0, 550 - (Date.now() - t0));
+        if (wait) await new Promise((r) => setTimeout(r, wait));
+      }
+      if (!out.ok || !out.bet) { reveal(lastRoll?.rollCents ?? 100); setError(out.error || "Could not place bet"); }
       else {
         const rollC = Math.round((out.bet.result?.roll ?? 1) * 100);
-        stopScramble(rollC);
+        reveal(rollC);
         const win = out.bet.state === "cashed_out";
         setLastRoll({ rollCents: rollC, targetCents: out.bet.params?.targetCents ?? targetCents, win, payout: out.bet.payout, stake: out.bet.stake });
         if (win) sfx.cashout(); else sfx.crash();
         void loadHistory();
       }
-    } catch { stopScramble(lastRoll?.rollCents ?? 100); setError("Network problem — tap again to retry safely"); }
+    } catch { reveal(lastRoll?.rollCents ?? 100); setError("Network problem — tap again to retry safely"); }
     setBusy(false);
   }
 
@@ -266,7 +277,7 @@ export default function LimboGame({ onBalance }: { onBalance: (n: number) => voi
       const sl = Number(autoCfg.stopLoss);
       if (autoCfg.stopLoss.trim() && Number.isFinite(sl) && sl > 0 && -profit >= sl) { stopAuto(`Stopped — session loss reached ${-profit} pts (stop-on-loss ${sl}).`); break; }
       void loadHistory();
-      await new Promise((r) => setTimeout(r, 450));
+      await new Promise((r) => setTimeout(r, instantOn ? 120 : 450));
     }
     void loadHistory();
   }
@@ -513,6 +524,10 @@ export default function LimboGame({ onBalance }: { onBalance: (n: number) => voi
             <button type="button" onClick={() => setSheet(true)} style={{ flex: 1, background: "#292524", color: "#fafaf9", border: 0, borderRadius: 12, padding: 13, fontSize: 15, fontWeight: 900, cursor: "pointer" }}>⚙️ Settings</button>
             <button type="button" onClick={() => setStatsOpen(true)} style={{ flex: 1, background: "#292524", color: "#fafaf9", border: 0, borderRadius: 12, padding: 13, fontSize: 15, fontWeight: 900, cursor: "pointer" }}>📊 Live Stats</button>
           </div>
+          <button type="button" onClick={() => setInstantOn(!instantOn)} aria-pressed={instantOn} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", boxSizing: "border-box", background: "#292524", color: "#fafaf9", border: 0, borderRadius: 12, padding: "11px 13px", marginTop: 8, fontSize: 14.5, fontWeight: 900, cursor: "pointer", fontFamily: "inherit" }}>
+            <span>⚡ Instant Bet</span>
+            <span style={{ background: instantOn ? "#22c55e" : "#44403c", color: "#fff", borderRadius: 999, padding: "3px 12px", fontSize: 12.5 }}>{instantOn ? "On" : "Off"}</span>
+          </button>
           {error && <div role="alert" style={{ color: "#fca5a5", fontWeight: 700, marginTop: 10 }}>{error}</div>}
         </div>
 
@@ -676,6 +691,13 @@ export default function LimboGame({ onBalance }: { onBalance: (n: number) => voi
                   <span style={{ background: hotkeysOn ? "#22c55e" : "#44403c", color: "#fff", borderRadius: 999, padding: "3px 12px", fontSize: 12.5 }}>{hotkeysOn ? "On" : "Off"}</span>
                 </button>
                 <p style={{ color: "#a8a29e", fontSize: 12.5, lineHeight: 1.6, margin: "0 0 10px" }}>A = half amount · S = double amount · Space = bet · W = payout −0.02 · E = payout +0.02. Works when you are not typing in a field.</p>
+              </div>
+              <div style={{ background: "#0c0a09", borderRadius: 12, padding: "4px 14px" }}>
+                <button type="button" onClick={() => setInstantOn(!instantOn)} aria-pressed={instantOn} style={{ all: "unset", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", fontWeight: 800, padding: "10px 0" }}>
+                  <span>⚡ Instant Bet</span>
+                  <span style={{ background: instantOn ? "#22c55e" : "#44403c", color: "#fff", borderRadius: 999, padding: "3px 12px", fontSize: 12.5 }}>{instantOn ? "On" : "Off"}</span>
+                </button>
+                <p style={{ color: "#a8a29e", fontSize: 12.5, lineHeight: 1.6, margin: "0 0 10px" }}>On: bets settle the moment the server answers — no reveal animation. Off: the rocket reveal plays as usual. The result itself is decided on the server either way.</p>
               </div>
             </div>
             <div style={{ color: "#a8a29e", fontSize: 12, fontWeight: 800, margin: "16px 0 8px" }}>MORE</div>
