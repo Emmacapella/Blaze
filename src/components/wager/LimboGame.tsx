@@ -338,8 +338,14 @@ export default function LimboGame({ onBalance }: { onBalance: (n: number) => voi
       if (autoCfg.stopWin.trim() && Number.isFinite(sw) && sw > 0 && profit >= sw) { stopAuto(`Stopped — session profit reached ${profit} pts (stop-on-win ${sw}).`); break; }
       const sl = Number(autoCfg.stopLoss);
       if (autoCfg.stopLoss.trim() && Number.isFinite(sl) && sl > 0 && -profit >= sl) { stopAuto(`Stopped — session loss reached ${-profit} pts (stop-on-loss ${sl}).`); break; }
-      void loadHistory();
-      await new Promise((r) => setTimeout(r, instantOn ? 120 : 450));
+      // Auto speed pass (Emmanuel, 2 Dec 2026): NO dead pause — the next
+      // bet fires as soon as this answer is processed; the server round
+      // trip is the only pacing. And My bets refreshes at most every 10
+      // bets during a run (plus once when the run stops, below), so the
+      // history GET stops competing with the next bet POST for bandwidth.
+      // Bets stay strictly sequential: this answer still decides the next
+      // stake and every stop check above, exactly as before.
+      if (placed % 10 === 0) void loadHistory();
     }
     void loadHistory();
   }
