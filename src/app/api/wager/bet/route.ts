@@ -7,6 +7,7 @@ import { MAX_PAYOUT_CENTS as HD_MAX_CENTS, MIN_PAYOUT_CENTS as HD_MIN_CENTS, isH
 import { isKenoRisk, validPicks } from "@/lib/wager/keno";
 import { DICE_MAX_CHANCE, DICE_MIN_CHANCE, isDiceChance } from "@/lib/wager/dice";
 import { isTowerDifficulty } from "@/lib/wager/tower";
+import { MAX_SEGMENTS, MIN_SEGMENTS, WHEEL_RISKS, type WheelRisk } from "@/lib/wager/wheel";
 import { isPlinkoMode, isPlinkoRows } from "@/lib/wager/plinko";
 import {
   LIVE_GAMES, WAGER_GAMES, advanceBet, availableBalance, betView, ensureRounds, ensureSeeds, readJson, rpcError, wagerGuard,
@@ -183,6 +184,22 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Pick heads or tails" }, { status: 400 });
     }
     params.choice = p.choice;
+  }
+
+  if (game === "wheel") {
+    // The player's segment count (10–50) and risk level. The position,
+    // the layout and the payout are all recomputed server-side at
+    // settlement (advanceWheelBet); the params are re-validated there
+    // too — nothing else is trusted.
+    const p = (body.params ?? {}) as Record<string, unknown>;
+    if (typeof p.segments !== "number" || !Number.isInteger(p.segments) || p.segments < MIN_SEGMENTS || p.segments > MAX_SEGMENTS) {
+      return NextResponse.json({ error: `Segments must be a whole number between ${MIN_SEGMENTS} and ${MAX_SEGMENTS}` }, { status: 400 });
+    }
+    if (!WHEEL_RISKS.includes(p.risk as WheelRisk)) {
+      return NextResponse.json({ error: "Pick a risk level: Low, Medium or High" }, { status: 400 });
+    }
+    params.segments = p.segments;
+    params.risk = p.risk;
   }
 
   await ensureSeeds(svc, user.id);
