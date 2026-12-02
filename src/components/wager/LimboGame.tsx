@@ -267,10 +267,12 @@ export default function LimboGame({ onBalance }: { onBalance: (n: number) => voi
     setError(""); setBusy(true);
     const t0 = Date.now();
     const t0p = performance.now();
-    // BOTH modes react on the tap itself — the scramble starts in the same
-    // frame, so the stage never sits frozen on the last result while the
-    // POST is in flight (the "instant feels slower" fix, 2 Dec 2026).
-    startScramble();
+    // Rolling belongs to NORMAL mode only (Emmanuel's correction,
+    // 2 Dec 2026): Instant ON never starts the tumble — the stage keeps
+    // the previous value (pulsing, below) and the final multiplier pops
+    // in the moment the server answers. Instant OFF: tumble on the tap,
+    // 550ms floor, then the ~600ms settle onto the final value.
+    if (!instantOn) startScramble();
     const reveal = (rollC: number) => { if (instantOn) { displayRef.current = rollC; setDisplayCents(rollC); setRolling(false); } else stopScramble(rollC); };
     try {
       const out = await placeOnce(stakeN, targetCents);
@@ -597,7 +599,7 @@ export default function LimboGame({ onBalance }: { onBalance: (n: number) => voi
         <div style={{ ...card, textAlign: "center", display: "flex", flexDirection: "column" }}>
           <div className="limbo-stage" style={{ padding: "30px 16px 26px", position: "relative", overflow: "hidden" }}>
             <div className={rolling || settling ? "rocket-live" : undefined} style={{ fontSize: 52 }} aria-hidden="true">🚀</div>
-            <div className={instantOn && rolling ? "limbo-inst-pulse" : undefined} style={{ fontSize: 64, fontWeight: 900, color: stageColor, lineHeight: 1.05, marginTop: 6, fontVariantNumeric: "tabular-nums" }} aria-live="polite">
+            <div className={instantOn && busy ? "limbo-inst-pulse" : undefined} style={{ fontSize: 64, fontWeight: 900, color: stageColor, lineHeight: 1.05, marginTop: 6, fontVariantNumeric: "tabular-nums" }} aria-live="polite">
               {(shownCents / 100).toFixed(2)}×
             </div>
             <div style={{ minHeight: 22, fontWeight: 800, fontSize: 14.5, color: "#d6d3d1", marginTop: 6 }}>
