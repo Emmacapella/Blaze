@@ -94,3 +94,24 @@ export function* uniformStream(serverSeed: string, clientSeed: string, nonce: nu
     for (let i = 0; i + 8 <= 64; i += 8) yield parseInt(d.slice(i, i + 8), 16) / TWO_32;
   }
 }
+
+/** Plinko path from an HMAC-SHA512 digest (BC.Game's published Plinko
+ *  method): the digest splits into 16 groups of 8 hex chars; group i is a
+ *  uniform in [0, 1) — below 0.5 the ball falls LEFT at row i, otherwise
+ *  RIGHT. Only the first `rows` groups are used (rows <= 16 always). */
+export function plinkoPathFromDigest(digest: string, rows: number): ("L" | "R")[] {
+  const path: ("L" | "R")[] = [];
+  for (let i = 0; i < rows; i++) {
+    const u = parseInt(digest.slice(i * 8, i * 8 + 8), 16) / TWO_32;
+    path.push(u < 0.5 ? "L" : "R");
+  }
+  return path;
+}
+
+/** The full Plinko path for a bet: HMAC_SHA512(serverSeed, clientSeed:nonce)
+ *  via hmacSha512Digest above, then plinkoPathFromDigest. The slot the ball
+ *  lands in is the number of "R" steps. Pinned by scripts/wager/test-plinko.ts
+ *  (worked example in that file). */
+export function plinkoPath(serverSeed: string, clientSeed: string, nonce: number, rows: number): ("L" | "R")[] {
+  return plinkoPathFromDigest(hmacSha512Digest(serverSeed, clientSeed, nonce), rows);
+}
