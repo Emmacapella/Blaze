@@ -130,7 +130,7 @@ export async function POST(req: Request) {
 
   const { data: profile } = await svc
     .from("profiles").select("id, flagged").eq("id", user.id).maybeSingle();
-  if (!profile) return NextResponse.json({ error: "Profile not found" }, { status: 404 });
+  if (!profile) return NextResponse.json({ error: "We couldn't find your account profile — try signing out and back in." }, { status: 404 });
   if (profile.flagged) {
     return NextResponse.json({ error: "This account is flagged and cannot request payouts." }, { status: 403 });
   }
@@ -212,8 +212,11 @@ export async function POST(req: Request) {
     }
     points = p;
     if (points < minimums[method]) {
+      const friendly = method === "usdt"
+        ? `USDT payouts start at ${minimums[method].toLocaleString()} points (5 USDT)`
+        : `Naira payouts start at ${minimums[method].toLocaleString()} points (₦5,000)`;
       return NextResponse.json(
-        { error: `Minimum for ${method} payouts is ${minimums[method].toLocaleString()} points.` },
+        { error: `${friendly} — you entered ${points.toLocaleString()} points.` },
         { status: 400 },
       );
     }
@@ -242,7 +245,10 @@ export async function POST(req: Request) {
   await settleTokens(svc, user.id);
   const { available } = await pointsSummary(svc, user.id);
   if (points > available) {
-    return NextResponse.json({ error: "Insufficient available points" }, { status: 400 });
+    return NextResponse.json(
+      { error: `Not enough Available points — you have ${available.toLocaleString()} and this request needs ${points.toLocaleString()}. Pending points and tokens can't be converted.` },
+      { status: 400 },
+    );
   }
 
   // Write the pair: payout request first, then the matching ledger debit.

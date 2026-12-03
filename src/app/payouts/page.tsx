@@ -47,7 +47,7 @@ function fmtDateTime(iso: string): string {
 }
 function fmtRateNum(n: number): string { return parseFloat(n.toFixed(4)).toLocaleString(); }
 function valueText(p: Payout): string {
-  if (p.method === "usdt") return `$${p.amountValue.toFixed(2)} USDT`;
+  if (p.method === "usdt") return `${p.amountValue.toFixed(2)} USDT`;
   if (p.method === "naira") return `₦${p.amountValue.toLocaleString("en-NG", { maximumFractionDigits: 2 })}`;
   const d = p.destination ?? {};
   if (typeof d.gb === "number") return `${d.gb} GB · ${d.network ?? ""}`;
@@ -241,7 +241,14 @@ export default function PayoutsPage() {
           <p style={{ color: "#CFFAFE", fontSize: 13.5, marginTop: 12 }}>Loading payouts…</p>
         </div>
       )}
-      {state === "error" && <div role="alert" style={{ ...card, color: "#fca5a5" }}>{msg}</div>}
+      {state === "error" && (
+        <div role="alert" style={{ ...card, color: "#fca5a5", textAlign: "center" }}>
+          <div>{msg}</div>
+          <button onClick={() => window.location.reload()} style={{ marginTop: 14, background: "linear-gradient(90deg,#f97316,#f59e0b)", color: "#1c0a00", fontWeight: 900, padding: "11px 24px", borderRadius: 10, border: "none", fontSize: 14, cursor: "pointer" }}>
+            Try again
+          </button>
+        </div>
+      )}
 
       {state === "guest" && (
         <div style={{ ...card, textAlign: "center", padding: "28px 20px" }}>
@@ -253,7 +260,7 @@ export default function PayoutsPage() {
           <a href="/account" style={{ display: "inline-block", background: "linear-gradient(90deg,#f97316,#f59e0b)", color: "#1c0a00", fontWeight: 900, padding: "12px 26px", borderRadius: 10, textDecoration: "none" }}>
             Sign in / Create account
           </a>
-          <div style={{ marginTop: 18, fontSize: 15, fontWeight: 800, color: "#FDE68A" }}>1,000 pts = 0.5 USDT = 1,854 MB</div>
+          <div style={{ marginTop: 18, fontSize: 15, fontWeight: 800, color: "#FDE68A" }}>{rateLine}</div>
         </div>
       )}
 
@@ -281,7 +288,6 @@ export default function PayoutsPage() {
           </div>
 
           <div className="pay-grid">
-            <AdSlot placement="mid" count={2} />
             {/* Convert card */}
             <div style={{ ...card, background: "linear-gradient(165deg,#1E40AF,#1D4ED8)" }}>
               <h2 style={{ fontSize: 17, margin: "0 0 12px" }}>Convert points</h2>
@@ -378,9 +384,16 @@ export default function PayoutsPage() {
                         );
                       })}
                     </div>
+                    {networkBundles.length === 0 && (
+                      <div style={{ color: "#CFFAFE", fontSize: 13, background: "rgba(255,255,255,.1)", borderRadius: 10, padding: "10px 12px" }}>
+                        No {dataNetwork} bundles right now — pick another network above.
+                      </div>
+                    )}
                     {selectedBundle && (
                       <div style={{ color: "#CFFAFE", fontSize: 12.5, marginTop: 8 }}>
-                        {selectedBundle.gb} GB {dataNetwork} · {selectedBundle.validity} · costs {selectedBundle.points.toLocaleString()} pts (Available: {available.toLocaleString()})
+                        {selectedBundle.gb} GB {dataNetwork} · valid {selectedBundle.validity} · costs {selectedBundle.points.toLocaleString()} pts
+                        {nairaRate ? <> (≈ ₦{(selectedBundle.points * usdtPerPoint * nairaRate).toLocaleString("en-NG", { maximumFractionDigits: 0 })})</> : null}
+                        {" "}(Available: {available.toLocaleString()})
                       </div>
                     )}
                   </div>
@@ -408,7 +421,6 @@ export default function PayoutsPage() {
               </p>
             </div>
 
-            <AdSlot placement="mid" count={2} />
             {/* History card */}
             <div style={{ ...card, background: "linear-gradient(165deg,#3730A3,#312E81)" }}>
               <h2 style={{ fontSize: 17, margin: "0 0 6px" }}>📜 Payout history</h2>
@@ -419,7 +431,7 @@ export default function PayoutsPage() {
                   <p style={{ color: "#C7D2FE", fontSize: 13.5, margin: "6px auto 12px", maxWidth: 300 }}>
                     When you convert points to USDT, naira or data, your requests will show up here.
                   </p>
-                  <a href="/hub" style={{ display: "inline-block", background: "rgba(255,255,255,.14)", border: "1px solid rgba(255,255,255,.4)", color: "#FDE68A", fontWeight: 800, fontSize: 13.5, padding: "9px 16px", borderRadius: 10, textDecoration: "none" }}>
+                  <a href="/account" style={{ display: "inline-block", background: "rgba(255,255,255,.14)", border: "1px solid rgba(255,255,255,.4)", color: "#FDE68A", fontWeight: 800, fontSize: 13.5, padding: "11px 18px", borderRadius: 10, textDecoration: "none" }}>
                     🎮 Play a game to earn tokens
                   </a>
                 </div>
@@ -458,12 +470,12 @@ export default function PayoutsPage() {
       <nav className="bottom-nav" style={{ position: "fixed", left: 0, right: 0, bottom: 0, background: "rgba(23,37,84,.97)", borderTop: "1px solid rgba(255,255,255,.3)", display: "flex", justifyContent: "space-around", padding: "8px 4px 12px", zIndex: 50 }}>
         {[
           ["/", "🏠", "Home", false],
-          ["/hub", "🎮", "Games", false],
+          ["/account", "🎮", "Games", false],
           ["/wallet", "👛", "Wallet", false],
           ["/tournament", "🏆", "Ranks", false],
           ["/profile", "👤", "Profile", false],
         ].map(([href, icon, label, active]) => (
-          <a key={label as string} href={href as string} style={{ textDecoration: "none", textAlign: "center", color: active ? "#FBBF24" : "#BFDBFE", fontSize: 11, fontWeight: 800, minWidth: 56 }}>
+          <a key={label as string} href={href as string} style={{ textDecoration: "none", textAlign: "center", color: active ? "#FBBF24" : "#BFDBFE", fontSize: 11, fontWeight: 800, minWidth: 56, padding: "5px 2px 3px", borderRadius: 10 }}>
             <div style={{ fontSize: 21 }}>{icon}</div>{label}
           </a>
         ))}
