@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { setSfxEnabled, sfx } from "../../lib/sfx";
 import SeedSettingSheet from "./SeedSetting";
+import AdSlot from "@/components/AdSlot";
 
 // Hash Dice screen (Part 32) — BC.Game layout, Blaze maths (3% edge).
 // DISPLAY ONLY: every roll is drawn and settled on the server inside
@@ -592,6 +593,10 @@ export default function HashDiceGame({ onBalance }: { onBalance: (n: number) => 
           <div style={{ color: "#a8a29e", fontSize: 12, marginTop: 8 }}>Chance = 97 ÷ payout. Low wins below the count, High wins above the mirror — same chance, your call.</div>
         </div>
       </div>
+
+      {/* mid-page ads: 3 units between the game panel and My bets
+          (Emmanuel's 14-per-game-page layout, 3 Dec — never inside gameplay) */}
+      <AdSlot placement="mid" count={3} />
 
       {/* ----- my bets: last 20 only, in an internal scroll box (the page
            never grows with the list; full history lives in Profile) ----- */}
