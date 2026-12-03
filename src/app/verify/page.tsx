@@ -14,9 +14,10 @@ import {
 
 // /verify — Part 34: ONE public link to verify any Blaze staking bet.
 // All recomputation happens in the player's own browser (WebCrypto, see
-// src/lib/wager/verifyClient.ts). The only network call on this page is
-// the optional Crash round lookup, which reads the existing PUBLIC
-// GET /api/wager/crash-rounds (revealed seeds for finished rounds).
+// src/lib/wager/verifyClient.ts). The only network calls on this page are
+// the optional Crash / Double round lookups, which read the existing PUBLIC
+// GET /api/wager/crash-rounds and GET /api/wager/double-rounds (revealed
+// seeds for finished rounds).
 // No ads on this page — it is a trust page, like the legal pages.
 
 const GAMES: { id: VerifyGameId; emoji: string; name: string }[] = [
@@ -84,10 +85,16 @@ export default function VerifyPage() {
 
   const isRoundGame = game === "crash" || game === "double";
 
-  // Deep links from game pages (follow-up brief): /verify?game=dice&serverSeed=…&clientSeed=…&nonce=…
+  // Deep links from game pages: /verify?game=dice&serverSeed=…&clientSeed=…&nonce=…
+  // plus the game-specific options a bet was placed with — mines, Plinko
+  // rows + mode, Wheel segments + risk, Tower difficulty — so a player
+  // arriving from a game page verifies with THEIR bet's settings, never
+  // with this page's defaults. The wager key "tower_legend" is accepted as
+  // an alias for this page's "tower".
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
-    const g = q.get("game");
+    const gRaw = q.get("game");
+    const g = gRaw === "tower_legend" ? "tower" : gRaw;
     if (g && GAMES.some((x) => x.id === g)) setGame(g as VerifyGameId);
     if (q.get("serverSeed")) setServerSeed(q.get("serverSeed") as string);
     if (q.get("clientSeed")) setClientSeed(q.get("clientSeed") as string);
@@ -95,6 +102,14 @@ export default function VerifyPage() {
     if (q.get("round")) setRoundNumber(q.get("round") as string);
     if (q.get("mines")) setMines(Math.min(24, Math.max(1, parseInt(q.get("mines") as string, 10) || 4)));
     if (q.get("rows")) setPlinkoRows(Math.min(16, Math.max(8, parseInt(q.get("rows") as string, 10) || 12)));
+    const mode = q.get("mode") ?? q.get("plinkoMode");
+    if (mode === "regular" || mode === "high" || mode === "nightmare") setPlinkoMode(mode);
+    const seg = q.get("segments") ?? q.get("wheelSegments");
+    if (seg) setWheelSegments(Math.min(50, Math.max(10, parseInt(seg, 10) || 20)));
+    const risk = q.get("risk") ?? q.get("wheelRisk");
+    if (risk === "low" || risk === "medium" || risk === "high") setWheelRisk(risk);
+    const diff = q.get("difficulty") ?? q.get("towerDifficulty");
+    if (diff && diff in TOWER_DIFFICULTIES) setTowerDifficulty(diff as TowerDifficulty);
   }, []);
 
   const pickGame = (g: VerifyGameId) => { setGame(g); setResult(null); setExpected(""); setError(""); setLookupMsg(""); };
@@ -133,22 +148,31 @@ export default function VerifyPage() {
     } finally { setBusy(false); }
   };
 
-  // Crash only: pull the round's revealed seed from the public round history.
-  const lookupCrashRound = async () => {
+  // Crash / Double: pull the round's revealed seed from the public round
+  // history (GET /api/wager/crash-rounds and /api/wager/double-rounds both
+  // publish revealed seeds for finished rounds).
+  const lookupRound = async () => {
     const want = parseInt(roundNumber, 10);
     if (!Number.isInteger(want) || want < 1) { setLookupMsg("Enter a round number first."); return; }
     setLookupBusy(true); setLookupMsg("Looking up the round…");
+    const endpoint = game === "crash" ? "crash-rounds" : "double-rounds";
     try {
       for (let offset = 0; offset <= 400; offset += 100) {
-        const r = await fetch(`/api/wager/crash-rounds?limit=100&offset=${offset}`);
+        const r = await fetch(`/api/wager/${endpoint}?limit=100&offset=${offset}`);
         const d = await r.json();
-        const rounds = (d?.rounds ?? []) as { number: number; revealedServerSeed: string | null; serverSeedHash: string; crashPoint: number }[];
+        const rounds = (d?.rounds ?? []) as {
+          number: number; revealedServerSeed: string | null; serverSeedHash: string;
+          crashPoint?: number; resultIndex?: number; resultValue?: number; color?: string;
+        }[];
         if (rounds.length === 0) break;
         const found = rounds.find((x) => x.number === want);
         if (found) {
           if (found.revealedServerSeed) {
             setServerSeed(found.revealedServerSeed);
-            setLookupMsg(`Round #${want} found — seed filled in. It crashed at ${found.crashPoint.toFixed(2)}×; press Verify and your browser should recompute exactly that. Published hash: ${found.serverSeedHash}`);
+            const outcome = game === "crash"
+              ? `It crashed at ${(found.crashPoint ?? 0).toFixed(2)}×`
+              : `It landed on segment ${found.resultIndex} → ${found.resultValue === 0 ? "💎 Diamond" : `${found.resultValue} (${found.color})`}`;
+            setLookupMsg(`Round #${want} found — seed filled in. ${outcome}; press Verify and your browser should recompute exactly that. Published hash: ${found.serverSeedHash}`);
           } else {
             setLookupMsg(`Round #${want} has not revealed its seed yet.`);
           }
@@ -200,9 +224,9 @@ export default function VerifyPage() {
         <label style={label} htmlFor="v-server">Server seed (revealed)</label>
         <input id="v-server" style={input} value={serverSeed} onChange={(e) => setServerSeed(e.target.value)} placeholder="Paste the revealed server seed" autoComplete="off" spellCheck={false} />
 
-        {game === "crash" && (
+        {isRoundGame && (
           <div style={{ marginTop: 10 }}>
-            <button type="button" onClick={lookupCrashRound} disabled={lookupBusy}
+            <button type="button" onClick={lookupRound} disabled={lookupBusy}
               style={{ background: "#EDE9FE", border: "1px solid #C7D2FE", color: "#5B21B6", fontWeight: 800, padding: "9px 14px", borderRadius: 10, cursor: "pointer", fontSize: 13.5 }}>
               {lookupBusy ? "Looking up…" : "🔎 Look up this round's seed for me"}
             </button>
