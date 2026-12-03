@@ -18,9 +18,11 @@ export const dynamic = "force-dynamic";
 //      payout_naira, amount: -points, status: "consumed",
 //      source_ref: <the payout_requests row id> }
 // The wallet History feed renders the payout_requests row and skips the
-// matching debit, so the user sees exactly one clean entry. If the debit
-// fails, the request row is deleted and the call errors — never one without
-// the other.
+// matching debit, so the user sees exactly one clean entry. The pair is
+// written by ONE database function, request_payout() (migration-021),
+// which re-checks the balance and inserts both rows in a single
+// transaction under the per-user advisory lock — never one without the
+// other, and never more than the balance allows.
 //
 // Processing is a MANUAL queue for v1 (Part 10 admin works the queue).
 // Provider plug-in points for later — NO live provider calls are made and
@@ -73,11 +75,9 @@ const BASE_POINTS_PER_GB = 552;
 const BUNDLE_MIN_POINTS = 25;
 
 type Method = "usdt" | "naira" | "data";
-const LEDGER_KIND: Record<Method, string> = {
-  usdt: "convert_usdt",
-  naira: "payout_naira",
-  data: "convert_data",
-};
+// The method → ledger-kind mapping now lives in request_payout()
+// (migration-021): usdt → convert_usdt, data → convert_data,
+// naira → payout_naira.
 
 function bearer(req: Request): string {
   const auth = req.headers.get("authorization") ?? "";
@@ -274,35 +274,38 @@ export async function POST(req: Request) {
     );
   }
 
-  // Write the pair: payout request first, then the matching ledger debit.
-  const { data: requestRow, error: reqErr } = await svc
-    .from("payout_requests")
-    .insert({
-      user_id: user.id,
-      method,
-      amount_points: points,
-      amount_value: amountValue,
-      destination: finalDest,
-      status: "pending",
-    })
-    .select("id, created_at")
-    .single();
-  if (reqErr || !requestRow) {
-    return NextResponse.json({ error: "Could not create your payout request. Please try again." }, { status: 500 });
-  }
-
-  const { error: debitErr } = await svc.from("points_ledger").insert({
-    user_id: user.id,
-    kind: LEDGER_KIND[method],
-    amount: -points,
-    status: "consumed",
-    source_ref: requestRow.id,
+  // Atomic placement (migration-021, Security Review C3): the
+  // request_payout() function takes the SAME per-user advisory lock the
+  // wager functions use and does balance-check + request insert + ledger
+  // debit in ONE transaction. The old insert-then-debit sequence (with a
+  // delete-on-failure rollback) let parallel requests each see the full
+  // balance and overdraw. The pointsSummary check above stays as the
+  // friendly fast path; the function is the authoritative guard.
+  // FAIL SAFE: if the migration has not run yet, the rpc errors and NO
+  // payout is created — the route never falls back to the racy path.
+  const { data: payoutId, error: rpcErr } = await svc.rpc("request_payout", {
+    p_user: user.id,
+    p_method: method,
+    p_points: points,
+    p_value: amountValue,
+    p_dest: finalDest,
   });
-  if (debitErr) {
-    // Roll the pair back — never leave a request without its debit.
-    await svc.from("payout_requests").delete().eq("id", requestRow.id);
-    return NextResponse.json({ error: "Could not complete your payout request. Please try again." }, { status: 500 });
+  if (rpcErr) {
+    if ((rpcErr.message ?? "").includes("payout_insufficient")) {
+      // Lost a race: the balance dropped between the check above and the
+      // locked function (a parallel payout or a bet got there first).
+      return NextResponse.json(
+        { error: `Not enough Available points — this request needs ${points.toLocaleString()} points. Pending points and tokens can't be converted.` },
+        { status: 400 },
+      );
+    }
+    console.error("request_payout rpc failed", rpcErr);
+    return NextResponse.json(
+      { error: "Could not create your payout request. Please try again." },
+      { status: 500 },
+    );
   }
+  const requestRow = { id: payoutId as string, created_at: new Date().toISOString() };
 
   return NextResponse.json(
     {
