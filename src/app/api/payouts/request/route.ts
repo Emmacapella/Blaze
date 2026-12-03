@@ -55,10 +55,22 @@ const FALLBACK_DATA_BUNDLES: DataBundle[] = [
   { network: "Airtel", gb: 1, points: 552, validity: "3 days" },
   { network: "Airtel", gb: 3, points: 1194, validity: "7 days" },
   { network: "Glo", gb: 1, points: 552, validity: "30 days" },
+  // TEMPORARY (3 Dec 2026): Glo 200 MB test bundle (RidamSub plan 219,
+  // ₦84) so the first live approve→vend test can run end to end. Priced at
+  // the standard rate: 552 pts/GB × 0.2 = ~110 pts. Remove after the test.
+  { network: "Glo", gb: 0.2, points: 110, validity: "14 days" },
   { network: "9mobile", gb: 1, points: 552, validity: "30 days" },
 ];
-// Sanity floor for any data bundle's points cost (the 1 GB price).
-const DATA_FLOOR_POINTS = 552;
+// Bundle-aware price sanity (replaces the flat 552-pt floor from the
+// 1 GB-minimum era, which would have rejected legitimate sub-GB bundles).
+// A bundle's points price must sit between 50% and 100% of the base rate
+// (552 pts per GB × size): the top of the band stops a bundle being priced
+// ABOVE the standard rate, the bottom catches fat-finger or malicious
+// mispricing (e.g. 5 GB for 10 pts), and an absolute floor keeps near-free
+// vends impossible at any size. Bulk bundles already live inside the band
+// (MTN 5 GB at 2,239 = 81% of base; Airtel 3 GB at 1,194 = 72%).
+const BASE_POINTS_PER_GB = 552;
+const BUNDLE_MIN_POINTS = 25;
 
 type Method = "usdt" | "naira" | "data";
 const LEDGER_KIND: Record<Method, string> = {
@@ -196,7 +208,8 @@ export async function POST(req: Request) {
     if (!bundle) {
       return NextResponse.json({ error: "Choose one of the available data bundles for your network." }, { status: 400 });
     }
-    if (bundle.points < DATA_FLOOR_POINTS) {
+    const baseForSize = bundle.gb * BASE_POINTS_PER_GB;
+    if (bundle.points < BUNDLE_MIN_POINTS || bundle.points < baseForSize * 0.5 || bundle.points > baseForSize) {
       return NextResponse.json({ error: "That data bundle is not available." }, { status: 400 });
     }
     points = bundle.points;

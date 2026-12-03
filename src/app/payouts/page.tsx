@@ -20,6 +20,8 @@ const FALLBACK_DATA_BUNDLES: DataBundle[] = [
   { network: "Airtel", gb: 1, points: 552, validity: "3 days" },
   { network: "Airtel", gb: 3, points: 1194, validity: "7 days" },
   { network: "Glo", gb: 1, points: 552, validity: "30 days" },
+  // TEMPORARY (3 Dec 2026): Glo 200 MB test bundle — remove after the live test.
+  { network: "Glo", gb: 0.2, points: 110, validity: "14 days" },
   { network: "9mobile", gb: 1, points: 552, validity: "30 days" },
 ];
 
@@ -46,11 +48,16 @@ function fmtDateTime(iso: string): string {
   return `${d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })} · ${d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
 }
 function fmtRateNum(n: number): string { return parseFloat(n.toFixed(4)).toLocaleString(); }
+// Bundle sizes: whole GBs read as "5 GB"; sub-GB bundles (the temporary
+// Glo 200 MB test bundle) read in MB, matching the provider's plan names.
+function fmtBundleSize(gb: number): string {
+  return gb >= 1 ? `${gb} GB` : `${Math.round(gb * 1000)} MB`;
+}
 function valueText(p: Payout): string {
   if (p.method === "usdt") return `${p.amountValue.toFixed(2)} USDT`;
   if (p.method === "naira") return `₦${p.amountValue.toLocaleString("en-NG", { maximumFractionDigits: 2 })}`;
   const d = p.destination ?? {};
-  if (typeof d.gb === "number") return `${d.gb} GB · ${d.network ?? ""}`;
+  if (typeof d.gb === "number") return `${fmtBundleSize(d.gb)} · ${d.network ?? ""}`;
   return `${p.amountValue.toLocaleString("en-NG")} MB`;
 }
 function destText(p: Payout): string {
@@ -187,7 +194,7 @@ export default function PayoutsPage() {
       const d = await r.json();
       if (!r.ok) throw new Error(d.error ?? "Could not request this payout");
       setMsgOk(true);
-      setMsg(`Request received — ${Number(d.payout.amountPoints).toLocaleString()} pts → ${method === "usdt" ? `${d.payout.amountValue} USDT` : method === "data" ? `${d.payout.destination?.gb ?? ""} GB · ${d.payout.destination?.network ?? ""}` : `₦${Number(d.payout.amountValue).toLocaleString()}`}. It's now pending in your history below.`);
+      setMsg(`Request received — ${Number(d.payout.amountPoints).toLocaleString()} pts → ${method === "usdt" ? `${d.payout.amountValue} USDT` : method === "data" ? `${d.payout.destination?.gb != null ? fmtBundleSize(Number(d.payout.destination.gb)) : ""} · ${d.payout.destination?.network ?? ""}` : `₦${Number(d.payout.amountValue).toLocaleString()}`}. It's now pending in your history below.`);
       setPointsInput("");
       await loadAll(token);
     } catch (e) {
@@ -368,7 +375,7 @@ export default function PayoutsPage() {
                       {networkBundles.map((b) => {
                         const active = selectedBundle?.gb === b.gb;
                         return (
-                          <button key={`${b.network}-${b.gb}`} aria-label={`Select ${b.gb} GB ${dataNetwork} bundle — ${b.points.toLocaleString()} points, valid ${b.validity}`} aria-pressed={active} onClick={() => setSelectedGb(b.gb)} style={{
+                          <button key={`${b.network}-${b.gb}`} aria-label={`Select ${fmtBundleSize(b.gb)} ${dataNetwork} bundle — ${b.points.toLocaleString()} points, valid ${b.validity}`} aria-pressed={active} onClick={() => setSelectedGb(b.gb)} style={{
                             position: "relative",
                             background: active ? "linear-gradient(150deg,#7C3AED,#4C1D95)" : "rgba(255,255,255,.12)",
                             border: active ? "2px solid #FDE68A" : "1px solid rgba(255,255,255,.35)",
@@ -377,7 +384,7 @@ export default function PayoutsPage() {
                             {bestValueGb === b.gb && b.gb > 1 && (
                               <span style={{ position: "absolute", top: -8, right: 8, background: "linear-gradient(90deg,#f97316,#f59e0b)", color: "#1c0a00", fontSize: 9.5, fontWeight: 900, padding: "2px 7px", borderRadius: 999, letterSpacing: .4 }}>BEST VALUE</span>
                             )}
-                            <div style={{ fontSize: 22, fontWeight: 900 }}>{b.gb} GB</div>
+                            <div style={{ fontSize: 22, fontWeight: 900 }}>{fmtBundleSize(b.gb)}</div>
                             <div style={{ fontWeight: 800, color: "#FDE68A", fontSize: 13.5, marginTop: 2 }}>{b.points.toLocaleString()} pts</div>
                             <div style={{ fontSize: 11, color: "#DBEAFE", marginTop: 2 }}>{b.validity}</div>
                           </button>
@@ -391,7 +398,7 @@ export default function PayoutsPage() {
                     )}
                     {selectedBundle && (
                       <div style={{ color: "#CFFAFE", fontSize: 12.5, marginTop: 8 }}>
-                        {selectedBundle.gb} GB {dataNetwork} · valid {selectedBundle.validity} · costs {selectedBundle.points.toLocaleString()} pts
+                        {fmtBundleSize(selectedBundle.gb)} {dataNetwork} · valid {selectedBundle.validity} · costs {selectedBundle.points.toLocaleString()} pts
                         {nairaRate ? <> (≈ ₦{(selectedBundle.points * usdtPerPoint * nairaRate).toLocaleString("en-NG", { maximumFractionDigits: 0 })})</> : null}
                         {" "}(Available: {available.toLocaleString()})
                       </div>
