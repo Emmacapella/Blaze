@@ -298,7 +298,15 @@ export default function TriviaQuizPage() {
       setSave({ status: "saved", tokens: d.tokensAwarded ?? d.pointsAwarded });
       if (d.totals) setBalance(d.totals.available + d.totals.pending);
     } catch (e) {
-      setSave({ status: "error", message: e instanceof Error ? e.message : "Could not save" });
+      // Human copy only — never echo raw server text (it can carry
+      // internal mechanics) to the player.
+      const raw = e instanceof Error ? e.message : "";
+      const friendly = /wait|soon|seconds|too fast/i.test(raw)
+        ? "You're starting rounds a little too quickly — wait a moment, then play again."
+        : /suspend|flag/i.test(raw)
+          ? "This account can't earn tokens right now. Please contact support if you think this is a mistake."
+          : "Please check your connection and play another round.";
+      setSave({ status: "error", message: friendly });
     }
   }
 
@@ -310,7 +318,7 @@ export default function TriviaQuizPage() {
       <style>{`
         .shell{width:min(480px,94vw);margin:0 auto;padding:24px 0 48px}
         @media (min-width:900px){ .shell{width:min(720px,94vw)} }
-        .opt-btn{border:2px solid #44403c;border-radius:14px;padding:15px 16px;font-size:16px;font-weight:800;color:#fafaf9;background:#292524;cursor:pointer;width:100%;text-align:left}
+        .opt-btn{border:2px solid #44403c;border-radius:14px;padding:15px 16px;min-height:54px;font-size:16px;font-weight:800;color:#fafaf9;background:#292524;cursor:pointer;width:100%;text-align:left;overflow-wrap:anywhere}
         .opt-btn:active{transform:scale(.98)}
         button:focus-visible, a:focus-visible{outline:3px solid #facc15;outline-offset:2px;border-radius:8px}
       `}</style>
@@ -363,7 +371,7 @@ export default function TriviaQuizPage() {
 
           <div style={{ background: "#1c1917", border: "1px solid #292524", borderRadius: 20, padding: "22px 18px", marginTop: 16 }}>
             <span style={{ display: "inline-block", background: CAT_COLORS[cur.c], color: "#0c0a09", fontWeight: 900, fontSize: 12.5, letterSpacing: 0.5, padding: "5px 12px", borderRadius: 999, textTransform: "uppercase" }}>{cur.c}</span>
-            <div style={{ fontSize: 21, fontWeight: 800, lineHeight: 1.4, marginTop: 14 }}>{cur.q}</div>
+            <div style={{ fontSize: 21, fontWeight: 800, lineHeight: 1.4, marginTop: 14, overflowWrap: "anywhere" }}>{cur.q}</div>
           </div>
 
           <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 10, marginTop: 14 }}>
@@ -379,7 +387,7 @@ export default function TriviaQuizPage() {
               );
             })}
           </div>
-          <div aria-live="polite" style={{ height: 24, textAlign: "center", marginTop: 10, fontWeight: 800, color: revealed ? (selected === cur.answer ? "#4ade80" : "#f87171") : "transparent" }}>
+          <div aria-live="polite" style={{ minHeight: 24, lineHeight: 1.35, overflowWrap: "anywhere", textAlign: "center", marginTop: 10, fontWeight: 800, color: revealed ? (selected === cur.answer ? "#4ade80" : "#f87171") : "transparent" }}>
             {revealed ? (selected === cur.answer ? "✓ Correct! +100" : selected === null ? `⏱ Time up! Correct answer: ${cur.options[cur.answer]}` : `✗ Not quite — correct answer: ${cur.options[cur.answer]}`) : "·"}
           </div>
         </div>
