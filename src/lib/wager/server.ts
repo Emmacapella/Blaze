@@ -522,12 +522,37 @@ function minesStateOf(bet: BetRow): MinesState | null {
     && typeof r.multiplierCents === "number" ? r : null;
 }
 
-async function writeMinesState(svc: SupabaseClient, bet: BetRow, state: MinesState): Promise<BetRow> {
-  const { data, error } = await svc.from("bets")
-    .update({ result: state as unknown as Record<string, unknown> })
-    .eq("id", bet.id).eq("state", "placed").select("*").maybeSingle();
+/** Re-read a bet row fresh (used to retry after a lost write race). */
+async function readBetRow(svc: SupabaseClient, betId: string): Promise<BetRow | null> {
+  const { data, error } = await svc.from("bets").select("*").eq("id", betId).maybeSingle();
   if (error) throw new Error(error.message);
-  return (data as BetRow | null) ?? { ...bet, result: state as unknown as Record<string, unknown> };
+  return (data as BetRow | null) ?? null;
+}
+
+/**
+ * Optimistic-concurrency write of the Mines live state (Security Review
+ * M2): the stored state carries a version counter `v`; the update lands
+ * only where the stored version still equals the version that was read,
+ * so two parallel steps can no longer overwrite each other and silently
+ * drop a pick. Returns the updated row, or null when the race was lost
+ * (a concurrent write or settle landed first) — callers re-read and
+ * retry against the fresh state. Legacy states written before the
+ * counter existed have no `v`: they are adopted by matching the whole
+ * stored result once, and carry `v` from that write on.
+ */
+async function writeMinesState(svc: SupabaseClient, bet: BetRow, state: MinesState): Promise<BetRow | null> {
+  const prev = bet.result as (MinesState & { v?: unknown }) | null;
+  const prevV = prev && typeof prev.v === "number" ? prev.v : null;
+  const stored = { ...state, v: (prevV ?? 0) + 1 };
+  let query = svc.from("bets")
+    .update({ result: stored as unknown as Record<string, unknown> })
+    .eq("id", bet.id).eq("state", "placed");
+  if (prev == null) query = query.is("result", null);
+  else if (prevV != null) query = query.filter("result->>v", "eq", String(prevV));
+  else query = query.eq("result", bet.result as Record<string, unknown>);
+  const { data, error } = await query.select("*").maybeSingle();
+  if (error) throw new Error(error.message);
+  return (data as BetRow | null) ?? null;
 }
 
 /** Derive (once) and store the board for a fresh Mines bet. */
@@ -541,7 +566,14 @@ async function ensureMinesState(svc: SupabaseClient, bet: BetRow): Promise<{ bet
   if (!seedRow) throw new Error("seed missing");
   const state = initialState(seedRow.server_seed as string, bet.client_seed, bet.nonce, mines);
   const updated = await writeMinesState(svc, bet, state);
-  return { bet: updated, state };
+  if (updated) return { bet: updated, state };
+  // Lost the write race: a parallel request stored the board first (the
+  // board is deterministic from the same seed + nonce, so the stored one
+  // is identical) — re-read and use it.
+  const fresh = await readBetRow(svc, bet.id);
+  if (!fresh) return null;
+  const freshState = minesStateOf(fresh);
+  return freshState ? { bet: fresh, state: freshState } : null;
 }
 
 /**
@@ -553,26 +585,38 @@ async function ensureMinesState(svc: SupabaseClient, bet: BetRow): Promise<{ bet
  * auto-cashes at that multiplier.
  */
 export async function stepMines(svc: SupabaseClient, bet: BetRow, tile: number, settings: WagerSettings): Promise<BetRow> {
-  if (bet.state !== "placed" || bet.game !== "mines") return bet;
-  const ensured = await ensureMinesState(svc, bet);
-  if (!ensured) return bet;
-  const { state } = ensured;
-  if (state.picks.includes(tile)) return ensured.bet; // route pre-checks -> 400
-  if (state.minePositions.includes(tile)) {
-    return settle(svc, bet.id, "busted", 0, {
-      mines: state.mines, minePositions: state.minePositions, picks: state.picks,
-      bustTile: tile, multiplierCents: state.multiplierCents, cashedOut: false, reason: "mine",
-    });
+  let current = bet;
+  // The state write is version-guarded (writeMinesState); when a parallel
+  // step wins the race, re-read and recompute this pick against the fresh
+  // state instead of overwriting it. Bounded retries; the board itself is
+  // deterministic, so the fresh state decides the same tile the same way.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (current.state !== "placed" || current.game !== "mines") return current;
+    const ensured = await ensureMinesState(svc, current);
+    if (!ensured) return current;
+    const { state } = ensured;
+    if (state.picks.includes(tile)) return ensured.bet; // route pre-checks -> 400
+    if (state.minePositions.includes(tile)) {
+      return settle(svc, current.id, "busted", 0, {
+        mines: state.mines, minePositions: state.minePositions, picks: state.picks,
+        bustTile: tile, multiplierCents: state.multiplierCents, cashedOut: false, reason: "mine",
+      });
+    }
+    const next = stateAfterSafePick(state, tile, current.stake_points, settings.maxPayoutPoints);
+    const cleared = next.picks.length >= TILES - next.mines;
+    if (next.cashoutPoints >= settings.maxPayoutPoints || cleared) {
+      return settle(svc, current.id, "cashed_out", next.cashoutPoints, {
+        mines: next.mines, minePositions: next.minePositions, picks: next.picks,
+        multiplierCents: next.multiplierCents, cashedOut: true, reason: cleared && next.cashoutPoints < settings.maxPayoutPoints ? "cleared" : "cap",
+      });
+    }
+    const written = await writeMinesState(svc, ensured.bet, next);
+    if (written) return written;
+    const fresh = await readBetRow(svc, current.id);
+    if (!fresh) return ensured.bet;
+    current = fresh;
   }
-  const next = stateAfterSafePick(state, tile, bet.stake_points, settings.maxPayoutPoints);
-  const cleared = next.picks.length >= TILES - next.mines;
-  if (next.cashoutPoints >= settings.maxPayoutPoints || cleared) {
-    return settle(svc, bet.id, "cashed_out", next.cashoutPoints, {
-      mines: next.mines, minePositions: next.minePositions, picks: next.picks,
-      multiplierCents: next.multiplierCents, cashedOut: true, reason: cleared && next.cashoutPoints < settings.maxPayoutPoints ? "cleared" : "cap",
-    });
-  }
-  return writeMinesState(svc, ensured.bet, next);
+  return current;
 }
 
 /**
@@ -584,8 +628,13 @@ export async function stepMines(svc: SupabaseClient, bet: BetRow, tile: number, 
 async function advanceMines(svc: SupabaseClient, bet: BetRow, settings: WagerSettings, opts: { cashout?: boolean }): Promise<BetRow> {
   const ensured = await ensureMinesState(svc, bet);
   if (!ensured) return bet;
-  const { state } = ensured;
+  let { state } = ensured;
   if (opts.cashout && state.picks.length >= 1) {
+    // Recompute from the freshest stored state so a pick that landed a
+    // moment ago is paid at its real multiplier, not a stale one (M2).
+    const fresh = await readBetRow(svc, bet.id);
+    const freshState = fresh && fresh.state === "placed" ? minesStateOf(fresh) : null;
+    if (freshState && freshState.picks.length >= state.picks.length) state = freshState;
     const payout = Math.min(settings.maxPayoutPoints, Math.floor((bet.stake_points * state.multiplierCents) / 100));
     return settle(svc, bet.id, "cashed_out", payout, {
       mines: state.mines, minePositions: state.minePositions, picks: state.picks,
