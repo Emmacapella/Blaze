@@ -399,7 +399,6 @@ export default function PayoutsPage() {
                     {selectedBundle && (
                       <div style={{ color: "#CFFAFE", fontSize: 12.5, marginTop: 8 }}>
                         {fmtBundleSize(selectedBundle.gb)} {dataNetwork} · valid {selectedBundle.validity} · costs {selectedBundle.points.toLocaleString()} pts
-                        {nairaRate ? <> (≈ ₦{(selectedBundle.points * usdtPerPoint * nairaRate).toLocaleString("en-NG", { maximumFractionDigits: 0 })})</> : null}
                         {" "}(Available: {available.toLocaleString()})
                       </div>
                     )}
