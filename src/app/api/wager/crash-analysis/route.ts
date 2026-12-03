@@ -49,10 +49,16 @@ export async function GET() {
     };
   });
 
+  // M4 (Security & Correctness Review, 3 Dec 2026): the analysis changes
+  // only as rounds finish, so let the shared CDN cache absorb the load —
+  // the 2,000-row read + streak computation runs at most once a minute
+  // instead of on every anonymous request.
   return NextResponse.json({
     total,
     ranges,
     latest: rows.slice(0, 60).map((r) => ({ number: r.round_number, crashPoint: r.crash_cents / 100 })),
     serverNow: Date.now(),
+  }, {
+    headers: { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300" },
   });
 }
