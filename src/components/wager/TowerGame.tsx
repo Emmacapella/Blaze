@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { setSfxEnabled, sfx } from "@/lib/sfx";
 import SeedSettingSheet from "@/components/wager/SeedSetting";
+import AdSlot from "@/components/AdSlot";
 // Display-only copies of the public Tower formulas (the server engine in
 // src/lib/wager/tower.ts is the authority and imports node:crypto via
 // fair.ts, so it must never be imported from a client component).
@@ -619,6 +620,9 @@ export default function TowerGame({ onBalance }: { onBalance: (n: number) => voi
         </button>
       </div>
       <SeedSettingSheet token={token ?? ""} game="tower_legend" gameLabel="Tower Legend" open={seedOpen} onClose={() => setSeedOpen(false)} onRotated={() => { void loadAll(); }} />
+
+      {/* ----- in-component mid ads: 3 units above My bets (Emmanuel, 3 Dec — every game page carries 14 ads at all times: 2 top + 3 here + 3 in the page shell + 6 bottom). Never inside the gameplay surface. ----- */}
+      <AdSlot placement="mid" count={3} />
 
       {/* ----- my bets ----- */}
       <div style={{ background: "#1c1917", border: "1px solid #292524", borderRadius: 18, padding: 18, marginTop: 14 }}>
