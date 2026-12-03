@@ -803,6 +803,18 @@ export type BetView = {
  *  bets, `roundInfo` carries the round's crash point + revealed seed and is
  *  only supplied once that round has crashed. */
 export function betView(bet: BetRow, revealedServerSeed: string | null = null, roundInfo: { crashPoint: number; revealedServerSeed: string | null } | null = null): BetView {
+  // C1 (Security Review, 3 Dec 2026): a settled bet's stored result can
+  // carry its round's crash point (rows settled before the write fix in
+  // advanceRoundBet did exactly that). Expose it ONLY when the caller
+  // supplied roundInfo — which callers build solely for rounds that have
+  // already crashed. Every other game's result is untouched: no other
+  // game stores a crashPoint key, so the strip is a no-op for them.
+  let result: Record<string, unknown> | null = bet.state === "placed" ? null : bet.result;
+  if (result !== null && !roundInfo && "crashPoint" in result) {
+    const copy = { ...result };
+    delete copy.crashPoint;
+    result = copy;
+  }
   return {
     id: bet.id, game: bet.game, stake: bet.stake_points, payout: bet.payout_points, state: bet.state,
     nonce: bet.nonce, clientSeed: bet.client_seed, serverSeedHash: bet.server_seed_hash,
@@ -810,7 +822,7 @@ export function betView(bet: BetRow, revealedServerSeed: string | null = null, r
     roundNumber: bet.round_id ?? null,
     doubleRoundNumber: bet.double_round_id ?? null,
     round: bet.state === "placed" ? null : roundInfo,
-    params: bet.params ?? {}, result: bet.state === "placed" ? null : bet.result,
+    params: bet.params ?? {}, result,
     live: bet.game === "coin_flip" && bet.state === "placed" ? coinFlipLiveOf(bet) : null,
     minesLive: bet.game === "mines" && bet.state === "placed" ? (() => { const s = minesStateOf(bet); return s ? liveView(s) : null; })() : null,
     tower: bet.game === "tower_legend" && bet.state === "placed" ? towerLiveOf(bet) : null,
@@ -921,8 +933,15 @@ export async function advanceRoundBet(svc: SupabaseClient, bet: BetRow, settings
     return settle(svc, bet.id, "busted", 0, { crashPoint: r.crash_cents / 100, cashedOutAt: null, reason: "crash", round: r.round_number });
   }
   const payout = payoutFor(bet.stake_points, res.cents, settings.maxPayoutPoints);
+  // C1 (Security Review, 3 Dec 2026): the crash point is NEVER stored in a
+  // cashed_out result — the round is still flying at this moment, and the
+  // stored result is exactly what betView / the bet tables read back. A
+  // player who cashed out early must not be able to read where the round
+  // will crash. (The busted settle above only fires once the crash moment
+  // has passed, and betView strips crashPoint at read time regardless —
+  // see betView.)
   return settle(svc, bet.id, "cashed_out", payout, {
-    crashPoint: r.crash_cents / 100, cashedOutAt: res.cents / 100, reason: res.reason, round: r.round_number,
+    cashedOutAt: res.cents / 100, reason: res.reason, round: r.round_number,
   });
 }
 

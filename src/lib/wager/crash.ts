@@ -47,7 +47,13 @@ export function planFromCrashCents(rawCrashCents: number, stake: number, autoCen
   const capCents = Math.max(100, Math.floor((maxPayout * 100) / stake));
   const ceil = autoCents !== null ? Math.min(autoCents, capCents) : capCents;
   const kind: "auto" | "cap" = autoCents !== null && autoCents <= capCents ? "auto" : "cap";
-  const beatsCrash = ceil < rawCrashCents;
+  // Ties WIN (Security & Correctness Review, 3 Dec 2026): an auto-cashout
+  // set exactly at the crash point pays — the curve reached the player's
+  // number, so the player got out. The same rule makes the round's own
+  // maximum (crashMaxCents) a win ceiling instead of a bust: a rider whose
+  // cap ceiling equals a maxed-out round's crash point is paid at the cap
+  // (resolveCrash checks the win ceiling before the crash).
+  const beatsCrash = ceil <= rawCrashCents;
   return { rawCrashCents, capCents, autoCents, winCeilCents: beatsCrash ? ceil : null, winKind: beatsCrash ? kind : null };
 }
 
