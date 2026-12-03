@@ -21,10 +21,11 @@ export async function GET(req: Request) {
   // Points outstanding, using the same effective-balance rule as
   // pointsSummary (pending rows past their hold count as Available;
   // negative 'consumed' rows offset Available), summed across all users.
-  const { data: ledger } = await svc.from("points_ledger").select("amount, status, available_at");
+  const { data: ledger } = await svc.from("points_ledger").select("amount, status, available_at, kind");
   const now = Date.now();
-  let pending = 0, available = 0, spent = 0;
+  let pending = 0, available = 0, spent = 0, prizePointsPaid = 0;
   for (const row of ledger ?? []) {
+    if (row.kind === "tournament_prize" && Number(row.amount) > 0) prizePointsPaid += Number(row.amount);
     if (row.status === "consumed" && row.amount < 0) { spent += row.amount; continue; }
     const due = row.status === "available" ||
       (row.status === "pending" && row.available_at && new Date(row.available_at).getTime() <= now);
@@ -59,6 +60,51 @@ export async function GET(req: Request) {
     .select("id", { count: "exact", head: true })
     .eq("flagged", true);
 
+  // Tournament fund (Emmanuel, 3 Dec): settled ad revenue splits three ways
+  // per admin_settings 'tournament_fund' (default 45 player / 10 tournament
+  // / 45 margin). The fund accrues ONLY from settled revenue; prizes are
+  // points_ledger rows of kind 'tournament_prize' (credited by Part 7's
+  // week-end flow), valued in USD at the live conversion anchor. All figures
+  // are computed here server-side — nothing is taken from the client.
+  const { data: fundRows } = await svc
+    .from("admin_settings")
+    .select("key, value")
+    .in("key", ["tournament_fund", "conversion", "tournament_pool_usdt"]);
+  const fundSettings = new Map((fundRows ?? []).map((r) => [r.key, r.value]));
+  const splitRaw = (fundSettings.get("tournament_fund") ?? {}) as Record<string, unknown>;
+  const split = {
+    playerPct: typeof splitRaw.player_pct === "number" ? splitRaw.player_pct : 45,
+    tournamentPct: typeof splitRaw.tournament_pct === "number" ? splitRaw.tournament_pct : 10,
+    marginPct: typeof splitRaw.margin_pct === "number" ? splitRaw.margin_pct : 45,
+  };
+  const convRaw = (fundSettings.get("conversion") ?? {}) as Record<string, unknown>;
+  const convPoints = typeof convRaw.points === "number" && convRaw.points > 0 ? convRaw.points : 1000;
+  const convUsdt = typeof convRaw.usdt === "number" ? convRaw.usdt : 0.5;
+  const usdtPerPoint = convUsdt / convPoints;
+  const accruedUsd = revenueTotals.settledUsd * (split.tournamentPct / 100);
+  const prizesPaidUsd = prizePointsPaid * usdtPerPoint;
+  const fundBalanceUsd = Math.max(0, accruedUsd - prizesPaidUsd);
+  const poolSetting = fundSettings.get("tournament_pool_usdt");
+  const weekPoolUsd = typeof poolSetting === "number" && poolSetting > 0 ? poolSetting : fundBalanceUsd;
+  // Current tournament week: Monday 00:00 UTC → next Monday 00:00 UTC
+  // (same window the leaderboard uses).
+  const nowDate = new Date();
+  const weekStart = new Date(Date.UTC(nowDate.getUTCFullYear(), nowDate.getUTCMonth(), nowDate.getUTCDate()));
+  weekStart.setUTCDate(weekStart.getUTCDate() - ((weekStart.getUTCDay() + 6) % 7));
+  const weekEnd = new Date(weekStart.getTime() + 7 * 24 * 3600 * 1000);
+  const tournamentFund = {
+    split,
+    settledRevenueUsd: revenueTotals.settledUsd,
+    accruedUsd,
+    prizesPaidPoints: prizePointsPaid,
+    prizesPaidUsd,
+    balanceUsd: fundBalanceUsd,
+    weekPoolUsd,
+    weekPoolSource: typeof poolSetting === "number" && poolSetting > 0 ? "setting" : "accrued",
+    weekStart: weekStart.toISOString(),
+    weekEnd: weekEnd.toISOString(),
+  };
+
   return NextResponse.json({
     totalUsers: totalUsers ?? 0,
     flaggedUsers: flaggedUsers ?? 0,
@@ -67,5 +113,6 @@ export async function GET(req: Request) {
     pendingPayouts,
     revenue: revenueTotals,
     tokenSettlement: await getTokenSettlement(svc),
+    tournamentFund,
   });
 }
