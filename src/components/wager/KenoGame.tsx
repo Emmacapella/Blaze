@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { setSfxEnabled, sfx } from "../../lib/sfx";
 import SeedSettingSheet from "./SeedSetting";
+import AdSlot from "../AdSlot";
 
 // Keno screen (Part 30) — BC.Game layout, Blaze maths (3% edge).
 // DISPLAY ONLY: every draw is made and settled on the server inside
@@ -643,6 +644,12 @@ export default function KenoGame({ onBalance }: { onBalance: (n: number) => void
           )}
         </div>
       </div>
+
+      {/* ----- mid ads: 3 units above My bets (Emmanuel, 3 Dec 2026 — every
+           game page carries 14 ads at all times: 2 top + 3 here inside the
+           component + 3 in the page shell seam + 6 bottom; never inside
+           the gameplay surface itself) ----- */}
+      <AdSlot placement="mid" count={3} />
 
       {/* ----- my bets: recent-20 window in an internal scroll box
            (Emmanuel, 30 Nov 2026 — the full history lives in Profile;
