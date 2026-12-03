@@ -411,7 +411,7 @@ export default function CoinFlipGame({ onBalance }: { onBalance: (n: number) => 
           🌱 Seed Setting
         </button>
       </div>
-      <SeedSettingSheet token={token} open={seedOpen} onClose={() => setSeedOpen(false)} onRotated={() => { void loadAll(); }} />
+      <SeedSettingSheet token={token} game="coin_flip" gameLabel="Coin Flip" open={seedOpen} onClose={() => setSeedOpen(false)} onRotated={() => { void loadAll(); }} />
 
       {/* ----- my bets ----- */}
       <div style={{ background: "#1c1917", border: "1px solid #292524", borderRadius: 18, padding: 18, marginTop: 14 }}>
