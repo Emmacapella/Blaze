@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { setSfxEnabled, sfx } from "@/lib/sfx";
 import SeedSettingSheet from "./SeedSetting";
 import AdSlot from "@/components/AdSlot";
+import { SITE_URL } from "@/lib/site";
 
 // Mines screen — 5x5 step staking game (BC.Game Mines model, repriced to
 // Blaze's 3% edge). DISPLAY ONLY: the board is derived on the server from
@@ -816,7 +817,7 @@ export default function MinesGame({ onBalance }: { onBalance: (n: number) => voi
               </div>
             </div>
             <div style={{ color: "#a8a29e", fontSize: 12, fontWeight: 800, margin: "16px 0 8px" }}>MORE</div>
-            <a href="https://wa.me/?text=I%27m%20playing%20Mines%20on%20Blaze%20%E2%80%94%20reveal%20gems%2C%20dodge%20the%20mines%2C%20cash%20out.%20Join%3A%20https%3A%2F%2Fblaze-tau.vercel.app%2Fgames%2Fmines" target="_blank" rel="noreferrer" style={{ display: "flex", justifyContent: "space-between", background: "#0c0a09", borderRadius: 12, padding: "14px", fontWeight: 800, color: "#fafaf9", textDecoration: "none" }}>
+            <a href={`https://wa.me/?text=${encodeURIComponent(`I'm playing Mines on Blaze — reveal gems, dodge the mines, cash out. Join: ${SITE_URL}/games/mines`)}`} target="_blank" rel="noreferrer" style={{ display: "flex", justifyContent: "space-between", background: "#0c0a09", borderRadius: 12, padding: "14px", fontWeight: 800, color: "#fafaf9", textDecoration: "none" }}>
               <span>💬 Share on WhatsApp</span><span aria-hidden="true">›</span>
             </a>
           </div>
