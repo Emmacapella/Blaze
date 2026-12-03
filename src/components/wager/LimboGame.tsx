@@ -710,6 +710,15 @@ export default function LimboGame({ onBalance }: { onBalance: (n: number) => voi
 
       {fairnessCard}
 
+      {/* ----- verify your bet: public verification page (Part 34) ----- */}
+      <a href="/verify" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", boxSizing: "border-box", background: "#1c1917", border: "1px solid #292524", borderRadius: 14, padding: "14px 16px", cursor: "pointer", color: "#fafaf9", fontFamily: "inherit", textAlign: "left", textDecoration: "none" }}>
+        <span>
+          <span style={{ display: "block", fontWeight: 800, fontSize: 15 }}>🔍 Verify your bet</span>
+          <span style={{ display: "block", color: "#a8a29e", fontSize: 12.5, marginTop: 2 }}>Recompute any bet from its seeds on the public verify page</span>
+        </span>
+        <span aria-hidden="true" style={{ fontSize: 18, color: "#a8a29e" }}>›</span>
+      </a>
+
       {/* ----- seed setting: visible entry point + shared sheet (Part 34) ----- */}
       <button type="button" onClick={() => setSeedOpen(true)} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", boxSizing: "border-box", background: "#1c1917", border: "1px solid #292524", borderRadius: 14, padding: "14px 16px", cursor: "pointer", color: "#fafaf9", fontFamily: "inherit", textAlign: "left" }}>
         <span>
