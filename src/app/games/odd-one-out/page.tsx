@@ -260,10 +260,16 @@ export default function OddOneOutPage() {
       setSave({ status: "saved", tokens: d.tokensAwarded ?? d.pointsAwarded });
       if (d.totals) setBalance(d.totals.available + d.totals.pending);
     } catch (e) {
-      setSave({
-        status: "error",
-        message: e instanceof Error ? e.message : "Could not save",
-      });
+      // Human copy only — never show the player a raw server message.
+      const raw = e instanceof Error ? e.message : "";
+      const message = /too fast/i.test(raw)
+        ? "You're playing faster than we can save! Wait a few seconds, then play again — this score wasn't banked."
+        : /not signed in/i.test(raw)
+          ? "Your sign-in has expired, so this score wasn't banked. Sign in again, then play to earn."
+          : /flagged/i.test(raw)
+            ? "This account is under review, so this score couldn't be banked."
+            : "We couldn't save that score — check your connection and play again. Nothing was taken from your balance.";
+      setSave({ status: "error", message });
     }
   }
 
@@ -346,7 +352,7 @@ export default function OddOneOutPage() {
         >
           <p style={{ color: "#d6d3d1", lineHeight: 1.55, marginTop: 0 }}>
             Every grid hides <b style={{ color: "#fafaf9" }}>one different tile</b> — a
-            different size, a hollow twin, a brighter shade, or a turned shape.
+            different size, a hollow twin, a brighter or dimmer shade, or a turned shape.
             Correct tap: <b style={{ color: "#fafaf9" }}>+100</b>. Wrong tap:{" "}
             <b style={{ color: "#fafaf9" }}>−50</b> — finish below zero and the round
             earns nothing. The grid grows from 3×3 to 6×6 and the odd one gets
@@ -386,7 +392,7 @@ export default function OddOneOutPage() {
       )}
 
       {mounted && phase === "playing" && grid && (
-        <div style={{ marginTop: 20 }}>
+        <div style={{ marginTop: 20, maxWidth: 520, marginLeft: "auto", marginRight: "auto" }}>
           <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 800, fontSize: 15 }}>
             <span>⏱ {timeLeft.toFixed(0)}s</span>
             <span style={{ color: g.score < 0 ? "#f87171" : "#fb923c" }}>Score {g.score}</span>
@@ -437,7 +443,7 @@ export default function OddOneOutPage() {
                 color: g.flash === "good" ? "#4ade80" : g.flash === "bad" ? "#f87171" : "transparent",
               }}
             >
-              {g.flash === "good" ? "✓ Found it +100" : g.flash === "bad" ? "✗ Not that one −50" : "·"}
+              {g.flash === "good" ? "✓ Found it +100" : g.flash === "bad" ? "✗ Not that one −50" : ""}
             </span>
           </div>
 
@@ -557,7 +563,7 @@ export default function OddOneOutPage() {
               </span>
             )}
             {save.status === "error" && (
-              <span style={{ color: "#f87171" }}>Score couldn&apos;t be saved: {save.message}</span>
+              <span style={{ color: "#f87171" }}>{save.message}</span>
             )}
           </div>
           <div style={{ display: "flex", gap: 10, justifyContent: "center", marginTop: 18, flexWrap: "wrap", alignItems: "center" }}>
