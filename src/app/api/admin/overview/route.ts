@@ -59,6 +59,38 @@ export async function GET(req: Request) {
     .select("id", { count: "exact", head: true })
     .eq("flagged", true);
 
+  // Bootstrap pool (Emmanuel-approved launch seed, built by Part 8): a
+  // fixed pot of real money in admin_settings 'bootstrap_pool'
+  // {total_usd, active}. Pool money is NOT ad revenue — it is never mixed
+  // into the revenue totals above or the tournament fund (the 45/10/45
+  // split applies to ad revenue only).
+  //
+  // BOOTSTRAP ATTRIBUTION QUERY — Part 8 attributes pool draws to users as
+  // tagged revenue_records rows: network = 'bootstrap' OR source_ref
+  // starting 'bootstrap:'. "Attributed" below is the settled_usd sum of
+  // those rows (pool capacity already drawn to users). If Part 8 finalises
+  // a different marker, this query is the ONE place to change.
+  const { data: poolRow } = await svc
+    .from("admin_settings")
+    .select("value")
+    .eq("key", "bootstrap_pool")
+    .maybeSingle();
+  const poolRaw = (poolRow?.value ?? {}) as Record<string, unknown>;
+  const poolTotalUsd = typeof poolRaw.total_usd === "number" ? poolRaw.total_usd : 50;
+  const poolActive = typeof poolRaw.active === "boolean" ? poolRaw.active : true;
+  const { data: bootstrapRows } = await svc
+    .from("revenue_records")
+    .select("settled_usd")
+    .or("network.eq.bootstrap,source_ref.like.bootstrap:%");
+  const poolAttributedUsd = (bootstrapRows ?? []).reduce((s, r) => s + Number(r.settled_usd || 0), 0);
+  const bootstrapPool = {
+    totalUsd: poolTotalUsd,
+    attributedUsd: poolAttributedUsd,
+    remainingUsd: Math.max(0, poolTotalUsd - poolAttributedUsd),
+    active: poolActive,
+    configured: poolRow != null,
+  };
+
   return NextResponse.json({
     totalUsers: totalUsers ?? 0,
     flaggedUsers: flaggedUsers ?? 0,
@@ -67,5 +99,6 @@ export async function GET(req: Request) {
     pendingPayouts,
     revenue: revenueTotals,
     tokenSettlement: await getTokenSettlement(svc),
+    bootstrapPool,
   });
 }

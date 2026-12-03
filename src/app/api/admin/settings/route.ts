@@ -29,6 +29,7 @@ const SETTINGS_WHITELIST = [
   "token_settlement",
   "data_bundles",
   "tournament_pool_usdt",
+  "bootstrap_pool",
   "circuit_breaker",
 ] as const;
 
@@ -67,6 +68,17 @@ function validateValue(key: WhitelistKey, v: unknown): string | null {
         if (!isPosInt(b.points) || b.points === 0) return "each bundle needs points (positive integer)";
         if (typeof b.validity !== "string" || !b.validity) return "each bundle needs a validity string";
       }
+      return null;
+    }
+    case "bootstrap_pool": {
+      // Launch seed pool (Emmanuel-approved, Part 8 spends it): a fixed pot
+      // of real money, accounted separately from ad revenue. Only two
+      // editable fields: total_usd (top-ups are deliberate raises of this
+      // number) and the active on/off toggle.
+      if (!v || typeof v !== "object" || Array.isArray(v)) return "bootstrap_pool must be an object {total_usd, active}";
+      const b = v as Record<string, unknown>;
+      if (!isNum(b.total_usd) || (b.total_usd as number) < 0) return "bootstrap_pool.total_usd must be a number >= 0";
+      if (typeof b.active !== "boolean") return "bootstrap_pool.active must be true or false";
       return null;
     }
     case "circuit_breaker": {
