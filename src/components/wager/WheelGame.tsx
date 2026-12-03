@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { setSfxEnabled, sfx } from "@/lib/sfx";
+import AdSlot from "@/components/AdSlot";
 import SeedSettingSheet from "./SeedSetting";
 import {
   MAX_SEGMENTS, MIN_SEGMENTS, wheelCounts, wheelLayout, wheelPayoutsCents,
@@ -543,6 +544,13 @@ export default function WheelGame({ onBalance }: { onBalance: (n: number) => voi
           </div>
         </div>
       </div>
+
+      {/* In-component mid ads (Emmanuel, 3 Dec 2026): 3 of the page's
+          mid units live inside the game component, ABOVE My bets —
+          never inside the game panel itself. With the page shell's
+          mid seam at 3, Wheel totals 2 top + 3 here + 3 shell + 6
+          bottom = 14 ads at all times. */}
+      <AdSlot placement="mid" count={3} />
 
       {/* ----- my bets ----- */}
       <div style={card}>
