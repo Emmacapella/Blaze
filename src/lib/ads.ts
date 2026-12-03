@@ -11,6 +11,7 @@
 // {
 //   "provider": "adsterra",
 //   "enabled": false,
+//   "frameBase": "",   // optional separate origin serving /ad-frame.html
 //   "units": {
 //     "topDesktop":   { "key": "<adsterra unit key>", "width": 728, "height": 90 },
 //     "topMobile":    { "key": "<adsterra unit key>", "width": 320, "height": 50 },
@@ -31,6 +32,19 @@ export type AdNativeUnit = { script: string; container: string };
 export type AdsConfig = {
   provider: string;
   enabled: boolean;
+  // Optional SEPARATE origin that serves /ad-frame.html (e.g.
+  // "https://blaze-ads.vercel.app"). Adsterra's banner loader reads
+  // document.cookie, which throws inside a sandbox without
+  // allow-same-origin — so on Blaze's own origin the loader dies. When
+  // frameBase names a DIFFERENT origin, AdSlot loads the frame from
+  // there with sandbox="allow-scripts allow-same-origin": the frame gets
+  // a real origin (cookies work, ads fill — proven by Part 8's traces,
+  // 30 Nov 2026) while cross-origin isolation still bars the ad code
+  // from the parent page. The loader sends the PARENT page as its refer
+  // parameter, so Adsterra's domain check still sees the approved site.
+  // Empty string = same-origin frames with the strict sandbox (the
+  // pre-frameBase behaviour; banners will not fill in that mode).
+  frameBase: string;
   units: {
     topDesktop: AdBannerUnit;
     topMobile: AdBannerUnit;
@@ -43,6 +57,7 @@ export type AdsConfig = {
 export const DEFAULT_ADS_CONFIG: AdsConfig = {
   provider: "adsterra",
   enabled: false,
+  frameBase: "",
   units: {
     topDesktop: { key: "", width: 728, height: 90 },
     topMobile: { key: "", width: 320, height: 50 },
@@ -73,7 +88,7 @@ function nativeUnit(raw: unknown): AdNativeUnit {
   // older ".../invoke.js" address or the newer path-style address (e.g.
   // "https://bauval.org/21/<hash>"). It must be https (or protocol-relative)
   // and contain no quotes, angle brackets or whitespace, so it can never
-  // break out of the src attribute / sandboxed srcDoc it is placed in. The
+  // break out of the src attribute / sandboxed ad frame it is placed in. The
   // value only ever comes from Emmanuel's own admin_settings.
   const script =
     (scriptRaw.startsWith("https://") || scriptRaw.startsWith("//")) && !/["'<>\s]/.test(scriptRaw)
@@ -85,13 +100,25 @@ function nativeUnit(raw: unknown): AdNativeUnit {
   return script && container ? { script, container } : { script: "", container: "" };
 }
 
+// A frame base must be a bare https origin — scheme + host (+ optional
+// port), no path, query or credentials — so it can only ever prefix the
+// fixed "/ad-frame.html?..." path AdSlot builds.
+const FRAME_BASE_RE = /^https:\/\/[a-zA-Z0-9.-]+(:\d{1,5})?$/;
+
+function frameBase(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  const v = raw.trim().replace(/\/+$/, "");
+  return FRAME_BASE_RE.test(v) ? v : "";
+}
+
 /** Validate/normalise whatever is stored in admin_settings into a safe config. */
 export function normalizeAdsConfig(raw: unknown): AdsConfig {
-  const v = (raw ?? {}) as { provider?: unknown; enabled?: unknown; units?: unknown };
+  const v = (raw ?? {}) as { provider?: unknown; enabled?: unknown; frameBase?: unknown; units?: unknown };
   const units = (v.units ?? {}) as Record<string, unknown>;
   return {
     provider: typeof v.provider === "string" && v.provider ? v.provider : "adsterra",
     enabled: v.enabled === true,
+    frameBase: frameBase(v.frameBase),
     units: {
       topDesktop: bannerUnit(units.topDesktop, DEFAULT_ADS_CONFIG.units.topDesktop),
       topMobile: bannerUnit(units.topMobile, DEFAULT_ADS_CONFIG.units.topMobile),
