@@ -45,11 +45,11 @@ export async function POST(req: Request) {
   }
   if (!email) return NextResponse.json({ error: "No email address to send to." }, { status: 400 });
 
-  const limits = [
+  const limits = await Promise.all([
     rateLimit(`resend:min:${email}`, 1, 60_000),
     rateLimit(`resend:hour:${email}`, 5, 3_600_000),
     rateLimit(`resend:ip:${clientIp(req)}`, 10, 3_600_000),
-  ];
+  ]);
   const blocked = limits.find((l) => !l.ok);
   if (blocked) {
     return NextResponse.json(

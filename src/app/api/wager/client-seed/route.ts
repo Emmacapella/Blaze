@@ -14,7 +14,7 @@ export async function POST(req: Request) {
   const guard = await wagerGuard(req, { allowWhenDisabled: true });
   if (!guard.ok) return guard.res;
   const { svc, user } = guard.g;
-  const rl = rateLimit(`wager:cseed:${user.id}`, 10, 60_000);
+  const rl = await rateLimit(`wager:cseed:${user.id}`, 10, 60_000);
   if (!rl.ok) return NextResponse.json({ error: "Too many requests", retryAfterSeconds: rl.retryAfterSec }, { status: 429 });
   const body = await readJson(req);
   const rawGame = typeof body?.game === "string" ? body.game : null;

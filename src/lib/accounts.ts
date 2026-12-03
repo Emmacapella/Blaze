@@ -242,7 +242,10 @@ export async function getTokenSettlement(svc: SupabaseClient): Promise<TokenSett
   const v = (data?.value ?? {}) as { mode?: string; auto_after_hours?: number; credit_percent?: number };
   return {
     mode: v.mode === "revenue" ? "revenue" : "timed_auto",
-    autoAfterHours: typeof v.auto_after_hours === "number" ? v.auto_after_hours : 0,
+    // Missing auto_after_hours defaults to 3 hours — the seeded value.
+    // (Security Review L4: this used to fall back to 0 = instant
+    // conversion if the key was ever dropped from the setting.)
+    autoAfterHours: typeof v.auto_after_hours === "number" ? v.auto_after_hours : 3,
     creditPercent: typeof v.credit_percent === "number" ? v.credit_percent : 20,
   };
 }
