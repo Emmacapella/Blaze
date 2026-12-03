@@ -215,10 +215,12 @@ export default function MazeChasePage() {
       e.dir = e.want;
       return;
     }
-    // Turning needs to be near the tile centre on the cross axis.
+    // Turning needs to be near the tile centre on the cross axis. The
+    // snap target tile itself must be passable too — never snap an entity
+    // onto a tile it could not legally occupy.
     const cx = Math.round(e.x), cy = Math.round(e.y);
     if (Math.abs(e.x - cx) < 0.22 && Math.abs(e.y - cy) < 0.22) {
-      if (!isWall(cx + d.x, cy + d.y)) {
+      if (!isWall(cx, cy) && !isWall(cx + d.x, cy + d.y)) {
         e.x = cx; e.y = cy;
         e.dir = e.want;
       }
@@ -231,7 +233,8 @@ export default function MazeChasePage() {
   // and let the centre cross ~0.14 into a wall tile before the probe saw
   // the wall, after which the old stop-snap rounded the centre INTO the
   // wall tile and the sprite came to rest inside the wall (Emmanuel's
-  // 3 Dec bug report). tileOf() is the only correct conversion.
+  // 3 Dec bug reports, two screenshots). tileOf() is the only correct
+  // conversion.
   function tileOf(p: number): number {
     return Math.floor(p + 0.5);
   }
@@ -239,6 +242,23 @@ export default function MazeChasePage() {
   function stepEntity(e: Ent, dist: number, forGhost: boolean, eyes: boolean) {
     if (!e.dir) return;
     const d = DIRS[e.dir];
+    // Defence in depth: if an entity's centre is EVER found inside a
+    // blocked tile (any path, any bug), eject it to the nearest passable
+    // tile centre before moving — a sprite must never rest inside a wall.
+    if (!passable(tileOf(e.x), tileOf(e.y), forGhost, eyes)) {
+      const bx = Math.round(e.x), by = Math.round(e.y);
+      let best: { x: number; y: number; dd: number } | null = null;
+      for (let oy = -2; oy <= 2; oy++) {
+        for (let ox = -2; ox <= 2; ox++) {
+          const tx = bx + ox, ty = by + oy;
+          if (passable(tx, ty, forGhost, eyes)) {
+            const dd = ox * ox + oy * oy;
+            if (!best || dd < best.dd) best = { x: tx, y: ty, dd };
+          }
+        }
+      }
+      if (best) { e.x = best.x; e.y = best.y; }
+    }
     // Resting exactly on a tile centre with a wall ahead: stay put, so a
     // sprite held against a wall rests still instead of creeping/snapping.
     const cx = Math.round(e.x), cy = Math.round(e.y);
@@ -820,10 +840,10 @@ export default function MazeChasePage() {
         </div>
       )}
 
-      {/* Ad counts (Emmanuel, 2 Dec 2026): 12 normally, 14 while a game is in play — top 2 + bottom 6 fixed; the two mid seams carry 2 each normally, 3 each in play. */}
-      <AdSlot placement="mid" count={(phase === "playing") ? 3 : 2} />
+      {/* Ad counts (Emmanuel, 3 Dec 2026): 14 at ALL times — top 2 + bottom 6 fixed; the two mid seams carry a constant 3 each (below the game panel + below the leaderboard). */}
+      <AdSlot placement="mid" count={3} />
       <GameLeaderboard game="maze_chase" />
-      <AdSlot placement="mid" count={(phase === "playing") ? 3 : 2} />
+      <AdSlot placement="mid" count={3} />
 
       <AdSlot placement="bottom" />
     </main>
