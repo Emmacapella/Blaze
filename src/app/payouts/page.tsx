@@ -20,6 +20,8 @@ const FALLBACK_DATA_BUNDLES: DataBundle[] = [
   { network: "Airtel", gb: 1, points: 552, validity: "3 days" },
   { network: "Airtel", gb: 3, points: 1194, validity: "7 days" },
   { network: "Glo", gb: 1, points: 552, validity: "30 days" },
+  // TEMPORARY (3 Dec 2026): Glo 200 MB test bundle — remove after the live test.
+  { network: "Glo", gb: 0.2, points: 110, validity: "14 days" },
   { network: "9mobile", gb: 1, points: 552, validity: "30 days" },
 ];
 
@@ -46,11 +48,16 @@ function fmtDateTime(iso: string): string {
   return `${d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })} · ${d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
 }
 function fmtRateNum(n: number): string { return parseFloat(n.toFixed(4)).toLocaleString(); }
+// Bundle sizes: whole GBs read as "5 GB"; sub-GB bundles (the temporary
+// Glo 200 MB test bundle) read in MB, matching the provider's plan names.
+function fmtBundleSize(gb: number): string {
+  return gb >= 1 ? `${gb} GB` : `${Math.round(gb * 1000)} MB`;
+}
 function valueText(p: Payout): string {
-  if (p.method === "usdt") return `$${p.amountValue.toFixed(2)} USDT`;
+  if (p.method === "usdt") return `${p.amountValue.toFixed(2)} USDT`;
   if (p.method === "naira") return `₦${p.amountValue.toLocaleString("en-NG", { maximumFractionDigits: 2 })}`;
   const d = p.destination ?? {};
-  if (typeof d.gb === "number") return `${d.gb} GB · ${d.network ?? ""}`;
+  if (typeof d.gb === "number") return `${fmtBundleSize(d.gb)} · ${d.network ?? ""}`;
   return `${p.amountValue.toLocaleString("en-NG")} MB`;
 }
 function destText(p: Payout): string {
@@ -187,7 +194,7 @@ export default function PayoutsPage() {
       const d = await r.json();
       if (!r.ok) throw new Error(d.error ?? "Could not request this payout");
       setMsgOk(true);
-      setMsg(`Request received — ${Number(d.payout.amountPoints).toLocaleString()} pts → ${method === "usdt" ? `${d.payout.amountValue} USDT` : method === "data" ? `${d.payout.destination?.gb ?? ""} GB · ${d.payout.destination?.network ?? ""}` : `₦${Number(d.payout.amountValue).toLocaleString()}`}. It's now pending in your history below.`);
+      setMsg(`Request received — ${Number(d.payout.amountPoints).toLocaleString()} pts → ${method === "usdt" ? `${d.payout.amountValue} USDT` : method === "data" ? `${d.payout.destination?.gb != null ? fmtBundleSize(Number(d.payout.destination.gb)) : ""} · ${d.payout.destination?.network ?? ""}` : `₦${Number(d.payout.amountValue).toLocaleString()}`}. It's now pending in your history below.`);
       setPointsInput("");
       await loadAll(token);
     } catch (e) {
@@ -241,7 +248,14 @@ export default function PayoutsPage() {
           <p style={{ color: "#CFFAFE", fontSize: 13.5, marginTop: 12 }}>Loading payouts…</p>
         </div>
       )}
-      {state === "error" && <div role="alert" style={{ ...card, color: "#fca5a5" }}>{msg}</div>}
+      {state === "error" && (
+        <div role="alert" style={{ ...card, color: "#fca5a5", textAlign: "center" }}>
+          <div>{msg}</div>
+          <button onClick={() => window.location.reload()} style={{ marginTop: 14, background: "linear-gradient(90deg,#f97316,#f59e0b)", color: "#1c0a00", fontWeight: 900, padding: "11px 24px", borderRadius: 10, border: "none", fontSize: 14, cursor: "pointer" }}>
+            Try again
+          </button>
+        </div>
+      )}
 
       {state === "guest" && (
         <div style={{ ...card, textAlign: "center", padding: "28px 20px" }}>
@@ -253,7 +267,7 @@ export default function PayoutsPage() {
           <a href="/account" style={{ display: "inline-block", background: "linear-gradient(90deg,#f97316,#f59e0b)", color: "#1c0a00", fontWeight: 900, padding: "12px 26px", borderRadius: 10, textDecoration: "none" }}>
             Sign in / Create account
           </a>
-          <div style={{ marginTop: 18, fontSize: 15, fontWeight: 800, color: "#FDE68A" }}>1,000 pts = 0.5 USDT = 1,854 MB</div>
+          <div style={{ marginTop: 18, fontSize: 15, fontWeight: 800, color: "#FDE68A" }}>{rateLine}</div>
         </div>
       )}
 
@@ -281,7 +295,6 @@ export default function PayoutsPage() {
           </div>
 
           <div className="pay-grid">
-            <AdSlot placement="mid" count={2} />
             {/* Convert card */}
             <div style={{ ...card, background: "linear-gradient(165deg,#1E40AF,#1D4ED8)" }}>
               <h2 style={{ fontSize: 17, margin: "0 0 12px" }}>Convert points</h2>
@@ -362,7 +375,7 @@ export default function PayoutsPage() {
                       {networkBundles.map((b) => {
                         const active = selectedBundle?.gb === b.gb;
                         return (
-                          <button key={`${b.network}-${b.gb}`} aria-label={`Select ${b.gb} GB ${dataNetwork} bundle — ${b.points.toLocaleString()} points, valid ${b.validity}`} aria-pressed={active} onClick={() => setSelectedGb(b.gb)} style={{
+                          <button key={`${b.network}-${b.gb}`} aria-label={`Select ${fmtBundleSize(b.gb)} ${dataNetwork} bundle — ${b.points.toLocaleString()} points, valid ${b.validity}`} aria-pressed={active} onClick={() => setSelectedGb(b.gb)} style={{
                             position: "relative",
                             background: active ? "linear-gradient(150deg,#7C3AED,#4C1D95)" : "rgba(255,255,255,.12)",
                             border: active ? "2px solid #FDE68A" : "1px solid rgba(255,255,255,.35)",
@@ -371,16 +384,23 @@ export default function PayoutsPage() {
                             {bestValueGb === b.gb && b.gb > 1 && (
                               <span style={{ position: "absolute", top: -8, right: 8, background: "linear-gradient(90deg,#f97316,#f59e0b)", color: "#1c0a00", fontSize: 9.5, fontWeight: 900, padding: "2px 7px", borderRadius: 999, letterSpacing: .4 }}>BEST VALUE</span>
                             )}
-                            <div style={{ fontSize: 22, fontWeight: 900 }}>{b.gb} GB</div>
+                            <div style={{ fontSize: 22, fontWeight: 900 }}>{fmtBundleSize(b.gb)}</div>
                             <div style={{ fontWeight: 800, color: "#FDE68A", fontSize: 13.5, marginTop: 2 }}>{b.points.toLocaleString()} pts</div>
                             <div style={{ fontSize: 11, color: "#DBEAFE", marginTop: 2 }}>{b.validity}</div>
                           </button>
                         );
                       })}
                     </div>
+                    {networkBundles.length === 0 && (
+                      <div style={{ color: "#CFFAFE", fontSize: 13, background: "rgba(255,255,255,.1)", borderRadius: 10, padding: "10px 12px" }}>
+                        No {dataNetwork} bundles right now — pick another network above.
+                      </div>
+                    )}
                     {selectedBundle && (
                       <div style={{ color: "#CFFAFE", fontSize: 12.5, marginTop: 8 }}>
-                        {selectedBundle.gb} GB {dataNetwork} · {selectedBundle.validity} · costs {selectedBundle.points.toLocaleString()} pts (Available: {available.toLocaleString()})
+                        {fmtBundleSize(selectedBundle.gb)} {dataNetwork} · valid {selectedBundle.validity} · costs {selectedBundle.points.toLocaleString()} pts
+                        {nairaRate ? <> (≈ ₦{(selectedBundle.points * usdtPerPoint * nairaRate).toLocaleString("en-NG", { maximumFractionDigits: 0 })})</> : null}
+                        {" "}(Available: {available.toLocaleString()})
                       </div>
                     )}
                   </div>
@@ -408,7 +428,6 @@ export default function PayoutsPage() {
               </p>
             </div>
 
-            <AdSlot placement="mid" count={2} />
             {/* History card */}
             <div style={{ ...card, background: "linear-gradient(165deg,#3730A3,#312E81)" }}>
               <h2 style={{ fontSize: 17, margin: "0 0 6px" }}>📜 Payout history</h2>
@@ -419,7 +438,7 @@ export default function PayoutsPage() {
                   <p style={{ color: "#C7D2FE", fontSize: 13.5, margin: "6px auto 12px", maxWidth: 300 }}>
                     When you convert points to USDT, naira or data, your requests will show up here.
                   </p>
-                  <a href="/hub" style={{ display: "inline-block", background: "rgba(255,255,255,.14)", border: "1px solid rgba(255,255,255,.4)", color: "#FDE68A", fontWeight: 800, fontSize: 13.5, padding: "9px 16px", borderRadius: 10, textDecoration: "none" }}>
+                  <a href="/account" style={{ display: "inline-block", background: "rgba(255,255,255,.14)", border: "1px solid rgba(255,255,255,.4)", color: "#FDE68A", fontWeight: 800, fontSize: 13.5, padding: "11px 18px", borderRadius: 10, textDecoration: "none" }}>
                     🎮 Play a game to earn tokens
                   </a>
                 </div>
@@ -458,12 +477,12 @@ export default function PayoutsPage() {
       <nav className="bottom-nav" style={{ position: "fixed", left: 0, right: 0, bottom: 0, background: "rgba(23,37,84,.97)", borderTop: "1px solid rgba(255,255,255,.3)", display: "flex", justifyContent: "space-around", padding: "8px 4px 12px", zIndex: 50 }}>
         {[
           ["/", "🏠", "Home", false],
-          ["/hub", "🎮", "Games", false],
+          ["/account", "🎮", "Games", false],
           ["/wallet", "👛", "Wallet", false],
           ["/tournament", "🏆", "Ranks", false],
           ["/profile", "👤", "Profile", false],
         ].map(([href, icon, label, active]) => (
-          <a key={label as string} href={href as string} style={{ textDecoration: "none", textAlign: "center", color: active ? "#FBBF24" : "#BFDBFE", fontSize: 11, fontWeight: 800, minWidth: 56 }}>
+          <a key={label as string} href={href as string} style={{ textDecoration: "none", textAlign: "center", color: active ? "#FBBF24" : "#BFDBFE", fontSize: 11, fontWeight: 800, minWidth: 56, padding: "5px 2px 3px", borderRadius: 10 }}>
             <div style={{ fontSize: 21 }}>{icon}</div>{label}
           </a>
         ))}
