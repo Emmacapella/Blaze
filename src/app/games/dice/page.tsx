@@ -45,7 +45,7 @@ export default function DicePage() {
       )}
 
       {mounted && <DiceGame onBalance={setBalance} />}
-      <AdSlot placement="mid" count={4} />
+      <AdSlot placement="mid" count={3} />
 
       <AdSlot placement="bottom" />
     </main>

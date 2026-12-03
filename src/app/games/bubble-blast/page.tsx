@@ -688,10 +688,10 @@ export default function BubbleBlastPage() {
         </div>
       )}
 
-      {/* Ad counts (Emmanuel, 2 Dec 2026): 12 normally, 14 while a game is in play — top 2 + bottom 6 fixed; the two mid seams carry 2 each normally, 3 each in play. */}
-      <AdSlot placement="mid" count={(phase === "playing" || phase === "paused") ? 3 : 2} />
+      {/* Ad counts (Emmanuel, 3 Dec 2026): 14 at ALL times — top 2 + bottom 6 fixed; the two mid seams carry a constant 3 each (below the game panel + below the leaderboard). */}
+      <AdSlot placement="mid" count={3} />
       {mounted && <GameLeaderboard game="bubble_blast" />}
-      <AdSlot placement="mid" count={(phase === "playing" || phase === "paused") ? 3 : 2} />
+      <AdSlot placement="mid" count={3} />
 
       <AdSlot placement="bottom" />
     </main>

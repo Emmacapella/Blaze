@@ -10,18 +10,16 @@ import { useAdsConfig } from "@/components/AdsConfigProvider";
 // rest move into the natural seams between sections, where players can
 // scroll past them):
 //   - Homepage: NO ads, ever.
-//   - Game pages, wallet, tournament, payouts: 2 units at the top, 4 in
-//     mid-page seams (game pages: below the game panel and below the
-//     leaderboard / My bets area; card pages: between the cards), and
-//     6 at the bottom. NEVER inside the gameplay surface itself.
-//   - GAME PAGES have a second state (Emmanuel, 2 Dec 2026): while a
-//     game is actually in play the page carries 14 units — top 2 and
-//     bottom 6 unchanged, the mid seams grow from 4 to 6 distributed.
-//     The earn games drive this from their own phase state (their mid
-//     slots take a phase-conditional count). The wager pages' bet state
-//     lives inside their game components, invisible to the page shell,
-//     so they stay at the 12 layout until a component exposes a play
-//     signal — deliberate, not an oversight.
+//   - Wallet, tournament, payouts: 2 units at the top, 4 in mid-page
+//     seams between the cards, and 6 at the bottom — 12 total.
+//   - GAME PAGES carry 14 units at ALL times (Emmanuel, 3 Dec 2026 —
+//     supersedes the 2 Dec two-state counts; no phase-conditional
+//     counts any more): top 2 + bottom 6 fixed, mid seams 6. Earn
+//     games: a constant 3 below the game panel + 3 below the
+//     leaderboard. Wager games: the mid 6 split as 3 inside the game
+//     component above its My bets section (mounted by the game parts)
+//     + 3 in the page shell below the component. NEVER inside the
+//     gameplay surface itself.
 //   - Lobby (/account): 6 units in a mid-page seam + 6 at the bottom.
 //   - LIGHT above all: ads must never consume more data than users earn.
 //

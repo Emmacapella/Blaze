@@ -46,7 +46,7 @@ export default function PlinkoPage() {
       )}
 
       {mounted && <PlinkoGame onBalance={setBalance} />}
-      <AdSlot placement="mid" count={4} />
+      <AdSlot placement="mid" count={3} />
 
       <AdSlot placement="bottom" />
     </main>

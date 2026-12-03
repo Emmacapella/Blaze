@@ -46,7 +46,7 @@ export default function HiLoPage() {
       )}
 
       {mounted && <HiloGame onBalance={setBalance} />}
-      <AdSlot placement="mid" count={4} />
+      <AdSlot placement="mid" count={3} />
 
       <AdSlot placement="bottom" />
     </main>
