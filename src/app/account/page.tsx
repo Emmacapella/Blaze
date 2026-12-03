@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import AdSlot from "@/components/AdSlot";
+import VerifyEmailBanner from "@/components/VerifyEmailBanner";
 import DailyRewards from "@/components/DailyRewards";
 import { GAME_CARDS, CHIP_EMOJI } from "@/lib/game-cards";
 
@@ -13,7 +14,7 @@ const COUNTRIES = [
   "United Arab Emirates","Saudi Arabia","Turkey","Australia","Other",
 ];
 
-type BlazeUser = { id: string; email: string; displayName: string | null; country: string | null; flagged?: boolean };
+type BlazeUser = { id: string; email: string; displayName: string | null; country: string | null; flagged?: boolean; emailVerified?: boolean };
 type Points = { pending: number; available: number };
 type Tokens = { pending: number; converted: number };
 
@@ -61,6 +62,8 @@ export default function AccountPage() {
   const [fp, setFp] = useState("");
   const [checking, setChecking] = useState(true);
   const [chip, setChip] = useState("All games");
+  const [verifyEmail, setVerifyEmail] = useState("");
+  const [resendState, setResendState] = useState<"idle" | "sending" | "sent" | "wait">("idle");
 
   useEffect(() => {
     setFp(fingerprint());
@@ -91,7 +94,7 @@ export default function AccountPage() {
   }, []);
 
   async function submit() {
-    setBusy(true); setMsg("");
+    setBusy(true); setMsg(""); setVerifyEmail(""); setResendState("idle");
     const path = mode === "signup" ? "/api/auth/register" : "/api/auth/login";
     const payload: Record<string, string> = { email, password, fingerprint: fp, userAgent: navigator.userAgent };
     if (mode === "signup") { payload.displayName = displayName; payload.country = country; }
@@ -101,10 +104,34 @@ export default function AccountPage() {
     });
     const d = await r.json();
     setBusy(false);
-    if (!r.ok) { setMsg(d.error ?? "Something went wrong."); return; }
+    if (!r.ok) {
+      setMsg(d.error ?? "Something went wrong.");
+      if (d.code === "email_not_confirmed") setVerifyEmail(email);
+      return;
+    }
+    if (d.verificationRequired && !d.accessToken) {
+      // Signed up, but the confirmation email comes first: no
+      // session until the link is clicked. Say so plainly and
+      // offer a resend, instead of dropping the player into a
+      // lobby they cannot reach yet.
+      setVerifyEmail(email);
+      setMsg(`Account created — almost there. We sent a confirmation link to ${email}. Click it to verify your email, then log in.`);
+      return;
+    }
     setUser(d.user); setPoints(d.points); if (d.tokens) setTokens(d.tokens);
     localStorage.setItem("blaze_user", JSON.stringify(d.user));
     if (d.accessToken) localStorage.setItem("blaze_token", d.accessToken);
+  }
+
+  async function resendConfirmation() {
+    if (resendState === "sending" || resendState === "sent") return;
+    setResendState("sending");
+    const r = await fetch("/api/auth/resend-confirmation", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: verifyEmail }),
+    }).catch(() => null);
+    if (r && r.status === 429) { setResendState("wait"); return; }
+    setResendState(r && r.ok ? "sent" : "idle");
   }
 
   function logout() {
@@ -168,12 +195,19 @@ export default function AccountPage() {
           <div style={{ fontSize: 26, fontWeight: 800 }}>🔥 BLAZE</div>
           <h1 style={{ fontSize: 30, margin: "14px 0 6px" }}>{mode === "signup" ? "Create your account" : "Welcome back"}</h1>
           <p style={{ color: "#EDE9FE", marginTop: 0 }}>
-            Sign up or log in with your email and a password — no codes, no waiting.
+            Sign up or log in with your email and a password — we'll email you a confirmation link to verify it's really you.
           </p>
         </>
       )}
 
       {msg && <div style={{ background: "rgba(219,39,119,.35)", border: "1px solid rgba(255,255,255,.45)", borderRadius: 10, padding: "10px 14px", margin: "14px 0" }}>{msg}</div>}
+      {verifyEmail && (
+        <div style={{ margin: "0 0 14px" }}>
+          <button type="button" onClick={resendConfirmation} disabled={resendState === "sending" || resendState === "sent"} style={{ background: "rgba(255,255,255,.16)", color: "#fff", border: "1px solid rgba(255,255,255,.45)", borderRadius: 10, padding: "10px 14px", fontWeight: 800, fontSize: 13.5, cursor: "pointer", fontFamily: "inherit", minHeight: 40 }}>
+            {resendState === "sent" ? "✓ Confirmation link sent" : resendState === "sending" ? "Sending…" : resendState === "wait" ? "Wait a minute, then retry" : "Resend confirmation email"}
+          </button>
+        </div>
+      )}
 
       {!user && (
         <div className="auth-wrap">
@@ -260,6 +294,12 @@ export default function AccountPage() {
             <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid rgba(255,255,255,.35)", color: "#FDE68A", fontSize: 12.5, fontWeight: 700 }}>🪙 {tokens.pending} tokens awaiting conversion</div>
           )}
           </div>
+
+          {user.emailVerified === false && (
+            <div style={{ margin: "16px 10px 0" }}>
+              <VerifyEmailBanner email={user.email} />
+            </div>
+          )}
 
           {/* Daily rewards — streaks & missions (Part 20 component) */}
           <div style={{ marginTop: 16 }}>
