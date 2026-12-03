@@ -738,11 +738,12 @@ export default function MazeChasePage() {
         body: JSON.stringify({ game: "maze_chase", score: g.score }),
       });
       const d = await r.json();
-      if (!r.ok) throw new Error(d.error ?? "Could not save");
+      if (!r.ok) throw new Error(d.error ?? "save_failed");
       setSave({ status: "saved", tokens: d.tokensAwarded ?? d.pointsAwarded });
       if (d.totals) setBalance(d.totals.available + d.totals.pending);
-    } catch (e) {
-      setSave({ status: "error", message: e instanceof Error ? e.message : "Could not save" });
+    } catch {
+      // Human copy only — never surface raw server/network error text.
+      setSave({ status: "error", message: "Your score couldn't be saved. Check your connection and play again to retry." });
     }
   }
 
@@ -754,7 +755,7 @@ export default function MazeChasePage() {
         .shell{width:min(480px,94vw);margin:0 auto;padding:24px 0 48px}
         @media (min-width:900px){ .shell{width:min(720px,94vw)} }
         .mc-canvas{width:100%;height:auto;display:block;border-radius:14px;border:1px solid #292524;touch-action:none;background:#0c0a09}
-        .dpad-btn{background:#1c1917;border:1px solid #44403c;color:#fafaf9;border-radius:12px;font-size:19px;font-weight:900;padding:10px 0;cursor:pointer;user-select:none;-webkit-user-select:none}
+        .dpad-btn{background:#1c1917;border:1px solid #44403c;color:#fafaf9;border-radius:12px;font-size:19px;font-weight:900;padding:10px 0;min-height:48px;cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
         .dpad-btn:active{background:#292524;transform:scale(.96)}
         .shell button:focus-visible,.shell a:focus-visible{outline:3px solid #facc15;outline-offset:2px;border-radius:8px}
       `}</style>
@@ -762,9 +763,15 @@ export default function MazeChasePage() {
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         <a href="/account" style={{ color: "#fb923c", fontWeight: 800, textDecoration: "none" }}>← Lobby</a>
         <div style={{ fontWeight: 800 }}>🔥 BLAZE</div>
-        <div style={{ background: "#1c1917", border: "1px solid #44403c", borderRadius: 999, padding: "6px 12px", fontWeight: 800, color: "#fb923c", fontSize: 13.5 }}>
-          {balance === null ? "🪙 —" : `🪙 ${balance} pts`}
-        </div>
+        {signedIn ? (
+          <div style={{ background: "#1c1917", border: "1px solid #44403c", borderRadius: 999, padding: "6px 12px", fontWeight: 800, color: "#fb923c", fontSize: 13.5 }}>
+            {balance === null ? "🪙 …" : `🪙 ${balance} pts`}
+          </div>
+        ) : (
+          <a href="/account" style={{ background: "#1c1917", border: "1px solid #44403c", borderRadius: 999, padding: "6px 12px", fontWeight: 800, color: "#fb923c", fontSize: 13.5, textDecoration: "none" }}>
+            🪙 Sign in
+          </a>
+        )}
       </div>
 
       <AdSlot placement="top" />
@@ -809,11 +816,11 @@ export default function MazeChasePage() {
       {phase === "playing" && (
         <div role="group" aria-label="Direction controls" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8, maxWidth: 240, margin: "14px auto 0" }}>
           <span />
-          <button type="button" className="dpad-btn" aria-label="Up" onClick={() => onDPad("up")}>↑</button>
+          <button type="button" className="dpad-btn" aria-label="Up" onPointerDown={() => onDPad("up")} onClick={() => onDPad("up")}>↑</button>
           <span />
-          <button type="button" className="dpad-btn" aria-label="Left" onClick={() => onDPad("left")}>←</button>
-          <button type="button" className="dpad-btn" aria-label="Down" onClick={() => onDPad("down")}>↓</button>
-          <button type="button" className="dpad-btn" aria-label="Right" onClick={() => onDPad("right")}>→</button>
+          <button type="button" className="dpad-btn" aria-label="Left" onPointerDown={() => onDPad("left")} onClick={() => onDPad("left")}>←</button>
+          <button type="button" className="dpad-btn" aria-label="Down" onPointerDown={() => onDPad("down")} onClick={() => onDPad("down")}>↓</button>
+          <button type="button" className="dpad-btn" aria-label="Right" onPointerDown={() => onDPad("right")} onClick={() => onDPad("right")}>→</button>
         </div>
       )}
 
@@ -830,7 +837,7 @@ export default function MazeChasePage() {
             {save.status === "saving" && <span style={{ color: "#a8a29e" }}>Saving your score…</span>}
             {save.status === "saved" && <><span style={{ color: "#4ade80", fontWeight: 800 }}>+{save.tokens} tokens earned</span><div style={{ color: "#a8a29e", fontSize: 13.5, marginTop: 6 }}>Tokens convert to points automatically once approved</div></>}
             {save.status === "guest" && <span style={{ color: "#facc15" }}><a href="/account" style={{ color: "#fb923c", fontWeight: 800 }}>Sign in to bank your tokens</a></span>}
-            {save.status === "error" && <span style={{ color: "#f87171" }}>Score couldn't be saved: {save.message}</span>}
+            {save.status === "error" && <span style={{ color: "#f87171" }}>{save.message}</span>}
           </div>
           <div style={{ display: "flex", gap: 10, justifyContent: "center", alignItems: "center", flexWrap: "wrap", marginTop: 18 }}>
             <button onClick={start} aria-label="Play again" style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, padding: "12px 26px", borderRadius: 11, cursor: "pointer" }}>Play again</button>
