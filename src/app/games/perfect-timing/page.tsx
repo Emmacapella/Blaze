@@ -55,7 +55,10 @@ export default function PerfectTimingPage() {
       setSignedIn(true);
       fetch("/api/auth/me", { headers: { Authorization: `Bearer ${token}` } })
         .then((r) => r.json())
-        .then((d) => { if (d.points) setBalance(d.points.available + d.points.pending); })
+        .then((d) => {
+          if (d.points) setBalance(d.points.available + d.points.pending);
+          else setSignedIn(false); // stale/invalid token — show the sign-in chip instead of a dead balance
+        })
         .catch(() => {});
     }
     return () => {
@@ -149,7 +152,7 @@ export default function PerfectTimingPage() {
       else if (roundScore >= 35) { kind = "good"; label = "Good timing"; }
       else if (roundScore > 0) { kind = "good"; label = "Off the mark"; }
       else { kind = "miss"; label = "Missed it"; }
-      sub = roundScore > 0 ? `+${roundScore} points` : "No points — the zone was at the glow";
+      sub = roundScore > 0 ? `+${roundScore} points` : "No points — the marker stopped outside the zone";
     }
 
     g.score += roundScore;
@@ -188,13 +191,13 @@ export default function PerfectTimingPage() {
         body: JSON.stringify({ game: "perfect_timing", score: g.score }),
       });
       const d = await r.json();
-      if (!r.ok) throw new Error(d.error ?? "Could not save");
+      if (!r.ok) throw new Error(d.error ?? "please check your connection and try again");
       // Token model: the server credits TOKENS (pointsAwarded is a legacy
       // alias for the same number). Prefer tokensAwarded when present.
       setSave({ status: "saved", tokens: d.tokensAwarded ?? d.pointsAwarded });
       if (d.totals) setBalance(d.totals.available + d.totals.pending);
     } catch (e) {
-      setSave({ status: "error", message: e instanceof Error ? e.message : "Could not save" });
+      setSave({ status: "error", message: e instanceof Error ? e.message : "please check your connection and try again" });
     }
   }
 
@@ -223,7 +226,7 @@ export default function PerfectTimingPage() {
       <style>{`
         .shell{width:min(480px,94vw);margin:0 auto;padding:24px 0 48px}
         @media (min-width:900px){ .shell{width:min(720px,94vw)} }
-        .stop-btn{border:none;border-radius:14px;padding:16px 0;font-size:19px;font-weight:900;color:#1c0d00;cursor:pointer;width:100%;background:#ff6a00;box-shadow:0 6px 22px rgba(255,106,0,.35);margin-top:16px}
+        .stop-btn{border:none;border-radius:14px;padding:20px 0;font-size:22px;font-weight:900;letter-spacing:.06em;color:#1c0d00;cursor:pointer;width:100%;background:#ff6a00;box-shadow:0 6px 22px rgba(255,106,0,.35);margin-top:16px}
         .stop-btn:active{transform:scale(.98);background:#ffb347}
         .stop-btn:disabled{background:#2a1c0d;color:#8f7350;box-shadow:none;cursor:default}
         .dot{width:12px;height:12px;border-radius:50%;background:#2a1c0d;border:1px solid #3a2712;display:inline-block}
@@ -237,9 +240,13 @@ export default function PerfectTimingPage() {
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         <a href="/account" aria-label="Back to lobby" style={{ color: "#fb923c", fontWeight: 800, textDecoration: "none" }}>← Lobby</a>
         <div style={{ fontWeight: 800 }}>🔥 BLAZE</div>
-        <div style={{ background: "#1c1917", border: "1px solid #44403c", borderRadius: 999, padding: "6px 12px", fontWeight: 800, color: "#fb923c", fontSize: 13.5 }}>
-          {balance === null ? "🪙 —" : `🪙 ${balance} pts`}
-        </div>
+        {signedIn ? (
+          <div style={{ background: "#1c1917", border: "1px solid #44403c", borderRadius: 999, padding: "6px 12px", fontWeight: 800, color: "#fb923c", fontSize: 13.5 }}>
+            {balance === null ? "🪙 …" : `🪙 ${balance} pts`}
+          </div>
+        ) : (
+          <a href="/account" aria-label="Sign in to bank tokens" style={{ background: "#1c1917", border: "1px solid #44403c", borderRadius: 999, padding: "6px 12px", fontWeight: 800, color: "#fb923c", fontSize: 13.5, textDecoration: "none" }}>🪙 Sign in</a>
+        )}
       </div>
 
       <AdSlot placement="top" />
