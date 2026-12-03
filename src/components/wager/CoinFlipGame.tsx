@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { setSfxEnabled, sfx } from "@/lib/sfx";
 import SeedSettingSheet from "@/components/wager/SeedSetting";
 import AdSlot from "@/components/AdSlot";
+import { SITE_URL } from "@/lib/site";
 
 // Coin Flip screen — SERIES staking game (BC.Game CoinFlip model). DISPLAY
 // ONLY: every flip is resolved on the server from the bet's stored seed +
@@ -246,8 +247,8 @@ export default function CoinFlipGame({ onBalance }: { onBalance: (n: number) => 
   };
   const lastSettled = history[0] ?? null;
   const shareText = lastSettled && lastSettled.state === "cashed_out"
-    ? `I just cashed out ${lastSettled.payout} pts on Coin Flip on Blaze — a ${lastSettled.result?.series ?? 0}-flip streak at ${mult(lastSettled.result?.multiplierCents ?? 0)}! Every flip is provably fair. Play: https://blaze-tau.vercel.app/games/coin-flip`
-    : "I'm playing Coin Flip on Blaze — call heads or tails, ride the streak, cash out whenever you dare. Every flip is provably fair. Play: https://blaze-tau.vercel.app/games/coin-flip";
+    ? `I just cashed out ${lastSettled.payout} pts on Coin Flip on Blaze — a ${lastSettled.result?.series ?? 0}-flip streak at ${mult(lastSettled.result?.multiplierCents ?? 0)}! Every flip is provably fair. Play: ${SITE_URL}/games/coin-flip`
+    : `I'm playing Coin Flip on Blaze — call heads or tails, ride the streak, cash out whenever you dare. Every flip is provably fair. Play: ${SITE_URL}/games/coin-flip`;
 
   if (!token) {
     return (
