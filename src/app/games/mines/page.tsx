@@ -49,7 +49,7 @@ export default function MinesPage() {
       )}
 
       {mounted && <MinesGame onBalance={setBalance} />}
-      <AdSlot placement="mid" count={4} />
+      <AdSlot placement="mid" count={3} />
 
       <AdSlot placement="bottom" />
     </main>
