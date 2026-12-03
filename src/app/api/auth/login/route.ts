@@ -1,10 +1,26 @@
 import { NextResponse } from "next/server";
 import { createAnonSupabase, createServiceSupabase } from "@/lib/supabase";
-import { deviceConflict, pointsSummary, recordDevice } from "@/lib/accounts";
+import { deviceConflict, deviceUserByCookie, flagForReview, pointsSummary, recordDevice } from "@/lib/accounts";
+import { DEVICE_COOKIE, deviceCookieOptions, hashDeviceCookie, newDeviceCookieValue, readDeviceCookie } from "@/lib/deviceCookie";
 
 export const dynamic = "force-dynamic";
 
 // Log in with email + password.
+//
+// Security package (3 Dec 2026 review — H1/M7):
+//  - EVERY sign-in failure returns the same generic answer. An
+//    earlier build distinguished "email not confirmed", which let
+//    anyone probe whether an address has an account and what state
+//    it is in. The sign-in form offers a resend-confirmation action
+//    unconditionally instead, and the resend route answers
+//    generically too. (With Confirm email ON, Supabase still
+//    refuses password sign-in until the link is clicked — the form
+//    copy says exactly that.)
+//  - Device signals no longer suspend anyone. The fingerprint is a
+//    weak, spoofable signal and identical phone models collide, so
+//    a device bound to a different account now records a
+//    NON-suspending review flag for admin and the player signs in
+//    and plays. The device row is NOT rebound in that case.
 export async function POST(req: Request) {
   const body = await req.json().catch(() => ({}));
   const email = String(body.email ?? "").toLowerCase().trim();
@@ -21,17 +37,6 @@ export async function POST(req: Request) {
 
   const { data, error } = await anon.auth.signInWithPassword({ email, password });
   if (error || !data.user) {
-    // Supabase refuses password sign-in until the email is confirmed
-    // (when the project's Confirm-email setting is on) — give that
-    // case its own honest message + code so the form can offer a
-    // resend, instead of dressing it up as a wrong password.
-    const code = (error as { code?: string } | null)?.code ?? "";
-    if (code === "email_not_confirmed" || /email not confirmed/i.test(error?.message ?? "")) {
-      return NextResponse.json(
-        { error: "Please confirm your email first — check your inbox for the confirmation link we sent you.", code: "email_not_confirmed" },
-        { status: 403 },
-      );
-    }
     return NextResponse.json({ error: "Wrong email or password." }, { status: 401 });
   }
   const user = data.user;
@@ -44,22 +49,46 @@ export async function POST(req: Request) {
   if (profile?.flagged) {
     return NextResponse.json({ error: "This account has been suspended." }, { status: 403 });
   }
-  if (await deviceConflict(svc, fingerprint, user.id)) {
-    // Emmanuel's rule (29 Nov 2026): one device, one account. Signing an
-    // account in on a device already linked to a DIFFERENT account bans
-    // the account being signed into (flagged for admin review, same
-    // machinery as the registration-time rule). The device's original
-    // account is NOT touched — its owner may be innocent.
-    await svc
-      .from("profiles")
-      .update({ flagged: true, flag_reason: "Signed in on a device linked to another account" })
-      .eq("id", user.id);
-    return NextResponse.json(
-      { error: "This device is already linked to another Blaze account. Your account has been flagged for review." },
-      { status: 403 },
+
+  // Device signals (weak fingerprint + server-issued cookie): on a
+  // cross-account match, flag for human review and carry on — no
+  // suspension, no device rebinding.
+  const cookieValue = readDeviceCookie(req);
+  const cookieHash = cookieValue ? hashDeviceCookie(cookieValue) : null;
+  const cookieOwner = cookieHash ? await deviceUserByCookie(svc, cookieHash) : null;
+  const fpConflict = await deviceConflict(svc, fingerprint, user.id);
+  const cookieConflict = cookieOwner !== null && cookieOwner !== user.id;
+  if (fpConflict || cookieConflict) {
+    await flagForReview(
+      svc,
+      user.id,
+      cookieConflict
+        ? "Signed in on a device whose server-issued cookie belongs to another account"
+        : "Signed in on a device linked to another account",
     );
+  } else {
+    // Clean sign-in: record the device, issuing the server cookie
+    // on first sight (or attaching an existing unbound one).
+    let issueValue: string | null = null;
+    let attachHash = cookieHash;
+    if (!attachHash) {
+      issueValue = newDeviceCookieValue();
+      attachHash = hashDeviceCookie(issueValue);
+    }
+    await recordDevice(svc, user.id, fingerprint, userAgent, attachHash);
+    const res = NextResponse.json({
+      user: {
+        id: user.id, email,
+        displayName: profile?.display_name ?? null,
+        country: profile?.country ?? null,
+        emailVerified: !!user.email_confirmed_at,
+      },
+      points: await pointsSummary(svc, user.id),
+      accessToken: data.session?.access_token ?? null,
+    });
+    if (issueValue) res.cookies.set(DEVICE_COOKIE, issueValue, deviceCookieOptions);
+    return res;
   }
-  await recordDevice(svc, user.id, fingerprint, userAgent);
 
   return NextResponse.json({
     user: {

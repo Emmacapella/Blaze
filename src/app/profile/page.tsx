@@ -108,6 +108,13 @@ export default function ProfilePage() {
     setPwBusy(false);
     if (!r || !r.ok) { setPwMsg(d.error ?? "Something went wrong. Please try again."); return; }
     setCurrentPw(""); setNewPw(""); setConfirmPw("");
+    if (d.sessionsRevoked) {
+      // The server revoked every session (security rule) — this
+      // one included. Say so, then sign out cleanly.
+      setPwOk(true); setPwMsg("Password changed. For your security you've been signed out everywhere — please sign in with your new password.");
+      setTimeout(signOut, 2200);
+      return;
+    }
     setPwOk(true); setPwMsg("Password changed. Use your new password next time you log in.");
   }
 
