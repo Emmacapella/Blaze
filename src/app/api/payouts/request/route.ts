@@ -146,6 +146,16 @@ export async function POST(req: Request) {
   if (profile.flagged) {
     return NextResponse.json({ error: "This account is flagged and cannot request payouts." }, { status: 403 });
   }
+  // Email verification gate (Emmanuel, 3 Dec 2026): unverified
+  // accounts can sign in and play, but cannot request payouts.
+  // State comes from Supabase (email_confirmed_at on the verified
+  // token's auth user) — never from anything the client sends.
+  if (!user.email_confirmed_at) {
+    return NextResponse.json(
+      { error: "Verify your email before requesting a payout — check your inbox for the confirmation link, or resend it from your profile." },
+      { status: 403 },
+    );
+  }
 
   let body: { method?: unknown; points?: unknown; destination?: unknown };
   try {

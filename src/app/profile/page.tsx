@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import PushToggle from "@/components/PushToggle";
+import VerifyEmailBanner from "@/components/VerifyEmailBanner";
 
 type BlazeUser = {
   id: string;
@@ -9,6 +10,7 @@ type BlazeUser = {
   country: string | null;
   flagged?: boolean;
   createdAt?: string | null;
+  emailVerified?: boolean;
 };
 
 const input: React.CSSProperties = {
@@ -173,6 +175,12 @@ export default function ProfilePage() {
               {user.flagged && <span style={{ color: "#FECACA", fontWeight: 700 }}>⚠️ Flagged for review</span>}
             </div>
           </div>
+
+          {user.emailVerified === false && (
+            <div style={{ marginBottom: 14 }}>
+              <VerifyEmailBanner email={user.email} />
+            </div>
+          )}
 
           {/* Edit display name */}
           <div style={{ ...card, background: "linear-gradient(135deg,#6D28D9,#9333EA)" }}>

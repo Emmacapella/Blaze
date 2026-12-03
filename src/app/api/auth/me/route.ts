@@ -23,7 +23,7 @@ export async function GET(req: Request) {
   if (profile.flagged) return NextResponse.json({ error: "This account has been suspended." }, { status: 403 });
   await settleTokens(svc, user.id);
   return NextResponse.json({
-    user: { id: profile.id, email: profile.email, displayName: profile.display_name, country: profile.country, flagged: profile.flagged, createdAt: profile.created_at },
+    user: { id: profile.id, email: profile.email, displayName: profile.display_name, country: profile.country, flagged: profile.flagged, createdAt: profile.created_at, emailVerified: !!user.email_confirmed_at },
     points: await pointsSummary(svc, user.id),
     tokens: await tokensSummary(svc, user.id),
   });
