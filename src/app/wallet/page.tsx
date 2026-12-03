@@ -132,8 +132,8 @@ export default function WalletPage() {
     <main className="shell">
       <style>{`
         .shell{width:min(480px,94vw);margin:0 auto;padding:28px 0 110px}
-        .wallet-grid{display:grid;grid-template-columns:1fr;gap:16px;margin-top:16px;grid-template-areas:"tokens" "rewards" "history" "how" "rate"}
-        .a-tokens{grid-area:tokens}.a-rewards{grid-area:rewards}.a-history{grid-area:history}.a-how{grid-area:how}.a-rate{grid-area:rate}
+        .wallet-grid{display:grid;grid-template-columns:1fr;gap:16px;margin-top:16px;grid-template-areas:"tokens" "ad1" "rewards" "history" "ad2" "how" "ad3" "rate"}
+        .a-tokens{grid-area:tokens}.a-rewards{grid-area:rewards}.a-history{grid-area:history}.a-how{grid-area:how}.a-rate{grid-area:rate}.a-ad1{grid-area:ad1}.a-ad2{grid-area:ad2}.a-ad3{grid-area:ad3}
         .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:16px}
         .skl{background:linear-gradient(100deg,rgba(255,255,255,.13) 40%,rgba(255,255,255,.27) 50%,rgba(255,255,255,.13) 60%);background-size:200% 100%;animation:sklmove 1.2s ease-in-out infinite;border:1px solid rgba(255,255,255,.25)}
         @keyframes sklmove{to{background-position:-200% 0}}
@@ -142,7 +142,7 @@ export default function WalletPage() {
         body{background-color:#134E4A;background-image:linear-gradient(180deg,#0F766E 0%,#155E75 48%,#1E3A8A 100%);background-attachment:fixed}
         @media (min-width:900px){
           .shell{width:min(1140px,94vw);padding-top:36px}
-          .wallet-grid{grid-template-columns:1fr 1fr;gap:20px;align-items:start;grid-template-areas:"tokens rewards" "history history" "how rate"}
+          .wallet-grid{grid-template-columns:1fr 1fr;gap:20px;align-items:start;grid-template-areas:"tokens rewards" "ad1 ad1" "history history" "ad2 ad2" "how rate" "ad3 ad3"}
           .bottom-nav{left:50% !important;right:auto !important;transform:translateX(-50%);width:660px;border:1px solid rgba(255,255,255,.35);border-bottom:none;border-radius:20px 20px 0 0}
         }
       `}</style>
@@ -182,7 +182,14 @@ export default function WalletPage() {
         </div>
       )}
 
-      {state === "error" && <div style={{ ...card, color: "#fca5a5" }}>{msg}</div>}
+      {state === "error" && (
+        <div style={{ ...card, textAlign: "center" }}>
+          <p style={{ color: "#fca5a5", margin: "0 0 14px", fontWeight: 700 }}>{msg}</p>
+          <button onClick={() => window.location.reload()} style={{ background: "linear-gradient(90deg,#f97316,#f59e0b)", color: "#1c0a00", fontWeight: 900, padding: "12px 26px", borderRadius: 10, border: "none", fontSize: 14, cursor: "pointer" }}>
+            Try again
+          </button>
+        </div>
+      )}
 
       {state === "guest" && (
         <div style={{ ...card, textAlign: "center", padding: "28px 20px" }}>
@@ -281,6 +288,8 @@ export default function WalletPage() {
             ))}
           </div>
 
+          <AdSlot placement="mid" count={2} />
+
           <div className="wallet-grid">
             {/* Tokens */}
             <div id="tokens" className="a-tokens" style={{ ...card, border: "1px solid #FCD34D", background: "linear-gradient(160deg,#D97706,#B45309)" }}>
@@ -308,7 +317,7 @@ export default function WalletPage() {
                 <div style={{ marginTop: 10 }}>
                   {recentTokens.map((t, i) => (
                     <div key={i} style={{ display: "flex", justifyContent: "space-between", padding: "7px 0", borderTop: "1px solid rgba(255,255,255,.3)", fontSize: 13.5 }}>
-                      <span style={{ color: "#FEF3C7" }}>{(KIND_LABEL[t.kind]?.label ?? t.kind)} · {fmtDate(t.createdAt)}</span>
+                      <span style={{ color: "#FEF3C7" }}>{(KIND_LABEL[t.kind]?.label ?? "Tokens")} · {fmtDate(t.createdAt)}</span>
                       {t.status === "pending" ? (
                         <span style={{ fontWeight: 800, color: "#fbbf24" }}>
                           +{t.amount.toLocaleString()} tokens
@@ -333,19 +342,22 @@ export default function WalletPage() {
               )}
             </div>
 
+            <div className="a-ad1">
+              <AdSlot placement="mid" count={2} />
+            </div>
+
             {/* Daily streaks & missions (Part 20) */}
             <div className="a-rewards">
               <DailyRewards />
             </div>
 
-            <AdSlot placement="mid" count={2} />
             {/* History — unified activity feed */}
             <div id="history" className="a-history" style={{ ...card, background: "linear-gradient(165deg,#3730A3,#312E81)", border: "1px solid rgba(255,255,255,.4)" }}>
               <h2 style={{ fontSize: 17, margin: "0 0 10px" }}>📜 History</h2>
               <div style={{ display: "flex", gap: 10, marginBottom: 6 }}>
                 <label style={{ flex: 1 }}>
                   <span style={{ display: "block", fontSize: 10.5, fontWeight: 800, letterSpacing: .6, color: "#C7D2FE", marginBottom: 5, textTransform: "uppercase" }}>Type</span>
-                  <select aria-label="Filter history by type" value={typeTouched ? typeFilter : ""} onChange={(e) => { setTypeFilter(e.target.value as typeof typeFilter); setTypeTouched(true); setHistWindow(30); }} style={{ width: "100%", padding: "9px 10px", borderRadius: 10, border: "1px solid rgba(255,255,255,.35)", background: "rgba(255,255,255,.12)", color: "#fff", fontWeight: 700, fontSize: 13 }}>
+                  <select aria-label="Filter history by type" value={typeTouched ? typeFilter : ""} onChange={(e) => { setTypeFilter(e.target.value as typeof typeFilter); setTypeTouched(true); setHistWindow(30); }} style={{ width: "100%", padding: "11px 10px", borderRadius: 10, border: "1px solid rgba(255,255,255,.35)", background: "rgba(255,255,255,.12)", color: "#fff", fontWeight: 700, fontSize: 13 }}>
                     <option value="" hidden></option>
                     <option value="all" style={{ color: "#1F2937" }}>All types</option>
                     <option value="tokens" style={{ color: "#1F2937" }}>Tokens</option>
@@ -356,7 +368,7 @@ export default function WalletPage() {
                 </label>
                 <label style={{ flex: 1 }}>
                   <span style={{ display: "block", fontSize: 10.5, fontWeight: 800, letterSpacing: .6, color: "#C7D2FE", marginBottom: 5, textTransform: "uppercase" }}>Period</span>
-                  <select aria-label="Filter history by period" value={periodTouched ? period : ""} onChange={(e) => { setPeriod(e.target.value as typeof period); setPeriodTouched(true); setHistWindow(30); }} style={{ width: "100%", padding: "9px 10px", borderRadius: 10, border: "1px solid rgba(255,255,255,.35)", background: "rgba(255,255,255,.12)", color: "#fff", fontWeight: 700, fontSize: 13 }}>
+                  <select aria-label="Filter history by period" value={periodTouched ? period : ""} onChange={(e) => { setPeriod(e.target.value as typeof period); setPeriodTouched(true); setHistWindow(30); }} style={{ width: "100%", padding: "11px 10px", borderRadius: 10, border: "1px solid rgba(255,255,255,.35)", background: "rgba(255,255,255,.12)", color: "#fff", fontWeight: 700, fontSize: 13 }}>
                     <option value="" hidden></option>
                     <option value="all" style={{ color: "#1F2937" }}>All time</option>
                     <option value="24h" style={{ color: "#1F2937" }}>Past 24 hours</option>
@@ -371,7 +383,12 @@ export default function WalletPage() {
                 </div>
               )}
               {activity.length > 0 && shownActivity.length === 0 && (
-                <div style={{ color: "#C7D2FE", fontSize: 14, padding: "14px 0 8px" }}>Nothing here yet — try a wider period.</div>
+                <div style={{ color: "#C7D2FE", fontSize: 14, padding: "14px 0 8px" }}>
+                  Nothing here yet — try a wider period.{" "}
+                  <button onClick={() => { setTypeFilter("all"); setPeriod("all"); setTypeTouched(false); setPeriodTouched(false); setHistWindow(30); }} style={{ background: "none", border: "none", padding: 0, color: "#FDE68A", fontWeight: 800, fontSize: 14, cursor: "pointer", textDecoration: "underline" }}>
+                    Clear filters
+                  </button>
+                </div>
               )}
               {windowedActivity.length > 0 && (
               <div style={{ maxHeight: 620, overflowY: "auto" }}>
@@ -420,7 +437,10 @@ export default function WalletPage() {
               )}
             </div>
 
-            <AdSlot placement="mid" count={2} />
+            <div className="a-ad2">
+              <AdSlot placement="mid" count={2} />
+            </div>
+
             {/* How points work */}
             <div className="a-how" style={{ ...card, background: "linear-gradient(165deg,#6D28D9,#4C1D95)", border: "1px solid rgba(255,255,255,.4)" }}>
               <h2 style={{ fontSize: 17, margin: "0 0 12px" }}>How it works</h2>
@@ -438,6 +458,10 @@ export default function WalletPage() {
                 </div>
               ))}
               <p style={{ color: "#DDD6FE", fontSize: 12.5, margin: "2px 0 0" }}>Each game has a maximum you can earn per play.</p>
+            </div>
+
+            <div className="a-ad3">
+              <AdSlot placement="mid" count={2} />
             </div>
 
             {/* Conversion rate */}
@@ -462,7 +486,7 @@ export default function WalletPage() {
         </div>
       )}
 
-      <AdSlot placement="bottom" />
+      <AdSlot placement="bottom" count={2} />
 
       {/* Bottom nav */}
       <nav className="bottom-nav" style={{ position: "fixed", left: 0, right: 0, bottom: 0, background: "rgba(23,37,84,.97)", borderTop: "1px solid rgba(255,255,255,.3)", display: "flex", justifyContent: "space-around", padding: "8px 4px 12px", zIndex: 50 }}>
@@ -473,7 +497,7 @@ export default function WalletPage() {
           ["/tournament", "🏆", "Ranks", false],
           ["/profile", "👤", "Profile", false],
         ].map(([href, icon, label, active]) => (
-          <a key={label as string} href={href as string} style={{ textDecoration: "none", textAlign: "center", color: active ? "#FBBF24" : "#BFDBFE", fontSize: 11, fontWeight: 800, minWidth: 56 }}>
+          <a key={label as string} href={href as string} style={{ textDecoration: "none", textAlign: "center", color: active ? "#FBBF24" : "#BFDBFE", fontSize: 11, fontWeight: 800, minWidth: 56, padding: "4px 0 2px" }}>
             <div style={{ fontSize: 21 }}>{icon}</div>{label}
           </a>
         ))}
