@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { setSfxEnabled, sfx } from "../../lib/sfx";
 import SeedSettingSheet from "./SeedSetting";
+import AdSlot from "../AdSlot";
 
 // Classic Dice screen — BC.Game layout, Blaze maths. DISPLAY ONLY: every
 // roll, payout and balance is decided by the server (POST /api/wager/bet,
@@ -481,6 +482,9 @@ export default function DiceGame({ onBalance }: { onBalance: (n: number) => void
           </div>
         </div>
       </div>
+
+      {/* ----- mid ads: 3 units above My bets (Emmanuel, 3 Dec 2026 — every game page carries 14 ads at all times: 2 top + 3 here + 3 in the page shell's mid seam + 6 bottom; never inside the gameplay surface) ----- */}
+      <AdSlot placement="mid" count={3} />
 
       {/* ----- my bets: last 20, 15 visible in a scroll box (BC.Game table) ----- */}
       <div style={card}>
