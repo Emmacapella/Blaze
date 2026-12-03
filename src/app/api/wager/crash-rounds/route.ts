@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createServiceSupabase } from "@/lib/supabase";
-import { currentRound, ensureRounds, getWagerSettings, roundView } from "@/lib/wager/server";
+import { currentRound, roundView } from "@/lib/wager/server";
 import type { CrashRound } from "@/lib/wager/rounds";
 
 export const dynamic = "force-dynamic";
@@ -10,11 +10,19 @@ export const dynamic = "force-dynamic";
 // recompute the crash point (sha256(seed) must equal the hash that was
 // public before the round, HMAC(seed, "crash:" + number) gives the
 // result). The current round exposes only its hash commitment.
+//
+// M4 (Security & Correctness Review, 3 Dec 2026): this route is READ-ONLY.
+// It used to call ensureRounds() on every anonymous hit — heavy write
+// work (round generation + upserts) triggerable by anyone, unauthenticated.
+// Round creation now lives on paths that are already authenticated or
+// platform-triggered: the signed-in state poll and bet placement (both
+// call ensureRounds) and the per-minute Vercel cron at
+// /api/wager/crash-cron. The chain itself is unchanged — ensureRounds
+// backfills from the last round's crash moment, so history stays
+// continuous no matter which path tops it up.
 export async function GET(req: Request) {
   const svc = createServiceSupabase();
   if (!svc) return NextResponse.json({ error: "Not configured" }, { status: 503 });
-  const settings = await getWagerSettings(svc);
-  await ensureRounds(svc, settings);
   const now = Date.now();
   // Paging for the Rounds → History table's "Show More" (30 at a time):
   // limit/offset are parsed and capped server-side; defaults keep the
