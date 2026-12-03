@@ -150,6 +150,10 @@ export default function TowerGame({ onBalance }: { onBalance: (n: number) => voi
   const [statsSince, setStatsSince] = useState(() => Date.now());
   const [sfxOn, setSfxOn] = useState(() => { try { return localStorage.getItem("blaze-sfx") !== "off"; } catch { return true; } });
   const [hotkeysOn, setHotkeysOn] = useState(() => { try { return localStorage.getItem("blaze-hotkeys") === "on"; } catch { return false; } });
+  // Instant Bet (Emmanuel, 2 Dec spec): shared blaze-instant key (same as Limbo).
+  // ON skips ONLY the client pick-reveal hold — each step settles the moment the
+  // server answers; outcomes are always server-computed.
+  const [instantOn, setInstantOn] = useState(() => { try { return localStorage.getItem("blaze-instant") === "on"; } catch { return false; } });
   const [clientSeedInput, setClientSeedInput] = useState("");
   const [seedMsg, setSeedMsg] = useState("");
   const [verifyOut, setVerifyOut] = useState<Record<string, string>>({});
@@ -173,6 +177,7 @@ export default function TowerGame({ onBalance }: { onBalance: (n: number) => voi
   useEffect(() => { setToken(localStorage.getItem("blaze_token")); }, []);
   useEffect(() => { setSfxEnabled(sfxOn); try { localStorage.setItem("blaze-sfx", sfxOn ? "on" : "off"); } catch { /* noop */ } }, [sfxOn]);
   useEffect(() => { try { localStorage.setItem("blaze-hotkeys", hotkeysOn ? "on" : "off"); } catch { /* noop */ } }, [hotkeysOn]);
+  useEffect(() => { try { localStorage.setItem("blaze-instant", instantOn ? "on" : "off"); } catch { /* noop */ } }, [instantOn]);
 
   const api = useCallback(async (path: string, init?: RequestInit) => {
     const res = await fetch(path, { ...init, cache: "no-store", headers: { ...(init?.headers ?? {}), Authorization: `Bearer ${token}`, "Content-Type": "application/json" } });
@@ -232,6 +237,10 @@ export default function TowerGame({ onBalance }: { onBalance: (n: number) => voi
     if (!res.ok) { setError(data.error ?? "Could not pick that tile"); return null; }
     applyBet(data.bet as Bet, data.balance);
     if ((data.bet as Bet).state === "placed") sfx.flip();
+    // Normal mode: brief pick-reveal hold before controls unlock (the pick
+    // animation). Instant ON skips it entirely — the step is done the moment
+    // the server answer lands, so instant steps run at network speed only.
+    if (!instantOn) await new Promise((r) => setTimeout(r, 320));
     return data.bet as Bet;
   }
 
@@ -408,7 +417,8 @@ export default function TowerGame({ onBalance }: { onBalance: (n: number) => voi
       )}
 
       {/* ----- stage: the tower ----- */}
-      <div style={{ borderRadius: 18, border: "1px solid #292524", background: "linear-gradient(180deg,#0b1026 0%,#1e1b4b 60%,#1c1917 100%)", padding: "18px 14px" }}>
+      <style>{`@keyframes towerinstpulse{0%,100%{opacity:1}50%{opacity:.45}} .tower-inst-pulse{animation:towerinstpulse .45s ease-in-out infinite}`}</style>
+      <div className={instantOn && busy ? "tower-inst-pulse" : undefined} style={{ borderRadius: 18, border: "1px solid #292524", background: "linear-gradient(180deg,#0b1026 0%,#1e1b4b 60%,#1c1917 100%)", padding: "18px 14px" }}>
         <div style={{ display: "grid", gap: 6 }}>
           {Array.from({ length: 9 }, (_, i) => 8 - i).map((f) => {
             const isActive = !!live && live.cleared === f;
@@ -460,6 +470,11 @@ export default function TowerGame({ onBalance }: { onBalance: (n: number) => voi
                 background: mode === m ? "#f97316" : "#292524", color: mode === m ? "#1c0a00" : "#d6d3d1" }}>{m}</button>
           ))}
         </div>
+
+        <button type="button" onClick={() => setInstantOn(!instantOn)} aria-pressed={instantOn} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", boxSizing: "border-box", background: "#292524", color: "#fafaf9", border: 0, borderRadius: 12, padding: "11px 13px", marginBottom: 14, fontSize: 14.5, fontWeight: 900, cursor: "pointer", fontFamily: "inherit" }}>
+          <span>⚡ Instant Bet</span>
+          <span style={{ background: instantOn ? "#22c55e" : "#44403c", color: "#fff", borderRadius: 999, padding: "3px 12px", fontSize: 12.5 }}>{instantOn ? "On" : "Off"}</span>
+        </button>
 
         {!live && (
           <>
@@ -626,7 +641,10 @@ export default function TowerGame({ onBalance }: { onBalance: (n: number) => voi
 
       {/* ----- my bets ----- */}
       <div style={{ background: "#1c1917", border: "1px solid #292524", borderRadius: 18, padding: 18, marginTop: 14 }}>
-        <h3 style={{ margin: "0 0 4px", fontSize: 16 }}>My bets</h3>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+          <h3 style={{ margin: "0 0 4px", fontSize: 16 }}>My bets</h3>
+          <a href="/verify" style={{ color: "#4ade80", fontSize: 13, fontWeight: 800, textDecoration: "none", whiteSpace: "nowrap" }}>✓ Verify your bet</a>
+        </div>
         <p style={{ color: "#a8a29e", fontSize: 12.5, margin: "0 0 12px" }}>Your last 20 bets — 15 shown, scroll for the rest. Your full bet history is in your Profile. Tap a bet for its stake, time and trap grid.</p>
         {/* BC.Game-style history: header Game | Multiplier | Profit, one spacious card per bet.
             Scroll box height is EXACTLY 15 rows by construction: every collapsed row is a fixed
@@ -726,6 +744,13 @@ export default function TowerGame({ onBalance }: { onBalance: (n: number) => voi
                   <span style={{ background: hotkeysOn ? "#22c55e" : "#44403c", color: "#fff", borderRadius: 999, padding: "3px 12px", fontSize: 12.5 }}>{hotkeysOn ? "On" : "Off"}</span>
                 </button>
                 <p style={{ color: "#a8a29e", fontSize: 12.5, lineHeight: 1.6, margin: "0 0 10px" }}>A = half stake · S = double stake · Space = cash out · P = pick a tile (random). Works when you are not typing in a field. Off by default.</p>
+              </div>
+              <div style={{ background: "#0c0a09", borderRadius: 12, padding: "4px 14px" }}>
+                <button type="button" onClick={() => setInstantOn(!instantOn)} aria-pressed={instantOn} style={{ all: "unset", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", fontWeight: 800, padding: "10px 0" }}>
+                  <span>⚡ Instant Bet</span>
+                  <span style={{ background: instantOn ? "#22c55e" : "#44403c", color: "#fff", borderRadius: 999, padding: "3px 12px", fontSize: 12.5 }}>{instantOn ? "On" : "Off"}</span>
+                </button>
+                <p style={{ color: "#a8a29e", fontSize: 12.5, lineHeight: 1.6, margin: "0 0 10px" }}>On: picks settle the moment the server answers — no reveal animation. Off: normal pick animation. Shared with Limbo (same setting).</p>
               </div>
             </div>
             <div style={{ color: "#a8a29e", fontSize: 12, fontWeight: 800, margin: "16px 0 8px" }}>MORE</div>
