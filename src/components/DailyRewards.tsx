@@ -56,21 +56,31 @@ const MISSION_ICONS: Record<string, string> = {
 export default function DailyRewards() {
   const [state, setState] = useState<RewardsState | null>(null);
   const [signedOut, setSignedOut] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const token = typeof window !== "undefined" ? localStorage.getItem("blaze_token") ?? "" : "";
     if (!token) { setSignedOut(true); return; }
+    setLoadError(null);
     try {
       const r = await fetch("/api/rewards", {
         cache: "no-store",
         headers: { Authorization: `Bearer ${token}` },
       });
       if (r.status === 401) { setSignedOut(true); return; }
-      const d = await r.json();
-      if (r.ok && d && d.daily && Array.isArray(d.missions)) setState(d as RewardsState);
-    } catch { /* leave the loading/empty state; pages stay usable */ }
+      const d = await r.json().catch(() => null);
+      if (r.ok && d && d.daily && Array.isArray(d.missions)) {
+        setState(d as RewardsState);
+      } else {
+        // Never sit on "Loading…" forever: surface what the server said
+        // (e.g. a suspended account) or a plain failure, with a way back.
+        setLoadError(typeof d?.error === "string" ? d.error : "Couldn't load your rewards.");
+      }
+    } catch {
+      setLoadError("Couldn't load your rewards — check your connection.");
+    }
   }, []);
 
   useEffect(() => { load(); }, [load]);
@@ -117,8 +127,24 @@ export default function DailyRewards() {
         </p>
         <a href="/account" style={{
           display: "inline-block", background: "#fff", color: "#B91C1C", fontWeight: 800,
-          fontSize: 14, padding: "9px 18px", borderRadius: 999, textDecoration: "none",
+          fontSize: 14, padding: "11px 20px", borderRadius: 999, textDecoration: "none",
         }}>Sign in to play</a>
+      </div>
+    );
+  }
+
+  if (!state && loadError) {
+    return (
+      <div style={cardStyle}>
+        <div style={{ fontSize: 19, fontWeight: 800 }}>🔥 Daily streaks & missions</div>
+        <p style={{ margin: "8px 0 12px", fontSize: 13.5, lineHeight: 1.5, color: "#FED7AA" }}>{loadError}</p>
+        <button
+          onClick={load}
+          style={{
+            background: "#fff", color: "#B91C1C", border: "none", cursor: "pointer",
+            fontWeight: 800, fontSize: 14, padding: "11px 20px", borderRadius: 999, minHeight: 40,
+          }}
+        >Tap to retry</button>
       </div>
     );
   }
@@ -136,6 +162,9 @@ export default function DailyRewards() {
   // Position of today's bonus inside the repeating 7-day cycle (0-based).
   const cycleToday = (daily.streakDay - 1) % 7;
   const pips = daily.table.slice(0, 7);
+  const allDone = daily.claimedToday
+    && missions.every((m) => m.claimed)
+    && (!state.challenge || state.challenge.claimed);
 
   return (
     <div style={cardStyle}>
@@ -180,14 +209,14 @@ export default function DailyRewards() {
               disabled={busy !== null}
               style={{
                 background: "#fff", color: "#B91C1C", border: "none", cursor: busy ? "wait" : "pointer",
-                fontWeight: 800, fontSize: 14.5, padding: "10px 20px", borderRadius: 999,
+                fontWeight: 800, fontSize: 14.5, padding: "10px 20px", borderRadius: 999, minHeight: 44,
                 boxShadow: "0 4px 14px rgba(0,0,0,.25)", opacity: busy && busy !== "daily" ? 0.6 : 1,
               }}
             >
               {busy === "daily" ? "Claiming…" : `Claim +${daily.todayBonus} tokens`}
             </button>
             <span style={{ fontSize: 12.5, color: "#FED7AA", fontWeight: 600 }}>
-              Day {daily.streakDay} bonus — claim every day to keep the streak alive.
+              Day {daily.streakDay} bonus{daily.streakDay > 7 ? " (the 7-day table repeats weekly)" : ""} — claim every day to keep the streak alive.
             </span>
           </>
         )}
@@ -200,7 +229,7 @@ export default function DailyRewards() {
           const pct = Math.max(0, Math.min(100, Math.round((c.best / c.target) * 100)));
           return (
             <div style={{
-              display: "flex", alignItems: "center", gap: 12, borderRadius: 14, padding: "12px",
+              display: "flex", alignItems: "center", gap: 12, borderRadius: 14, padding: "12px", flexWrap: "wrap",
               marginBottom: 10, background: "linear-gradient(90deg,#F59E0B,#EF4444)",
               border: "2px solid #FDE68A", boxShadow: "0 6px 18px rgba(0,0,0,.3)",
             }}>
@@ -224,15 +253,13 @@ export default function DailyRewards() {
                   disabled={busy !== null}
                   style={{
                     background: "#fff", color: "#B91C1C", border: "none", cursor: busy ? "wait" : "pointer",
-                    fontWeight: 800, fontSize: 13.5, padding: "8px 16px", borderRadius: 999, whiteSpace: "nowrap",
+                    fontWeight: 800, fontSize: 13.5, padding: "11px 18px", borderRadius: 999, whiteSpace: "nowrap", minHeight: 40,
                     boxShadow: "0 3px 10px rgba(0,0,0,.25)",
                   }}
                 >
                   {busy === "challenge" ? "Claiming…" : "Claim"}
                 </button>
-              ) : (
-                <span style={{ fontSize: 12.5, fontWeight: 700, color: "#FEF3C7", whiteSpace: "nowrap" }}>{c.best.toLocaleString()} / {c.target.toLocaleString()}</span>
-              )}
+              ) : null}
             </div>
           );
         })()}
@@ -243,7 +270,7 @@ export default function DailyRewards() {
             : `${m.progress} / ${m.target}`;
           return (
             <div key={m.id} style={{
-              display: "flex", alignItems: "center", gap: 12, background: "rgba(0,0,0,.22)",
+              display: "flex", alignItems: "center", gap: 12, background: "rgba(0,0,0,.22)", flexWrap: "wrap",
               borderRadius: 14, padding: "10px 12px", marginBottom: 8,
             }}>
               <div style={{ fontSize: 24, lineHeight: 1 }}>{MISSION_ICONS[m.id] ?? "⭐"}</div>
@@ -262,19 +289,32 @@ export default function DailyRewards() {
                   disabled={busy !== null}
                   style={{
                     background: "#F59E0B", color: "#fff", border: "none", cursor: busy ? "wait" : "pointer",
-                    fontWeight: 800, fontSize: 13.5, padding: "8px 16px", borderRadius: 999, whiteSpace: "nowrap",
+                    fontWeight: 800, fontSize: 13.5, padding: "11px 18px", borderRadius: 999, whiteSpace: "nowrap", minHeight: 40,
                     boxShadow: "0 3px 10px rgba(0,0,0,.25)",
                   }}
                 >
                   {busy === m.id ? "Claiming…" : "Claim"}
                 </button>
-              ) : (
-                <span style={{ fontSize: 12.5, fontWeight: 700, color: "#FED7AA", whiteSpace: "nowrap" }}>{progressText.split(": ").pop()}</span>
-              )}
+              ) : null}
             </div>
           );
         })}
       </div>
+
+      {missions.length === 0 && (
+        <div style={{ fontSize: 13, color: "#FED7AA", fontWeight: 600, marginBottom: 8 }}>
+          No missions today — check back tomorrow.
+        </div>
+      )}
+
+      {allDone && (
+        <div style={{
+          marginTop: 10, background: "rgba(245,158,11,.22)", border: "1px solid rgba(253,230,138,.6)",
+          borderRadius: 12, padding: "10px 12px", fontSize: 13.5, fontWeight: 800, color: "#FDE68A",
+        }}>
+          🎉 Everything claimed for today — streak, challenge and missions all done. See you tomorrow!
+        </div>
+      )}
 
       {note && (
         <div style={{ marginTop: 6, fontSize: 13, fontWeight: 700, color: "#FDE68A" }}>{note}</div>
