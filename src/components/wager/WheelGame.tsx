@@ -113,6 +113,14 @@ export default function WheelGame({ onBalance }: { onBalance: (n: number) => voi
   const [showFair, setShowFair] = useState(false);
   const [sfxOn, setSfxOn] = useState(() => { try { return localStorage.getItem("blaze-sfx") !== "off"; } catch { return true; } });
   const [hotkeysOn, setHotkeysOn] = useState(() => { try { return localStorage.getItem("blaze-hotkeys") === "on"; } catch { return false; } });
+  // Instant Bet (Emmanuel, 30 Nov 2026; Wheel brief 3 Dec 2026): the
+  // shared `blaze-instant` key, same as Limbo. ON skips ONLY the client
+  // spin animation — the outcome is computed server-side either way;
+  // the landed segment shows the moment the server answers, with a
+  // subtle pulse on the stage while the bet is in flight. OFF keeps
+  // the full spin.
+  const [instantOn, setInstantOn] = useState(() => { try { return localStorage.getItem("blaze-instant") === "on"; } catch { return false; } });
+  const instantRef = useRef(instantOn);
 
   const [autoCfg, setAutoCfg] = useState({ stake: "50", count: "", onWinMode: "reset" as "reset" | "inc", onWinPct: "0", onLossMode: "reset" as "reset" | "inc", onLossPct: "0", stopWin: "", stopLoss: "" });
   const [autoOn, setAutoOn] = useState(false);
@@ -168,6 +176,7 @@ export default function WheelGame({ onBalance }: { onBalance: (n: number) => voi
 
   useEffect(() => { setSfxEnabled(sfxOn); try { localStorage.setItem("blaze-sfx", sfxOn ? "on" : "off"); } catch { /* private mode */ } }, [sfxOn]);
   useEffect(() => { try { localStorage.setItem("blaze-hotkeys", hotkeysOn ? "on" : "off"); } catch { /* private mode */ } }, [hotkeysOn]);
+  useEffect(() => { instantRef.current = instantOn; try { localStorage.setItem("blaze-instant", instantOn ? "on" : "off"); } catch { /* private mode */ } }, [instantOn]);
 
   // When idle, the stage always shows the layout for the current selection.
   useEffect(() => {
@@ -208,21 +217,24 @@ export default function WheelGame({ onBalance }: { onBalance: (n: number) => voi
         setError("The spin could not be settled — check My bets below.");
         return null;
       }
-      // Draw exactly the layout this bet was settled against, then spin.
+      // Draw exactly the layout this bet was settled against, then spin —
+      // or, with Instant Bet ON, snap straight onto the settled segment
+      // the moment the answer lands: no spin animation, no added waits.
       const layout = wheelLayout(segs, rsk);
       setStageLayout(layout);
       setStageMeta({ segments: segs, risk: rsk });
-      if (sfxOn) sfx.spin();
+      const instant = instantRef.current;
+      if (!instant && sfxOn) sfx.spin();
       const segAngle = 360 / segs;
       const idx = bet.result.segmentIndex;
-      setSpinMs(durationMs);
+      setSpinMs(instant ? 0 : durationMs);
       setRot((cur) => {
         const curMod = ((cur % 360) + 360) % 360;
         const targetMod = ((-(idx + 0.5) * segAngle) % 360 + 360) % 360;
         const delta = ((targetMod - curMod) % 360 + 360) % 360;
-        return cur + 5 * 360 + delta;
+        return instant ? cur + delta : cur + 5 * 360 + delta;
       });
-      await sleep(durationMs + 120);
+      if (!instant) await sleep(durationMs + 120);
       setLandedIndex(idx);
       setLastBet(bet);
       setHistory((h) => [bet, ...h.filter((b) => b.id !== bet.id)].slice(0, 50));
@@ -368,7 +380,7 @@ export default function WheelGame({ onBalance }: { onBalance: (n: number) => voi
 
   return (
     <div style={{ marginTop: 20, display: "grid", gap: 16 }}>
-      <style>{`.wheel-grid{display:grid;gap:16px}@media(min-width:900px){.wheel-grid{grid-template-columns:320px 1fr}}`}</style>
+      <style>{`.wheel-grid{display:grid;gap:16px}@media(min-width:900px){.wheel-grid{grid-template-columns:320px 1fr}}@keyframes wheelinstpulse{0%,100%{opacity:1}50%{opacity:.55}}.wheel-inst-pulse{animation:wheelinstpulse .45s ease-in-out infinite}`}</style>
 
       <div className="wheel-grid">
         {/* ----- bet panel ----- */}
@@ -397,6 +409,10 @@ export default function WheelGame({ onBalance }: { onBalance: (n: number) => voi
               <button type="button" onClick={() => void placeManual()} disabled={spinning || !stakeOk}
                 style={{ width: "100%", background: stakeOk && !spinning ? "#22c55e" : "#44403c", color: "#052e16", border: 0, borderRadius: 12, padding: 15, fontSize: 17, fontWeight: 900, cursor: stakeOk && !spinning ? "pointer" : "not-allowed" }}>
                 {spinning ? "Spinning…" : "Bet"}
+              </button>
+              <button type="button" onClick={() => setInstantOn(!instantOn)} aria-pressed={instantOn} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", boxSizing: "border-box", background: "#292524", color: "#fafaf9", border: 0, borderRadius: 12, padding: "11px 13px", marginTop: 8, fontSize: 14.5, fontWeight: 900, cursor: "pointer", fontFamily: "inherit" }}>
+                <span>⚡ Instant Bet</span>
+                <span style={{ background: instantOn ? "#22c55e" : "#44403c", color: "#fff", borderRadius: 999, padding: "3px 12px", fontSize: 12.5 }}>{instantOn ? "On" : "Off"}</span>
               </button>
             </>
           )}
@@ -485,7 +501,7 @@ export default function WheelGame({ onBalance }: { onBalance: (n: number) => voi
 
         {/* ----- stage ----- */}
         <div style={{ ...card, background: "radial-gradient(circle at 50% 38%, #1e3a5f 0%, #172554 55%, #0c0a09 100%)", textAlign: "center", overflow: "hidden" }}>
-          <div style={{ position: "relative", width: "min(420px, 88vw)", margin: "0 auto" }}>
+          <div className={instantOn && spinning ? "wheel-inst-pulse" : undefined} style={{ position: "relative", width: "min(420px, 88vw)", margin: "0 auto" }}>
             <div aria-hidden="true" style={{ position: "absolute", left: "50%", top: -4, transform: "translateX(-50%)", zIndex: 3, fontSize: 30, filter: "drop-shadow(0 3px 4px rgba(0,0,0,.5))" }}>🔻</div>
             <svg viewBox="0 0 340 340" role="img" aria-label={`Wheel with ${stageMeta.segments} segments, ${stageMeta.risk} risk`} style={{ width: "100%", height: "auto", display: "block" }}>
               <circle cx={170} cy={170} r={166} fill="#f5f5f4" />
@@ -551,6 +567,12 @@ export default function WheelGame({ onBalance }: { onBalance: (n: number) => voi
           mid seam at 3, Wheel totals 2 top + 3 here + 3 shell + 6
           bottom = 14 ads at all times. */}
       <AdSlot placement="mid" count={3} />
+
+      {/* Verify link (Part 34 follow-up): any player can recompute a
+          spin themselves on the public /verify page. */}
+      <div style={{ textAlign: "right" }}>
+        <a href="/verify" style={{ color: "#facc15", fontWeight: 800, fontSize: 14.5, textDecoration: "none" }}>🔍 Verify your bet →</a>
+      </div>
 
       {/* ----- my bets ----- */}
       <div style={card}>
@@ -667,6 +689,10 @@ export default function WheelGame({ onBalance }: { onBalance: (n: number) => voi
             <button type="button" onClick={() => setHotkeysOn(!hotkeysOn)} aria-pressed={hotkeysOn} style={{ all: "unset", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", fontWeight: 800, padding: "12px 0", borderBottom: "1px solid #292524" }}>
               <span>⌨️ HotKeys <span style={{ color: "#a8a29e", fontWeight: 600, fontSize: 12.5 }}>A = half · S = double · Space = bet</span></span>
               <span style={{ background: hotkeysOn ? "#22c55e" : "#44403c", color: "#fff", borderRadius: 999, padding: "3px 12px", fontSize: 12.5 }}>{hotkeysOn ? "On" : "Off"}</span>
+            </button>
+            <button type="button" onClick={() => setInstantOn(!instantOn)} aria-pressed={instantOn} style={{ all: "unset", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", fontWeight: 800, padding: "12px 0", borderBottom: "1px solid #292524" }}>
+              <span>⚡ Instant Bet</span>
+              <span style={{ background: instantOn ? "#22c55e" : "#44403c", color: "#fff", borderRadius: 999, padding: "3px 12px", fontSize: 12.5 }}>{instantOn ? "On" : "Off"}</span>
             </button>
 
             <div style={{ color: "#a8a29e", fontSize: 12, fontWeight: 800, margin: "16px 0 8px" }}>SEED</div>
