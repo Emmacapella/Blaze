@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { setSfxEnabled, sfx } from "../../lib/sfx";
 import SeedSettingSheet from "@/components/wager/SeedSetting";
+import AdSlot from "@/components/AdSlot";
 
 // Hi-Lo screen — DISPLAY ONLY. Every card, multiplier, payout and balance
 // comes from the server (/api/wager/*): the client sends only a stake and
@@ -164,7 +165,7 @@ export default function HiloGame({ onBalance }: { onBalance: (n: number | null) 
   }, [api, applyBalance]);
 
   const loadSeeds = useCallback(async () => {
-    const { res, data } = await api("/api/wager/seeds");
+    const { res, data } = await api("/api/wager/seeds?game=hi_lo");
     if (res.ok) setSeeds(data as SeedInfo);
   }, [api]);
 
@@ -262,7 +263,7 @@ export default function HiloGame({ onBalance }: { onBalance: (n: number | null) 
 
   const rotateSeeds = async () => {
     setSeedMsg("");
-    const { res, data } = await api("/api/wager/seeds/rotate", { method: "POST", body: "{}" });
+    const { res, data } = await api("/api/wager/seeds/rotate", { method: "POST", body: JSON.stringify({ game: "hi_lo" }) });
     if (!res.ok) { setSeedMsg(data.error ?? "Rotation is refused while a round is live"); return; }
     setSeedMsg(`Rotated. Revealed server seed: ${data.revealed.serverSeed} (used for ${data.revealed.bets} bets) — you can now verify every bet made under it.`);
     void loadSeeds();
@@ -271,7 +272,7 @@ export default function HiloGame({ onBalance }: { onBalance: (n: number | null) 
     const v = clientSeedInput.trim();
     if (!v) return;
     setSeedMsg("");
-    const { res, data } = await api("/api/wager/client-seed", { method: "POST", body: JSON.stringify({ clientSeed: v }) });
+    const { res, data } = await api("/api/wager/client-seed", { method: "POST", body: JSON.stringify({ game: "hi_lo", clientSeed: v }) });
     if (!res.ok) { setSeedMsg(data.error ?? "Could not save the client seed"); return; }
     setClientSeedInput("");
     setSeedMsg(data.rotated ? "Client seed saved — the server seed was rotated too, and the old one revealed below in the seed history." : "Client seed saved.");
@@ -463,6 +464,12 @@ export default function HiloGame({ onBalance }: { onBalance: (n: number | null) 
 
       {fairnessCard}
 
+      {/* In-component mid ads (Emmanuel, 3 Dec 2026): 3 of the page's 6 mid
+          units sit inside the game component, ABOVE My bets — never inside
+          the gameplay surface. Page total: 2 top + 3 here + 3 shell mid +
+          6 bottom = 14 at all times. */}
+      <AdSlot placement="mid" count={3} />
+
       {/* ----- my bets: last 20, BC.Game Game | Multiplier | Profit rows,
              62px rows in a scroll box showing exactly 15 (15 x 62 = 930px)
              at phone AND desktop widths (Emmanuel's standing rule) ----- */}
@@ -533,7 +540,7 @@ export default function HiloGame({ onBalance }: { onBalance: (n: number | null) 
           🌱 Seed Setting
         </button>
       </div>
-      <SeedSettingSheet token={token ?? ""} open={seedOpen} onClose={() => setSeedOpen(false)} onRotated={() => { void loadSeeds(); void loadHistory(); }} />
+      <SeedSettingSheet token={token ?? ""} game="hi_lo" gameLabel="Hi-Lo" open={seedOpen} onClose={() => setSeedOpen(false)} onRotated={() => { void loadSeeds(); void loadHistory(); }} />
 
       {/* ----- settings sheet ----- */}
       {sheet && (
