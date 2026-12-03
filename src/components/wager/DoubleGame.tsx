@@ -54,6 +54,9 @@ export function FairnessContent({ limits }: { limits?: Limits }) {
         <div>First 13 hex: <code>7b223856fa0db</code> → u ≈ 0.480991 → floor(0.480991 × 15) = index 7 → segment 7 is 💎 → a 100-pt diamond bet wins 1,400 pts.</div>
       </div>
       <p style={{ margin: 0 }}><b style={{ color: "#fafaf9" }}>Can Blaze manipulate a roll?</b> No. Changing the seed after its hash is published breaks the SHA-256 check, and the result follows from the seed by the public formula above. Don&apos;t trust us — verify.{limits ? <> Max profit on any bet is {limits.maxPayout.toLocaleString()} pts.</> : null}</p>
+      <div style={{ textAlign: "center" }}>
+        <a href="/verify" style={{ color: "#facc15", fontWeight: 800, textDecoration: "none" }}>Verify your bet →</a>
+      </div>
     </div>
   );
 }
@@ -254,7 +257,7 @@ export default function DoubleGame({ onBalance }: { onBalance: (n: number) => vo
           {phase === "rolled" && resultValue !== null && <>Rolled {resultValue === 0 ? "💎" : resultValue}!</>}
           {!phase && <>Loading rounds…</>}
         </div>
-        <div style={{ color: "#a8a29e", textAlign: "center", fontSize: 12.5 }}>Round #{round?.number ?? "—"} · Hash <span style={{ wordBreak: "break-all" }}>{round?.serverSeedHash.slice(0, 16)}…</span></div>
+        <div style={{ color: "#a8a29e", textAlign: "center", fontSize: 12.5 }}>Round #{round?.number ?? "—"} · Hash <span style={{ wordBreak: "break-all" }}>{round?.serverSeedHash.slice(0, 16)}…</span> · <a href="/verify" style={{ color: "#facc15", fontWeight: 800, textDecoration: "none", whiteSpace: "nowrap" }}>Verify your bet →</a></div>
 
         <div ref={stripRef} style={{ position: "relative", overflow: "hidden", marginTop: 14, borderRadius: 12, background: "#0c0a09", height: 84 }}>
           <div style={{ position: "absolute", left: "50%", top: 0, bottom: 0, width: 3, marginLeft: -1.5, background: "#facc15", zIndex: 2 }} aria-hidden="true" />
