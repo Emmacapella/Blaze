@@ -334,11 +334,11 @@ export default function BubbleShooterPage() {
         body: JSON.stringify({ game: "bubble_shooter", score: g.score }),
       });
       const d = await r.json();
-      if (!r.ok) throw new Error(d.error ?? "Could not save");
+      if (!r.ok) throw new Error(d.error ?? "Could not save your score");
       setSave({ status: "saved", tokens: d.tokensAwarded ?? d.pointsAwarded });
       if (d.totals) setBalance(d.totals.available + d.totals.pending);
     } catch (e) {
-      setSave({ status: "error", message: e instanceof Error ? e.message : "Could not save" });
+      setSave({ status: "error", message: e instanceof Error ? e.message : "Could not save your score — please check your connection" });
     }
   }
 
@@ -590,11 +590,13 @@ export default function BubbleShooterPage() {
       `}</style>
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <a href="/account" aria-label="Back to lobby" style={{ color: "#fb923c", fontWeight: 800, textDecoration: "none" }}>← Lobby</a>
+        <a href="/account" aria-label="Back to lobby" style={{ color: "#fb923c", fontWeight: 800, textDecoration: "none", display: "inline-flex", alignItems: "center", minHeight: 40, padding: "8px 6px" }}>← Lobby</a>
         <div style={{ fontWeight: 800 }}>🔥 BLAZE</div>
-        <div aria-label={balance === null ? "Points balance loading" : `Points balance: ${balance} points`} style={{ background: "#1c1917", border: "1px solid #44403c", borderRadius: 999, padding: "6px 12px", fontWeight: 800, color: "#fb923c", fontSize: 13.5 }}>
-          {balance === null ? "🪙 —" : `🪙 ${balance} pts`}
-        </div>
+        {balance !== null && (
+          <div aria-label={`Points balance: ${balance} points`} style={{ background: "#1c1917", border: "1px solid #44403c", borderRadius: 999, padding: "6px 12px", fontWeight: 800, color: "#fb923c", fontSize: 13.5 }}>
+            {`🪙 ${balance} pts`}
+          </div>
+        )}
       </div>
 
       <AdSlot placement="top" />
@@ -668,8 +670,8 @@ export default function BubbleShooterPage() {
             <span style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "#1c1917", border: "1px solid #292524", borderRadius: 999, padding: "5px 10px" }}>⚠ Danger line labelled “DANGER”</span>
           </div>
           <div style={{ display: "flex", gap: 10, marginTop: 12 }}>
-            <button type="button" onClick={swapBubbles} aria-label="Swap current and next bubble" style={{ flex: 1, background: "#292524", color: "#fafaf9", border: "1px solid #44403c", fontWeight: 800, padding: "12px 0", borderRadius: 11, cursor: "pointer" }}>⇄ Swap bubble</button>
-            <button type="button" onClick={shoot} aria-label="Shoot current bubble" style={{ flex: 1, background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, padding: "12px 0", borderRadius: 11, cursor: "pointer" }}>Shoot</button>
+            <button type="button" onClick={swapBubbles} disabled={!!g.flying} aria-label="Swap current and next bubble" style={{ flex: 1, background: "#292524", color: "#fafaf9", border: "1px solid #44403c", fontWeight: 800, padding: "12px 0", borderRadius: 11, cursor: g.flying ? "not-allowed" : "pointer", opacity: g.flying ? 0.45 : 1 }}>⇄ Swap bubble</button>
+            <button type="button" onClick={shoot} disabled={!!g.flying} aria-label="Shoot current bubble" style={{ flex: 1, background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, padding: "12px 0", borderRadius: 11, cursor: g.flying ? "not-allowed" : "pointer", opacity: g.flying ? 0.45 : 1 }}>Shoot</button>
           </div>
         </div>
       )}
@@ -688,7 +690,7 @@ export default function BubbleShooterPage() {
           <div style={{ marginTop: 16, fontSize: 15.5 }}>
             {save.status === "saving" && <span style={{ color: "#a8a29e" }}>Saving your score…</span>}
             {save.status === "saved" && <><span style={{ color: "#4ade80", fontWeight: 800 }}>+{save.tokens} tokens earned</span><div style={{ color: "#a8a29e", fontSize: 13.5, marginTop: 6 }}>Tokens convert to points automatically once approved</div></>}
-            {save.status === "guest" && <span style={{ color: "#facc15" }}><a href="/account" aria-label="Sign in to bank your tokens" style={{ color: "#fb923c", fontWeight: 800 }}>Sign in to bank your tokens</a></span>}
+            {save.status === "guest" && <span style={{ color: "#facc15" }}><a href="/account" aria-label="Sign in to bank your tokens" style={{ color: "#fb923c", fontWeight: 800, display: "inline-block", padding: "10px 8px" }}>Sign in to bank your tokens</a></span>}
             {save.status === "error" && <span style={{ color: "#f87171" }}>Score couldn&apos;t be saved: {save.message}</span>}
           </div>
           <div style={{ display: "flex", gap: 10, justifyContent: "center", marginTop: 18, flexWrap: "wrap", alignItems: "center" }}>
