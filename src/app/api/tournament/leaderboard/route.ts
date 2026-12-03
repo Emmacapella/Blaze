@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createServiceSupabase } from "@/lib/supabase";
 import { userFromToken } from "@/lib/accounts";
+import { TOURNAMENT_SPLIT as SPLIT, finalizeCompletedWeeks, poolForWeek } from "@/lib/tournamentFund";
 
 export const dynamic = "force-dynamic";
 
@@ -15,9 +16,6 @@ function currentWeek(now = new Date()) {
   end.setUTCDate(end.getUTCDate() + 7);
   return { start, end };
 }
-
-// Established top-20 prize split — % of the weekly pool, sums to 100%.
-const SPLIT = [22, 14, 11, 9, 7, 6, 5, 4, 3.5, 3, 2.5, 2.2, 2, 1.8, 1.6, 1.4, 1.2, 1.1, 0.9, 0.8];
 
 type Ranked = { userId: string; totalScore: number; gamesPlayed: number };
 
@@ -108,11 +106,31 @@ export async function GET(req: Request) {
   const prevTop = prevRanked.slice(0, 20);
   const prevProfiles = await profilesFor(svc, prevTop.map(r => r.userId));
 
-  // Prize amounts only when the owner has set a pool — never invent a figure.
+  // ---- Tournament fund: accrue settled revenue, finalise completed
+  // weeks (allocates pools, writes results, queues winners' USDT prizes
+  // in the admin payout queue), then read the real pools. The current
+  // week's pool is the accrued fund balance at Mon 00:00 UTC (or the
+  // admin's manual override); the past week's pool is its finalised /
+  // derived fund figure. If the fund ledger is unavailable (migration-019
+  // not run yet), fall back to the legacy hand-set pool — never invent one.
+  let currentPoolUsdt: number | null = null;
   let poolUsdt: number | null = null;
-  const { data: poolSetting } = await svc
-    .from("admin_settings").select("value").eq("key", "tournament_pool_usdt").maybeSingle();
-  if (typeof poolSetting?.value === "number" && poolSetting.value > 0) poolUsdt = poolSetting.value;
+  let fundActive = false;
+  try {
+    const finalised = await finalizeCompletedWeeks(svc, (s, e) => aggregateWeek(svc, s, e));
+    if (finalised >= 0) {
+      fundActive = true;
+      const cp = await poolForWeek(svc, start);
+      if (cp && cp.poolUsdt > 0) currentPoolUsdt = cp.poolUsdt;
+      const pp = await poolForWeek(svc, prevStart);
+      if (pp && pp.poolUsdt > 0) poolUsdt = pp.poolUsdt;
+    }
+  } catch { /* fund unavailable — legacy fallback below */ }
+  if (!fundActive) {
+    const { data: poolSetting } = await svc
+      .from("admin_settings").select("value").eq("key", "tournament_pool_usdt").maybeSingle();
+    if (typeof poolSetting?.value === "number" && poolSetting.value > 0) poolUsdt = poolSetting.value;
+  }
 
   const pastWeek = {
     weekStart: prevStart.toISOString(),
@@ -132,6 +150,9 @@ export async function GET(req: Request) {
   return NextResponse.json({
     weekStart: start.toISOString(),
     weekEnd: end.toISOString(),
+    // This week's real prize pool from the tournament fund (null = the
+    // fund has not accrued anything yet — the page shows % shares only).
+    poolUsdt: currentPoolUsdt,
     leaderboard,
     you,
     signedIn: !!caller,
