@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { setSfxEnabled, sfx } from "../../lib/sfx";
+import AdSlot from "../AdSlot";
 
 // Double screen (Part 33) — BC.Game layout, Blaze shared-rounds engine.
 // DISPLAY ONLY: rounds, results, feed and payouts all come from the
@@ -316,6 +317,12 @@ export default function DoubleGame({ onBalance }: { onBalance: (n: number) => vo
         {winPanel("diamond", "Win 14X — Diamond 💎", "#34d399")}
         {winPanel("black", "Win 2X — Black", "#e7e5e4")}
       </section>
+
+      {/* Mid ads: 3 units above the bets section (Emmanuel, 3 Dec 2026 —
+          every game page carries 14 ads at all times: 2 top + 3 here +
+          3 in the page shell's mid seam + 6 bottom; never inside the
+          gameplay surface itself). */}
+      <AdSlot placement="mid" count={3} />
 
       {/* Tabs */}
       <section style={{ background: "#1c1917", border: "1px solid #292524", borderRadius: 18, padding: 18 }}>
