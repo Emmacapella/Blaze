@@ -13,16 +13,24 @@
  *   <button onClick={() => setSeedOpen(true)}>Seed Setting</button>
  *   <SeedSettingSheet
  *     token={token}                       // the same blaze_token Bearer token the game already holds
+ *     game="limbo"                        // REQUIRED: this game's seed key (migration-016 per-game pairs)
+ *     gameLabel="Limbo"                   // optional display name
  *     open={seedOpen}
  *     onClose={() => setSeedOpen(false)}
  *     onRotated={() => { void loadSeeds(); }}  // optional: refresh the game's own seed panel
  *   />
  *
- * The sheet is fully self-contained: it reads GET /api/wager/seeds and rotates
- * via POST /api/wager/seeds/rotate { clientSeed }. Rotation is refused
- * server-side while a bet is unsettled (the bet finishes on the pair it
- * started with); the old server seed is revealed by the rotation response so
- * old bets can be checked on /verify.
+ * Seed keys: dice, limbo, plinko, wheel, coin_flip, hi_lo, mines, hash_dice,
+ * keno, tower_legend. Since migration-016 every game has its OWN seed pair
+ * and nonce sequence — the sheet shows and rotates ONLY the pair of the game
+ * it is mounted in. (Without a game prop it falls back to the retired legacy
+ * shared pair; mounts must pass their key.)
+ *
+ * The sheet is fully self-contained: it reads GET /api/wager/seeds?game=…
+ * and rotates via POST /api/wager/seeds/rotate { game, clientSeed }.
+ * Rotation is refused server-side while a bet in THIS game is unsettled (the
+ * bet finishes on the pair it started with); the old server seed is revealed
+ * by the rotation response so old bets can be checked on /verify.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -96,11 +104,17 @@ const S = {
 
 export default function SeedSettingSheet({
   token,
+  game,
+  gameLabel,
   open,
   onClose,
   onRotated,
 }: {
   token: string | null;
+  /** This game's seed key (migration-016 per-game pairs). See header for the key list. */
+  game?: string;
+  /** Optional display name shown under the title, e.g. "Limbo". */
+  gameLabel?: string;
   open: boolean;
   onClose: () => void;
   onRotated?: () => void;
@@ -131,7 +145,7 @@ export default function SeedSettingSheet({
     if (!token) return;
     setLoading(true);
     setError("");
-    const { res, data } = await api("/api/wager/seeds");
+    const { res, data } = await api(game ? `/api/wager/seeds?game=${encodeURIComponent(game)}` : "/api/wager/seeds");
     setLoading(false);
     if (!res.ok) {
       setError(data.error || "Could not load your seeds");
@@ -143,7 +157,7 @@ export default function SeedSettingSheet({
       nextNonce: data.nextNonce,
       nextServerSeedHash: data.nextServerSeedHash ?? null,
     });
-  }, [api, token]);
+  }, [api, token, game]);
 
   useEffect(() => {
     if (!open) return;
@@ -176,7 +190,7 @@ export default function SeedSettingSheet({
     setBusy(true);
     const { res, data } = await api("/api/wager/seeds/rotate", {
       method: "POST",
-      body: JSON.stringify({ clientSeed: newClientSeed.trim() }),
+      body: JSON.stringify({ clientSeed: newClientSeed.trim(), ...(game ? { game } : {}) }),
     });
     setBusy(false);
     if (!res.ok) {
@@ -206,7 +220,14 @@ export default function SeedSettingSheet({
         className="blaze-seed-sheet"
       >
         <div style={S.titleRow}>
-          <span style={S.title}>Seed Setting</span>
+          <span>
+            <span style={S.title}>Seed Setting</span>
+            {gameLabel || game ? (
+              <span style={{ display: "block", fontSize: 12, color: "#a8a29e", marginTop: 2 }}>
+                {gameLabel ?? game} — this game has its own seed pair
+              </span>
+            ) : null}
+          </span>
           <button type="button" style={S.closeBtn} onClick={onClose} aria-label="Close">
             ✕
           </button>
@@ -302,7 +323,7 @@ export default function SeedSettingSheet({
                 </div>
                 <a
                   style={S.verifyLink}
-                  href={`/verify?serverSeed=${encodeURIComponent(revealed.serverSeed)}&clientSeed=${encodeURIComponent(revealed.clientSeed)}`}
+                  href={`/verify?${game ? `game=${encodeURIComponent(game === "tower_legend" ? "tower" : game)}&` : ""}serverSeed=${encodeURIComponent(revealed.serverSeed)}&clientSeed=${encodeURIComponent(revealed.clientSeed)}`}
                 >
                   Verify bets from this pair →
                 </a>

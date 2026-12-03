@@ -4,15 +4,23 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { adsActive, normalizeAdsConfig, DEFAULT_ADS_CONFIG, type AdBannerUnit, type AdsConfig } from "@/lib/ads";
 import { useAdsConfig } from "@/components/AdsConfigProvider";
 
-// Standard Blaze ad slots — placement rules set by Emmanuel (26 Nov 2026,
-// counts updated same day: he wants ~6-8+ units per page so revenue and
-// user balances grow faster, provided data stays light and play is never
-// disturbed):
+// Standard Blaze ad slots — placement rules set by Emmanuel (26 Nov 2026;
+// REDISTRIBUTED 2 Dec 2026 after he played the live site: the total stays
+// 12 units per ad page, but no more than 6 may sit at the bottom — the
+// rest move into the natural seams between sections, where players can
+// scroll past them):
 //   - Homepage: NO ads, ever.
-//   - Lobby (/account): a stack of 12 units at the BOTTOM only.
-//   - Game pages, wallet, tournament, payouts: a small stack at the top
-//     (2 units) and the main stack at the bottom (10 units) — 12 per page,
-//     neatly arranged in a grid, never overlaying or interrupting gameplay.
+//   - Wallet, tournament, payouts: 2 units at the top, 4 in mid-page
+//     seams between the cards, and 6 at the bottom — 12 total.
+//   - GAME PAGES carry 14 units at ALL times (Emmanuel, 3 Dec 2026 —
+//     supersedes the 2 Dec two-state counts; no phase-conditional
+//     counts any more): top 2 + bottom 6 fixed, mid seams 6. Earn
+//     games: a constant 3 below the game panel + 3 below the
+//     leaderboard. Wager games: the mid 6 split as 3 inside the game
+//     component above its My bets section (mounted by the game parts)
+//     + 3 in the page shell below the component. NEVER inside the
+//     gameplay surface itself.
+//   - Lobby (/account): 6 units in a mid-page seam + 6 at the bottom.
 //   - LIGHT above all: ads must never consume more data than users earn.
 //
 // Part 8 (30 Nov 2026) — Adsterra integration, config-driven:
@@ -20,14 +28,26 @@ import { useAdsConfig } from "@/components/AdsConfigProvider";
 //   by GET /api/public-config (see src/lib/ads.ts for the exact shape).
 //   Emmanuel's hard rule: "The ads have their own spaces and they only
 //   display on their own spaces." So:
-//   - DISPLAY BANNERS + NATIVE BANNERS ONLY. No popunder, no Social Bar,
-//     no in-page push, no Smartlink, no site-wide head scripts — ever.
+//   - DISPLAY BANNERS ONLY (the native unit was diagnosed 30 Nov 2026:
+//     its loader fetches creatives but never renders them, including with
+//     Adsterra's own snippet standalone — and Emmanuel removed it from
+//     the config; every cell below is a banner cell). No popunder, no
+//     Social Bar, no in-page push, no Smartlink, no site-wide head
+//     scripts — ever.
 //   - Each unit's invoke script runs inside that unit's own SANDBOXED
-//     iframe (sandbox="allow-scripts" only: no popups, no top navigation,
-//     no same-origin access), inside this slot's fixed-size, overflow-hidden
-//     container. Nothing an advertiser serves can escape the space.
+//     iframe, inside this slot's fixed-size, overflow-hidden container.
+//     Nothing an advertiser serves can escape the space. CLICKS: the
+//     cross-origin sandbox (below) also allows popups, so a genuine
+//     player click opens the advertiser in a NEW TAB — the standard
+//     banner behaviour (Emmanuel, 2 Dec 2026: clicks that go nowhere are
+//     a defect — his dashboard counted 15 clicks on 286 impressions
+//     while no click ever landed, which drags CPM down and zeroes
+//     pay-per-action campaigns; he chose the fix for the higher
+//     revenue). Top navigation is deliberately NOT granted: an ad can
+//     never hijack or replace the Blaze page itself. Ad code still
+//     cannot touch the parent page's DOM — it is cross-origin.
 //   - Units load LAZILY: nothing is fetched until the slot approaches the
-//     viewport (IntersectionObserver, 300px margin), so a 12-unit stack
+//     viewport (IntersectionObserver, 300px margin), so a 12-unit page
 //     rarely loads all 12.
 //   - NO HOUSE PROMOS, in any state (Emmanuel, 30 Nov 2026: the old promo
 //     look is "completely and absolutely removed" — if a real ad hasn't
@@ -38,9 +58,8 @@ import { useAdsConfig } from "@/components/AdsConfigProvider";
 //
 // Size mapping (per slot, picked by viewport width ≤640px = mobile):
 //   top slots:    728×90 desktop / 320×50 mobile   (units.topDesktop/topMobile)
-//   bottom+lobby: 300×250 desktop / 320×100 mobile (units.stackDesktop/stackMobile)
-//   native unit:  every 4th bottom/lobby cell (index 3, 7, 11) when a
-//                 native unit is configured, in a 300×250 / 320×250 box.
+//   mid + bottom + lobby: 300×250 desktop / 320×100 mobile
+//                 (units.stackDesktop/stackMobile)
 // One config fetch per page load, shared by every AdSlot instance.
 let adsConfigPromise: Promise<AdsConfig> | null = null;
 function fetchAdsConfig(): Promise<AdsConfig> {
@@ -98,22 +117,23 @@ const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : use
 //   only. Strict — but Adsterra's banner loader reads document.cookie,
 //   which throws in an opaque-origin sandbox, so banners do not fill.
 // - Cross-origin (frameBase set to a SEPARATE origin that serves the
-//   same ad-frame.html): sandbox="allow-scripts allow-same-origin". The
-//   frame gets a real origin so the loader works and ads fill, while the
-//   browser's cross-origin policy still bars the ad code from touching
-//   the parent page, navigating it, or popping anything. The loader
-//   sends the parent page as its refer parameter, so Adsterra's domain
-//   check still sees the approved site.
+//   same ad-frame.html): sandbox="allow-scripts allow-same-origin
+//   allow-popups allow-popups-to-escape-sandbox". The frame gets a real
+//   origin so the loader works and ads fill; the browser's cross-origin
+//   policy still bars the ad code from reading or touching the parent
+//   page. The popup flags exist ONLY so a player's click on an ad can
+//   actually land somewhere (Emmanuel's 2 Dec decision, above): popups
+//   cover target=_blank / window.open click-throughs — the standard
+//   banner behaviour is a new tab — and the escape flag lets that
+//   opened tab run as a normal page instead of inheriting this
+//   sandbox. There is deliberately NO allow-top-navigation token: the
+//   ad can never navigate the Blaze page itself, clicked or not. The
+//   loader sends the parent page as its refer parameter, so Adsterra's
+//   domain check still sees the approved site.
 // allow-same-origin is used ONLY in the cross-origin case — on a
 // same-origin frame it would hand the ad code the keys to the page.
 function bannerFrameUrl(base: string, unit: AdBannerUnit): string {
   return `${base}/ad-frame.html?type=banner&key=${unit.key}&w=${unit.width}&h=${unit.height}`;
-}
-
-function nativeFrameUrl(base: string, script: string, container: string): string {
-  // `container` is the native snippet's container div id, copied verbatim
-  // (Adsterra ids already include their "container-" prefix).
-  return `${base}/ad-frame.html?type=native&script=${encodeURIComponent(script)}&container=${encodeURIComponent(container)}`;
 }
 
 // Empty reserved space at a unit's exact size — what a cell shows when no
@@ -159,10 +179,10 @@ export default function AdSlot({
   placement,
   count,
 }: {
-  placement: "top" | "bottom" | "lobby";
+  placement: "top" | "mid" | "bottom" | "lobby";
   count?: number;
 }) {
-  const n = count ?? (placement === "lobby" ? 12 : placement === "bottom" ? 10 : 2);
+  const n = count ?? (placement === "top" ? 2 : placement === "mid" ? 4 : 6);
   const rootRef = useRef<HTMLDivElement>(null);
   // Server-rendered config (AdsConfigProvider in the root layout) is the
   // initial state, so the FIRST paint — server HTML included — already
@@ -216,23 +236,22 @@ export default function AdSlot({
   const rawBase = cfg?.frameBase ?? "";
   const frameBase =
     rawBase && (typeof window === "undefined" || new URL(rawBase).origin !== window.location.origin) ? rawBase : "";
-  const sandbox = frameBase ? "allow-scripts allow-same-origin" : "allow-scripts";
+  const sandbox = frameBase
+    ? "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+    : "allow-scripts";
 
-  // What fills cell i. When a unit is configured and ads are active, the
-  // cell is an ad frame (frame URL once the slot nears the viewport, null
-  // while the frame is still reserved). In EVERY other state — loading,
-  // unconfigured, disabled, error — frameUrl is undefined and the cell is
-  // EMPTY reserved space at the unit's exact size. Blank is correct;
-  // there is no promo fallback anywhere in this component.
+  // What fills cell i. Banner cells only (see the header note). When a
+  // unit is configured and ads are active, the cell is an ad frame (frame
+  // URL once the slot nears the viewport, null while the frame is still
+  // reserved). In EVERY other state — loading, unconfigured, disabled,
+  // error — frameUrl is undefined and the cell is EMPTY reserved space at
+  // the unit's exact size. Blank is correct; there is no promo fallback
+  // anywhere in this component.
   const specFor = (i: number): { frameUrl: string | null | undefined; width: number; height: number } => {
     const u = cfg?.units ?? DEFAULT_ADS_CONFIG.units;
     if (placement === "top") {
       const b = isMobile ? u.topMobile : u.topDesktop;
       return { width: b.width, height: b.height, frameUrl: active && b.key ? (nearViewport ? bannerFrameUrl(frameBase, b) : null) : undefined };
-    }
-    if (u.native.script && i % 4 === 3) {
-      const w = isMobile ? 320 : 300;
-      return { width: w, height: 250, frameUrl: active ? (nearViewport ? nativeFrameUrl(frameBase, u.native.script, u.native.container) : null) : undefined };
     }
     const b = isMobile ? u.stackMobile : u.stackDesktop;
     return { width: b.width, height: b.height, frameUrl: active && b.key ? (nearViewport ? bannerFrameUrl(frameBase, b) : null) : undefined };
@@ -243,7 +262,7 @@ export default function AdSlot({
       ref={rootRef}
       data-ad-slot={placement}
       aria-label="Advertisements"
-      style={{ margin: placement === "top" ? "10px 0 14px" : "14px 0 10px" }}
+      style={{ margin: placement === "top" ? "10px 0 14px" : placement === "mid" ? "14px 0" : "14px 0 10px" }}
     >
       <div
         style={{
