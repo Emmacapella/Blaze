@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { setSfxEnabled, sfx } from "@/lib/sfx";
 import SeedSettingSheet from "./SeedSetting";
+import AdSlot from "@/components/AdSlot";
 
 // Mines screen — 5x5 step staking game (BC.Game Mines model, repriced to
 // Blaze's 3% edge). DISPLAY ONLY: the board is derived on the server from
@@ -659,6 +660,11 @@ export default function MinesGame({ onBalance }: { onBalance: (n: number) => voi
           </div>
         </div>
       </div>
+
+      {/* Mid-page ads: 3 units above My bets (Emmanuel, 3 Dec) — below the
+          game panel, never inside the gameplay surface. Page total with the
+          shell's slots: 2 top + 3 here + 3 shell mid + 6 bottom = 14. */}
+      <AdSlot placement="mid" count={3} />
 
       {/* ----- my bets ----- */}
       <div style={card}>
