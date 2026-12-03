@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { setSfxEnabled, sfx } from "../../lib/sfx";
+import { SITE_URL } from "@/lib/site";
 import SeedSettingSheet from "./SeedSetting";
 import AdSlot from "@/components/AdSlot";
 
@@ -137,6 +138,11 @@ export default function HashDiceGame({ onBalance }: { onBalance: (n: number) => 
   const [hotkeysOn, setHotkeysOn] = useState(() => { try { return localStorage.getItem("blaze-hotkeys") === "on"; } catch { return false; } });
   useEffect(() => { setSfxEnabled(sfxOn); try { localStorage.setItem("blaze-sfx", sfxOn ? "on" : "off"); } catch { /* private mode */ } }, [sfxOn]);
   useEffect(() => { try { localStorage.setItem("blaze-hotkeys", hotkeysOn ? "on" : "off"); } catch { /* private mode */ } }, [hotkeysOn]);
+  // Instant Bet (shared key with Limbo — one preference across games):
+  // ON skips the reel animation entirely; the settled roll shows the moment
+  // the server answers. Outcomes are server-computed either way.
+  const [instantOn, setInstantOn] = useState(() => { try { return localStorage.getItem("blaze-instant") === "on"; } catch { return false; } });
+  useEffect(() => { try { localStorage.setItem("blaze-instant", instantOn ? "on" : "off"); } catch { /* private mode */ } }, [instantOn]);
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -240,9 +246,15 @@ export default function HashDiceGame({ onBalance }: { onBalance: (n: number) => 
         const roll = out.bet.result?.roll ?? 0;
         const win = out.bet.state === "cashed_out";
         setLastRoll({ roll, payoutCents: out.bet.params?.targetCents ?? payoutCents, side: out.bet.params?.side ?? side, win, payout: out.bet.payout, stake: out.bet.stake });
-        animateTo(roll);
-        // Sound lands with the last reel.
-        setTimeout(() => { if (win) sfx.cashout(); else sfx.crash(); }, 1350);
+        if (instantOn) {
+          // Instant Bet: no rolling at all — the final value is already here.
+          showInstant(roll);
+          if (win) sfx.cashout(); else sfx.crash();
+        } else {
+          animateTo(roll);
+          // Sound lands with the last reel.
+          setTimeout(() => { if (win) sfx.cashout(); else sfx.crash(); }, 1350);
+        }
         void loadHistory(); void loadSeeds();
       }
     } catch { setError("Network problem — tap again to retry safely"); }
@@ -413,6 +425,8 @@ export default function HashDiceGame({ onBalance }: { onBalance: (n: number) => 
         .hd-cabinet{background:linear-gradient(180deg,#7c2d12,#451a03 55%,#292524);border:2px solid #b45309;border-radius:22px;padding:18px 14px 20px;box-shadow:inset 0 2px 0 rgba(255,255,255,.25),0 10px 30px rgba(0,0,0,.45)}
         .hd-reel{background:#fafaf9;color:#1c1917;border-radius:10px;font-size:44px;font-weight:900;line-height:1.15;text-align:center;font-variant-numeric:tabular-nums;box-shadow:inset 0 -6px 0 rgba(0,0,0,.15)}
         .hd-reel.locked{background:#fef3c7}
+        @keyframes instpulse{0%,100%{opacity:1}50%{opacity:.35}}
+        .hd-inst-pulse{animation:instpulse .45s ease-in-out infinite}
       `}</style>
 
       {/* recent rolls strip (mine) */}
@@ -465,6 +479,10 @@ export default function HashDiceGame({ onBalance }: { onBalance: (n: number) => 
                 {spinning ? "Spinning…" : "Bet"}
               </button>
               <div style={{ color: "#a8a29e", fontSize: 12, marginTop: 8, textAlign: "center" }}>Stake {limits.minStake}–{limits.maxStake} pts. Max win per bet {limits.maxPayout} pts. You can also spin from the machine.</div>
+              <button type="button" onClick={() => setInstantOn(!instantOn)} aria-pressed={instantOn} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", boxSizing: "border-box", background: "#292524", color: "#fafaf9", border: 0, borderRadius: 12, padding: "11px 13px", marginTop: 10, fontSize: 14.5, fontWeight: 900, cursor: "pointer", fontFamily: "inherit" }}>
+                <span>⚡ Instant Bet</span>
+                <span style={{ background: instantOn ? "#22c55e" : "#44403c", color: "#fff", borderRadius: 999, padding: "3px 12px", fontSize: 12.5 }}>{instantOn ? "On" : "Off"}</span>
+              </button>
             </>
           )}
 
@@ -566,8 +584,10 @@ export default function HashDiceGame({ onBalance }: { onBalance: (n: number) => 
               )}
             </div>
 
-            {/* five digit reels — they stop one by one, left to right */}
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: 8 }} role="img" aria-label={`Current roll ${digits}`}>
+            {/* five digit reels — they stop one by one, left to right
+                (with Instant Bet on there is no roll: the reels only pulse
+                subtly while the bet is in flight) */}
+            <div className={instantOn && busy ? "hd-inst-pulse" : undefined} style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: 8 }} role="img" aria-label={`Current roll ${digits}`}>
               {digits.split("").map((d, i) => (
                 <div key={i} className={`hd-reel${i < locked ? " locked" : ""}`}>{d}</div>
               ))}
@@ -603,7 +623,10 @@ export default function HashDiceGame({ onBalance }: { onBalance: (n: number) => 
       <div style={card}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10, margin: "0 0 12px" }}>
           <h3 style={{ margin: 0, fontSize: 16 }}>My bets</h3>
-          <span style={{ color: "#a8a29e", fontSize: 12, fontWeight: 700 }}>Last 20 · full history in Profile</span>
+          <div style={{ textAlign: "right" }}>
+            <div style={{ color: "#a8a29e", fontSize: 12, fontWeight: 700 }}>Last 20 · full history in Profile</div>
+            <a href="/verify" style={{ color: "#fb923c", fontSize: 12.5, fontWeight: 800, textDecoration: "none" }}>Verify your bet →</a>
+          </div>
         </div>
         {history.length === 0 && <div style={{ color: "#a8a29e" }}>No bets yet.</div>}
         {history.length > 0 && (
@@ -724,9 +747,16 @@ export default function HashDiceGame({ onBalance }: { onBalance: (n: number) => 
                 </button>
                 <p style={{ color: "#a8a29e", fontSize: 12.5, lineHeight: 1.6, margin: "0 0 10px" }}>A = half amount · S = double amount · Space = spin · Q = toggle Low/High. Works when you are not typing in a field.</p>
               </div>
+              <div style={{ background: "#0c0a09", borderRadius: 12, padding: "4px 14px" }}>
+                <button type="button" onClick={() => setInstantOn(!instantOn)} aria-pressed={instantOn} style={{ all: "unset", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", fontWeight: 800, padding: "10px 0" }}>
+                  <span>⚡ Instant Bet</span>
+                  <span style={{ background: instantOn ? "#22c55e" : "#44403c", color: "#fff", borderRadius: 999, padding: "3px 12px", fontSize: 12.5 }}>{instantOn ? "On" : "Off"}</span>
+                </button>
+                <p style={{ color: "#a8a29e", fontSize: 12.5, lineHeight: 1.6, margin: "0 0 10px" }}>On: no reel roll — your result shows the moment the server answers. The same setting applies in Limbo.</p>
+              </div>
             </div>
             <div style={{ color: "#a8a29e", fontSize: 12, fontWeight: 800, margin: "16px 0 8px" }}>MORE</div>
-            <a href="https://wa.me/?text=I%27m%20playing%20Hash%20Dice%20on%20Blaze%20%E2%80%94%20pick%20a%20payout%2C%20choose%20Low%20or%20High%2C%20spin%20the%20reels.%20Join%3A%20https%3A%2F%2Fblaze-tau.vercel.app%2Fgames%2Fhash-dice" target="_blank" rel="noreferrer" style={{ display: "flex", justifyContent: "space-between", background: "#0c0a09", borderRadius: 12, padding: "14px", fontWeight: 800, color: "#fafaf9", textDecoration: "none" }}>
+            <a href={`https://wa.me/?text=${encodeURIComponent(`I'm playing Hash Dice on Blaze — pick a payout, choose Low or High, spin the five reels. Join: ${SITE_URL}/games/hash-dice`)}`} target="_blank" rel="noreferrer" style={{ display: "flex", justifyContent: "space-between", background: "#0c0a09", borderRadius: 12, padding: "14px", fontWeight: 800, color: "#fafaf9", textDecoration: "none" }}>
               <span>💬 Share on WhatsApp</span><span aria-hidden="true">›</span>
             </a>
           </div>
