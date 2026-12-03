@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createServiceSupabase } from "@/lib/supabase";
 import { userFromToken } from "@/lib/accounts";
+import { testUserIds } from "@/lib/test-accounts";
 import { GAMES, type GameKey } from "@/lib/games";
 
 export const dynamic = "force-dynamic";
@@ -58,8 +59,12 @@ export async function GET(req: Request) {
     cur.gamesPlayed += 1;
     byUser.set(r.user_id, cur);
   }
+  // Internal/test accounts (migration-020) are excluded at read time —
+  // they never appear on the public board and do not shift real ranks.
+  const testIds = await testUserIds(svc);
   const ranked = [...byUser.entries()]
     .map(([userId, v]) => ({ userId, ...v }))
+    .filter((r) => !testIds.has(r.userId))
     .sort((a, b) => b.bestScore - a.bestScore || b.gamesPlayed - a.gamesPlayed || a.userId.localeCompare(b.userId));
 
   // Optional caller identity — only from the verified Bearer token.

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createServiceSupabase } from "@/lib/supabase";
 import { bearerToken, requireAdmin } from "@/lib/admin";
+import { testUserIds } from "@/lib/test-accounts";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +24,10 @@ export async function GET(req: Request) {
   const { data, error } = await query;
   if (error) return NextResponse.json({ error: "Could not load users" }, { status: 500 });
 
+  // is_test (migration-020) via the shared helper — an empty set until the
+  // migration runs, so the list behaves exactly as before until then.
+  const testIds = await testUserIds(svc);
+
   return NextResponse.json({
     users: (data ?? []).map((p) => ({
       id: p.id,
@@ -31,6 +36,7 @@ export async function GET(req: Request) {
       country: p.country,
       flagged: p.flagged,
       flagReason: p.flag_reason,
+      isTest: testIds.has(p.id),
       createdAt: p.created_at,
     })),
   });

@@ -32,7 +32,7 @@ type Payout = {
   reference?: string | null; tournament?: boolean;
 };
 type SupportMsg = { id: string; name: string; email: string; message: string; createdAt: string };
-type UserRow = { id: string; email: string; displayName: string | null; country: string | null; flagged: boolean; flagReason: string | null; createdAt: string };
+type UserRow = { id: string; email: string; displayName: string | null; country: string | null; flagged: boolean; flagReason: string | null; isTest: boolean; createdAt: string };
 type UserDetail = {
   user: UserRow;
   points: { pending: number; available: number };
@@ -147,6 +147,12 @@ export default function AdminPage() {
     const { ok, d } = await api(`/api/admin/users/${id}/flag`, { method: "POST", body: JSON.stringify({ flagged }) });
     setMsg(ok ? (flagged ? "Account flagged." : "Account unflagged.") : (d.error ?? "Action failed."));
     if (ok) { loadUsers(search); if (detail?.user.id === id) loadDetail(id); loadOverview(); }
+  }
+
+  async function testUser(id: string, isTest: boolean) {
+    const { ok, d } = await api(`/api/admin/users/${id}/test`, { method: "POST", body: JSON.stringify({ isTest }) });
+    setMsg(ok ? (isTest ? "Marked as test account — hidden from public surfaces." : "Test mark removed — account is public again.") : (d.error ?? "Action failed."));
+    if (ok) { loadUsers(search); if (detail?.user.id === id) loadDetail(id); }
   }
 
   async function invalidate(id: string) {
@@ -291,6 +297,7 @@ export default function AdminPage() {
                   <div style={{ fontWeight: 800 }}>{u.displayName ?? u.email}</div>
                   <div style={{ fontSize: 13, color: "#9A3412" }}>{u.email} · {u.country ?? "—"} · joined {fmtDate(u.createdAt)}</div>
                   {u.flagged && <div style={{ fontSize: 12, fontWeight: 800, color: "#B91C1C", background: "#FEE2E2", padding: "3px 9px", borderRadius: 999 }}>⚠️ FLAGGED{u.flagReason ? `: ${u.flagReason}` : ""}</div>}
+                  {u.isTest && <div style={{ fontSize: 12, fontWeight: 800, color: "#1E40AF", background: "#DBEAFE", padding: "3px 9px", borderRadius: 999 }}>🧪 TEST</div>}
                   <div style={{ marginLeft: "auto", fontSize: 13, fontWeight: 700, color: "#EA580C" }}>View →</div>
                 </div>
               ))}
@@ -303,7 +310,9 @@ export default function AdminPage() {
                   <h2 style={{ fontSize: 19, fontWeight: 900, margin: 0 }}>{detail.user.displayName ?? detail.user.email}</h2>
                   <span style={{ fontSize: 13, color: "#9A3412" }}>{detail.user.email} · {detail.user.country ?? "—"}</span>
                   {detail.user.flagged && <span style={{ fontSize: 12, fontWeight: 800, color: "#B91C1C", background: "#FEE2E2", padding: "3px 9px", borderRadius: 999 }}>⚠️ FLAGGED: {detail.user.flagReason}</span>}
+                  {detail.user.isTest && <span style={{ fontSize: 12, fontWeight: 800, color: "#1E40AF", background: "#DBEAFE", padding: "3px 9px", borderRadius: 999 }}>🧪 TEST ACCOUNT — hidden from public surfaces</span>}
                   <div style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
+                    <button style={btnGhost} onClick={() => testUser(detail.user.id, !detail.user.isTest)}>{detail.user.isTest ? "Unmark test account" : "Mark as test account"}</button>
                     <button style={btnGhost} onClick={() => flagUser(detail.user.id, !detail.user.flagged)}>{detail.user.flagged ? "Unflag account" : "Flag account"}</button>
                   </div>
                 </div>

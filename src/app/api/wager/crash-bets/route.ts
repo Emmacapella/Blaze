@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { wagerGuard } from "@/lib/wager/server";
+import { testUserIds } from "@/lib/test-accounts";
 
 export const dynamic = "force-dynamic";
 
@@ -8,6 +9,7 @@ export const dynamic = "force-dynamic";
 // board, plus the single biggest win for the banner. Display names only —
 // the same exposure as the live round feed. Settled bets only.
 type Row = {
+  user_id: string;
   stake_points: number; payout_points: number; state: string;
   round_id: number | null; created_at: string;
   result: { cashedOutAt?: number | null; crashPoint?: number } | null;
@@ -33,7 +35,11 @@ export async function GET(req: Request) {
   if (!guard.ok) return guard.res;
   const { svc } = guard.g;
 
-  const sel = "stake_points, payout_points, state, round_id, created_at, result, profiles(display_name)";
+  const sel = "user_id, stake_points, payout_points, state, round_id, created_at, result, profiles(display_name)";
+  // Internal/test accounts (migration-020) never appear in public bet
+  // tables — filtered at read time, user_id never leaves the route.
+  const testIds = await testUserIds(svc);
+  const pub = (rows: Row[]) => rows.filter((r) => !testIds.has(r.user_id));
 
   // ?round=N — the per-round bets leaderboard for the round detail modal
   // (Batch B item 3): settled bets for that one round only, biggest
@@ -50,7 +56,7 @@ export async function GET(req: Request) {
       .order("payout_points", { ascending: false }).limit(100);
     return NextResponse.json({
       round: Number(roundParam),
-      bets: ((roundBets ?? []) as unknown as Row[]).map(view),
+      bets: pub((roundBets ?? []) as unknown as Row[]).map(view),
       serverNow: Date.now(),
     });
   }
@@ -63,8 +69,8 @@ export async function GET(req: Request) {
     .eq("game", "crash").eq("state", "cashed_out").gt("payout_points", 0)
     .order("payout_points", { ascending: false }).limit(30);
 
-  const rows = ((recent ?? []) as unknown as Row[]).map(view);
-  const highRollers = ((top ?? []) as unknown as Row[]).map(view);
+  const rows = pub((recent ?? []) as unknown as Row[]).map(view);
+  const highRollers = pub((top ?? []) as unknown as Row[]).map(view);
 
   return NextResponse.json({
     history: rows,
