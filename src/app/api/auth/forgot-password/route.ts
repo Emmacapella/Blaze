@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { supabaseConfig } from "@/lib/supabase";
+import { SITE_URL } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +20,7 @@ export async function POST(req: Request) {
   if (email && hasUrl && hasPublicKey) {
     try {
       await fetch(
-        `${url}/auth/v1/recover?redirect_to=${encodeURIComponent("https://blaze-tau.vercel.app/reset-password")}`,
+        `${url}/auth/v1/recover?redirect_to=${encodeURIComponent(`${SITE_URL}/reset-password`)}`,
         {
           method: "POST",
           headers: {
