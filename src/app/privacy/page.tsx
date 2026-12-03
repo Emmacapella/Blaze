@@ -1,6 +1,9 @@
 import PublicShell from "@/components/PublicShell";
 
-export const metadata = { title: "Privacy Policy — Blaze" };
+export const metadata = {
+  title: "Privacy Policy — Blaze",
+  description: "How Blaze handles your data: what we collect, why, who processes it, and your choices.",
+};
 
 const SECTIONS: [string, string[]][] = [
   ["What we collect", [

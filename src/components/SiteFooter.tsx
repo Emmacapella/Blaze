@@ -24,7 +24,7 @@ export default function SiteFooter() {
           <nav key={col.title} aria-label={col.title} style={{ flex: "0 1 150px", minWidth: 120 }}>
             <div style={{ color: "#fff", fontWeight: 800, fontSize: 13, letterSpacing: 1, textTransform: "uppercase", marginBottom: 10 }}>{col.title}</div>
             {col.links.map(([label, href]) => (
-              <a key={href} href={href} style={{ display: "block", color: "#C7D2FE", textDecoration: "none", fontSize: 14, fontWeight: 600, padding: "4px 0" }}>{label}</a>
+              <a key={href} href={href} style={{ display: "block", color: "#C7D2FE", textDecoration: "none", fontSize: 14, fontWeight: 600, padding: "10px 0" }}>{label}</a>
             ))}
           </nav>
         ))}

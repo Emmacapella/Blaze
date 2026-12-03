@@ -55,7 +55,7 @@
   .logo-mark{width:36px;height:36px;border-radius:10px;background:linear-gradient(160deg,var(--amber),var(--flame));display:grid;place-items:center;font-size:20px;box-shadow:0 6px 20px rgba(255,90,0,.35)}
   .logo span em{font-style:normal;color:var(--amber)}
   .nav-links{display:none;gap:26px;font-weight:700;font-size:14px;color:var(--muted)}
-  .nav-links a{text-decoration:none}
+  .nav-links a{text-decoration:none;padding:10px 2px}
   .nav-links a:hover{color:#fff}
   .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:999px;padding:0 20px;font-weight:800;font-size:15px;text-decoration:none;border:1px solid transparent;cursor:pointer;transition:.15s;white-space:nowrap}
   .btn-primary{background:linear-gradient(90deg,var(--flame),#FF7A00);color:#fff;box-shadow:0 8px 24px rgba(255,90,0,.35)}
@@ -266,8 +266,6 @@
   .payout-card{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.4);border-radius:14px;padding:14px 16px}
   .payout-label{font-weight:900;font-size:17px}
   .payout-meta{display:flex;justify-content:space-between;gap:8px;color:rgba(255,255,255,.9);font-size:13px;font-weight:700;margin-top:6px}
-  .toast{position:fixed;left:50%;transform:translateX(-50%) translateY(20px);bottom:18px;background:#fff;color:#111;padding:12px 18px;border-radius:999px;font-weight:800;font-size:14px;opacity:0;pointer-events:none;transition:.25s;z-index:50;box-shadow:0 12px 30px rgba(0,0,0,.4);max-width:92vw;text-align:center}
-  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 </style>
 </head>
 <body>
@@ -497,24 +495,16 @@
 <footer>
   <div class="wrap foot">
     <div style="flex:1 1 240px;min-width:220px"><strong style="color:var(--text);font-size:19px">🔥 BLAZE.</strong><br><span>Quick, skill-based games that pay out in mobile data, naira and USDT. Funded by ads, not by your wallet.</span></div>
-    <div style="min-width:120px"><div style="color:#fff;font-weight:800;font-size:12px;letter-spacing:.08em;text-transform:uppercase;margin-bottom:8px">Play</div><a href="/account" style="display:block;padding:3px 0">Games lobby</a><a href="/tournament" style="display:block;padding:3px 0">Tournament</a><a href="/wallet" style="display:block;padding:3px 0">Wallet</a></div>
-    <div style="min-width:120px"><div style="color:#fff;font-weight:800;font-size:12px;letter-spacing:.08em;text-transform:uppercase;margin-bottom:8px">Company</div><a href="/about" style="display:block;padding:3px 0">About</a><a href="/faq" style="display:block;padding:3px 0">FAQ</a><a href="/contact" style="display:block;padding:3px 0">Contact</a></div>
-    <div style="min-width:120px"><div style="color:#fff;font-weight:800;font-size:12px;letter-spacing:.08em;text-transform:uppercase;margin-bottom:8px">Legal</div><a href="/terms" style="display:block;padding:3px 0">Terms</a><a href="/privacy" style="display:block;padding:3px 0">Privacy</a></div>
+    <div style="min-width:120px"><div style="color:#fff;font-weight:800;font-size:12px;letter-spacing:.08em;text-transform:uppercase;margin-bottom:8px">Play</div><a href="/account" style="display:block;padding:8px 0">Games lobby</a><a href="/tournament" style="display:block;padding:8px 0">Tournament</a><a href="/wallet" style="display:block;padding:8px 0">Wallet</a></div>
+    <div style="min-width:120px"><div style="color:#fff;font-weight:800;font-size:12px;letter-spacing:.08em;text-transform:uppercase;margin-bottom:8px">Company</div><a href="/about" style="display:block;padding:8px 0">About</a><a href="/faq" style="display:block;padding:8px 0">FAQ</a><a href="/contact" style="display:block;padding:8px 0">Contact</a></div>
+    <div style="min-width:120px"><div style="color:#fff;font-weight:800;font-size:12px;letter-spacing:.08em;text-transform:uppercase;margin-bottom:8px">Legal</div><a href="/terms" style="display:block;padding:8px 0">Terms</a><a href="/privacy" style="display:block;padding:8px 0">Privacy</a></div>
   </div>
   <div class="wrap" style="margin-top:16px;border-top:1px solid rgba(255,255,255,.14);padding-top:14px">© 2026 Blaze. All rights reserved. · Play fair — one account per device.</div>
 </footer>
 
-<div class="toast" id="toast" role="status"></div>
 
 <script>
   // Toast
-  var toastTimer;
-  function showToast(msg){
-    var t=document.getElementById('toast');
-    t.textContent=msg; t.classList.add('show');
-    clearTimeout(toastTimer);
-    toastTimer=setTimeout(function(){t.classList.remove('show')},3200);
-  }
   // Ticker — duplicate the track once for a seamless marquee loop
   var tickerTrack=document.getElementById('tickerTrack');
   if(tickerTrack){ tickerTrack.innerHTML+=tickerTrack.innerHTML; }
