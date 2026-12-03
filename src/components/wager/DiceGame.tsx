@@ -120,6 +120,13 @@ export default function DiceGame({ onBalance }: { onBalance: (n: number) => void
   const [topic, setTopic] = useState<string | null>(null);
   const [statsOpen, setStatsOpen] = useState(false);
   const [statsSince, setStatsSince] = useState(() => Date.now());
+  const [instantOn, setInstantOn] = useState(() => { try { return localStorage.getItem("blaze-instant") === "on"; } catch { return false; } });
+  useEffect(() => { try { localStorage.setItem("blaze-instant", instantOn ? "on" : "off"); } catch { /* private mode */ } }, [instantOn]);
+  const [rolling, setRolling] = useState(false);
+  const [displayRoll, setDisplayRoll] = useState<number | null>(null);
+  const tumbleRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const stopTumble = useCallback(() => { if (tumbleRef.current) { clearInterval(tumbleRef.current); tumbleRef.current = null; } }, []);
+  useEffect(() => () => stopTumble(), [stopTumble]);
   const [sfxOn, setSfxOn] = useState(() => { try { return localStorage.getItem("blaze-sfx") !== "off"; } catch { return true; } });
   const [hotkeysOn, setHotkeysOn] = useState(() => { try { return localStorage.getItem("blaze-hotkeys") === "on"; } catch { return false; } });
   useEffect(() => { setSfxEnabled(sfxOn); try { localStorage.setItem("blaze-sfx", sfxOn ? "on" : "off"); } catch { /* private mode */ } }, [sfxOn]);
@@ -185,15 +192,33 @@ export default function DiceGame({ onBalance }: { onBalance: (n: number) => void
     }
     setBusy(true);
     sfx.click();
+    // Instant Bet (Emmanuel, settled 2 Dec 2026; shared `blaze-instant`
+    // key with Limbo): ON = no rolling at all — the hexagon keeps the
+    // previous roll (pulsing) and the final roll shows the moment the
+    // server answers, zero added waits. OFF = the normal roll: the
+    // hexagon tumbles while the bet is in flight and for at least
+    // ~650ms, then settles on the server's roll. The outcome is always
+    // computed server-side; instant only skips client animation.
+    const t0 = Date.now();
+    if (!instantOn) {
+      setRolling(true);
+      tumbleRef.current = setInterval(() => setDisplayRoll(Math.floor(Math.random() * 10001) / 100), 60);
+    }
     try {
       const out = await placeBet(stakeNum, mode, chance);
-      if ("error" in out) { setError(out.error); return; }
+      if ("error" in out) { stopTumble(); setRolling(false); setError(out.error); return; }
+      if (!instantOn) {
+        const wait = 650 - (Date.now() - t0);
+        if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+      }
+      stopTumble();
+      setRolling(false);
       applyResult(out.bet, stakeNum);
       if (typeof out.balance === "number") onBalance(out.balance);
       await loadHistory();
-    } catch { setError("Bet failed — check your connection and try again."); }
+    } catch { stopTumble(); setRolling(false); setError("Bet failed — check your connection and try again."); }
     finally { setBusy(false); }
-  }, [busy, autoOn, token, stakeNum, limits, mode, chance, placeBet, applyResult, onBalance, loadHistory]);
+  }, [busy, autoOn, token, stakeNum, limits, mode, chance, placeBet, applyResult, onBalance, loadHistory, instantOn, stopTumble]);
 
   // ----- auto bet (client-orchestrated over the normal bet endpoint) -----
   const stopAuto = useCallback((msg: string) => {
@@ -245,12 +270,12 @@ export default function DiceGame({ onBalance }: { onBalance: (n: number) => void
       next = Math.max(limits.minStake, next);
       if (next > limits.maxStake) { setAutoMsg(`Auto bet stopped — next stake ${next} pts exceeds the ${limits.maxStake} pt maximum.`); break; }
       setAutoStats({ placed, profit, nextStake: next });
-      await sleep(450);
+      await sleep(instantOn ? 120 : 450);
     }
     autoRun.current = null;
     setAutoOn(false);
     void loadHistory();
-  }, [autoOn, busy, token, autoCfg, limits, mode, chance, placeBet, applyResult, onBalance, loadHistory]);
+  }, [autoOn, busy, token, autoCfg, limits, mode, chance, placeBet, applyResult, onBalance, loadHistory, instantOn]);
 
   useEffect(() => () => { if (autoRun.current) autoRun.current.stop = true; }, []);
 
@@ -316,6 +341,8 @@ export default function DiceGame({ onBalance }: { onBalance: (n: number) => void
       <style>{`
         .dice-layout{display:grid;gap:16px}
         @media (min-width:900px){ .dice-layout{grid-template-columns:340px 1fr} }
+        @keyframes diceinstpulse{0%,100%{opacity:1}50%{opacity:.55}}
+        .dice-inst-pulse{animation:diceinstpulse .45s ease-in-out infinite}
         .dice-footer{display:grid;grid-template-columns:1fr 1.2fr 1fr;gap:8px}
         .dice-footer>div{min-width:0}
         .dice-footer input{min-width:0}
@@ -420,19 +447,23 @@ export default function DiceGame({ onBalance }: { onBalance: (n: number) => void
               <button type="button" onClick={() => setSheet(true)} style={{ flex: 1, background: "#292524", color: "#fafaf9", border: 0, borderRadius: 12, padding: 13, fontSize: 15, fontWeight: 900, cursor: "pointer" }}>⚙️ Settings</button>
               <button type="button" onClick={() => setStatsOpen(true)} style={{ flex: 1, background: "#292524", color: "#fafaf9", border: 0, borderRadius: 12, padding: 13, fontSize: 15, fontWeight: 900, cursor: "pointer" }}>📊 Live Stats</button>
             </div>
+            <button type="button" onClick={() => setInstantOn(!instantOn)} aria-pressed={instantOn} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", boxSizing: "border-box", background: "#292524", color: "#fafaf9", border: 0, borderRadius: 12, padding: "11px 13px", marginTop: 8, fontSize: 14.5, fontWeight: 900, cursor: "pointer", fontFamily: "inherit" }}>
+              <span>⚡ Instant Bet</span>
+              <span style={{ background: instantOn ? "#22c55e" : "#44403c", color: "#fff", borderRadius: 999, padding: "3px 12px", fontSize: 12.5 }}>{instantOn ? "On" : "Off"}</span>
+            </button>
             {error && <div role="alert" style={{ marginTop: 12, background: "#450a0a", border: "1px solid #7f1d1d", color: "#fecaca", borderRadius: 11, padding: "10px 12px", fontWeight: 700, fontSize: 13.5 }}>{error}</div>}
           </div>
 
           {/* ---------- stage ---------- */}
           <div style={{ background: "#0c0a09", borderRadius: 14, padding: "22px 18px 16px", textAlign: "center" }}>
-            <div style={{ position: "relative", width: 168, height: 146, margin: "0 auto" }} aria-live="polite" aria-label={last ? `Last roll ${last.roll.toFixed(2)}` : "No roll yet"}>
+            <div className={instantOn && busy ? "dice-inst-pulse" : undefined} style={{ position: "relative", width: 168, height: 146, margin: "0 auto" }} aria-live="polite" aria-label={rolling ? "Rolling" : last ? `Last roll ${last.roll.toFixed(2)}` : "No roll yet"}>
               <div style={{ position: "absolute", inset: 0, background: "#facc15", clipPath: "polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%)" }} />
-              <div style={{ position: "absolute", inset: 5, background: last ? (last.win ? "#dcfce7" : "#ffe4e6") : "#fafaf9", clipPath: "polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                <span style={{ fontSize: 34, fontWeight: 900, color: "#1c1917" }}>{last ? last.roll.toFixed(2) : "50.00"}</span>
+              <div style={{ position: "absolute", inset: 5, background: rolling ? "#fafaf9" : last ? (last.win ? "#dcfce7" : "#ffe4e6") : "#fafaf9", clipPath: "polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                <span style={{ fontSize: 34, fontWeight: 900, color: "#1c1917" }}>{rolling && displayRoll != null ? displayRoll.toFixed(2) : last ? last.roll.toFixed(2) : "50.00"}</span>
               </div>
             </div>
             <div style={{ minHeight: 26, fontWeight: 900, marginTop: 10, fontSize: 16 }} aria-live="polite">
-              {last ? (last.win
+              {rolling ? <span style={{ color: "#a8a29e" }}>Rolling…</span> : last ? (last.win
                 ? <span style={{ color: "#4ade80" }}>🎉 Rolled {last.roll.toFixed(2)} — you won {last.payout.toLocaleString()} pts ({last.multiplier.toFixed(2)}×)</span>
                 : <span style={{ color: "#fb7185" }}>Rolled {last.roll.toFixed(2)} — no win this time</span>)
                 : <span style={{ color: "#a8a29e" }}>Pick a target and roll</span>}
@@ -539,6 +570,15 @@ export default function DiceGame({ onBalance }: { onBalance: (n: number) => void
         <button type="button" onClick={() => setShowFair(!showFair)} aria-expanded={showFair} style={{ ...smallBtn, marginTop: 8 }}>{showFair ? "Hide" : "How"} fairness works {showFair ? "▾" : "›"}</button>
         {showFair && <FairnessContent />}
       </div>
+
+      {/* ----- verify your bet: public fairness checker (Part 34) ----- */}
+      <a href="/verify" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", boxSizing: "border-box", background: "#1c1917", border: "1px solid #292524", borderRadius: 14, padding: "14px 16px", color: "#fafaf9", textDecoration: "none" }}>
+        <span>
+          <span style={{ display: "block", fontWeight: 800, fontSize: 15 }}>🔍 Verify your bet</span>
+          <span style={{ display: "block", color: "#a8a29e", fontSize: 12.5, marginTop: 2 }}>Recompute any roll yourself on the public fairness page</span>
+        </span>
+        <span aria-hidden="true" style={{ fontSize: 18, color: "#a8a29e" }}>›</span>
+      </a>
 
       {/* ----- seed setting: visible entry point + shared sheet (Part 34) ----- */}
       <button type="button" onClick={() => setSeedOpen(true)} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", boxSizing: "border-box", background: "#1c1917", border: "1px solid #292524", borderRadius: 14, padding: "14px 16px", cursor: "pointer", color: "#fafaf9", fontFamily: "inherit", textAlign: "left" }}>
