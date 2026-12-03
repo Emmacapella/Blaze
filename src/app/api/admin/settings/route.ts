@@ -29,6 +29,7 @@ const SETTINGS_WHITELIST = [
   "token_settlement",
   "data_bundles",
   "tournament_pool_usdt",
+  "tournament_fund",
   "circuit_breaker",
 ] as const;
 
@@ -67,6 +68,19 @@ function validateValue(key: WhitelistKey, v: unknown): string | null {
         if (!isPosInt(b.points) || b.points === 0) return "each bundle needs points (positive integer)";
         if (typeof b.validity !== "string" || !b.validity) return "each bundle needs a validity string";
       }
+      return null;
+    }
+    case "tournament_fund": {
+      // The settled-revenue split: {player_pct, tournament_pct, margin_pct}.
+      // Each 0-100 and the three MUST sum to 100 — a split that doesn't add
+      // up would silently create or destroy money, so it is rejected here.
+      if (!v || typeof v !== "object" || Array.isArray(v)) return "tournament_fund must be an object {player_pct, tournament_pct, margin_pct}";
+      const f = v as Record<string, unknown>;
+      for (const k of ["player_pct", "tournament_pct", "margin_pct"] as const) {
+        if (!isNum(f[k]) || (f[k] as number) < 0 || (f[k] as number) > 100) return `tournament_fund.${k} must be a number 0-100`;
+      }
+      const sum = (f.player_pct as number) + (f.tournament_pct as number) + (f.margin_pct as number);
+      if (Math.abs(sum - 100) > 0.001) return `tournament_fund percentages must sum to 100 (got ${sum})`;
       return null;
     }
     case "circuit_breaker": {

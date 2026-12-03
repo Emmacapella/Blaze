@@ -16,12 +16,20 @@ type Overview = {
   pendingPayouts: { count: number; points: number; valueByMethod: Record<string, number> };
   revenue: { estimatedUsd: number; settledUsd: number };
   tokenSettlement: { mode: string; autoAfterHours: number; creditPercent: number };
+  tournamentFund: {
+    split: { playerPct: number; tournamentPct: number; marginPct: number };
+    settledRevenueUsd: number; accruedUsd: number;
+    prizesPaidPoints: number; prizesPaidUsd: number;
+    balanceUsd: number; weekPoolUsd: number; weekPoolSource: string;
+    weekStart: string; weekEnd: string;
+  };
 };
 type Payout = {
   id: string; userId: string;
   user: { email: string; displayName: string | null; country: string | null; flagged: boolean } | null;
   method: string; amountPoints: number; amountValue: number;
   destination: Record<string, unknown>; status: string; createdAt: string;
+  reference?: string | null; tournament?: boolean;
 };
 type SupportMsg = { id: string; name: string; email: string; message: string; createdAt: string };
 type UserRow = { id: string; email: string; displayName: string | null; country: string | null; flagged: boolean; flagReason: string | null; createdAt: string };
@@ -158,6 +166,10 @@ export default function AdminPage() {
     const t = (settings?.token_settlement ?? { mode: "timed_auto", auto_after_hours: 3, credit_percent: 20 }) as Record<string, unknown>;
     setSetting("token_settlement", { ...t, [field]: value });
   }
+  function fundField(field: string, value: number) {
+    const f = (settings?.tournament_fund ?? { player_pct: 45, tournament_pct: 10, margin_pct: 45 }) as Record<string, number>;
+    setSetting("tournament_fund", { ...f, [field]: value });
+  }
 
   async function saveSettings() {
     let bundles: unknown;
@@ -224,6 +236,18 @@ export default function AdminPage() {
             <div style={{ ...card, marginTop: 12, fontSize: 14, color: "#7C2D12", lineHeight: 1.6 }}>
               Conversion anchor in force: <b>{conv.points} points = {conv.usdt} USDT = {conv.mb} MB</b>. Users are credited 45% of settled revenue in value at token conversion (internal only — never shown publicly). There is no weekly earning cap; safeguards are the pending hold, settled-revenue conversion and the circuit-breaker.
             </div>
+            <div style={{ ...card, marginTop: 12 }}>
+              <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
+                <div style={label}>🏆 Tournament fund</div>
+                <div style={{ fontSize: 12, color: "#9A3412" }}>Settled revenue split: {overview.tournamentFund.split.playerPct}% players · {overview.tournamentFund.split.tournamentPct}% tournament · {overview.tournamentFund.split.marginPct}% margin (edit in Settings)</div>
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 12, marginTop: 10 }}>
+                <div><div style={label}>Fund balance</div><div style={bigNum}>${overview.tournamentFund.balanceUsd.toFixed(2)}</div><div style={{ fontSize: 13, color: "#9A3412" }}>Accrued ${overview.tournamentFund.accruedUsd.toFixed(2)} of ${overview.tournamentFund.settledRevenueUsd.toFixed(2)} settled</div></div>
+                <div><div style={label}>This week's pool</div><div style={bigNum}>${overview.tournamentFund.weekPoolUsd.toFixed(2)}</div><div style={{ fontSize: 13, color: "#9A3412" }}>{overview.tournamentFund.weekPoolSource === "setting" ? "Fixed by the tournament_pool_usdt setting" : "Drawn from the accrued fund balance"} · {fmtDate(overview.tournamentFund.weekStart)} → {fmtDate(overview.tournamentFund.weekEnd)}</div></div>
+                <div><div style={label}>Prizes paid out</div><div style={bigNum}>${overview.tournamentFund.prizesPaidUsd.toFixed(2)}</div><div style={{ fontSize: 13, color: "#9A3412" }}>{overview.tournamentFund.prizesPaidPoints.toLocaleString()} points credited as tournament prizes</div></div>
+              </div>
+              <div style={{ fontSize: 13, color: "#7C2D12", marginTop: 8 }}>The fund only grows from revenue that has actually settled. Winner USDT prizes are credited as points and paid through the normal payout queue below — no separate rails.</div>
+            </div>
           </section>
         )}
 
@@ -240,6 +264,8 @@ export default function AdminPage() {
                 <div style={{ minWidth: 150 }}>
                   <div style={label}>{p.method}</div>
                   <div style={{ fontWeight: 900, fontSize: 18 }}>{p.amountPoints.toLocaleString()} pts → {p.amountValue}</div>
+                  {p.tournament && <div style={{ display: "inline-block", fontSize: 12, fontWeight: 800, color: "#7C2D12", background: "#FEF3C7", border: "1px solid #F59E0B", padding: "2px 8px", borderRadius: 999, marginTop: 4 }}>🏆 Tournament prize</div>}
+                  {p.reference && <div style={{ fontSize: 12, color: "#9A3412", marginTop: 2 }}>ref: {p.reference}</div>}
                 </div>
                 <div style={{ flex: 1, minWidth: 220, fontSize: 13, color: "#7C2D12", wordBreak: "break-word" }}>
                   {Object.entries(p.destination).map(([k, v]) => <div key={k}><b>{k}:</b> {String(v)}</div>)}
@@ -396,6 +422,20 @@ export default function AdminPage() {
                 <input style={{ ...input, width: 150 }} type="number" value={settlement.credit_percent} onChange={(e) => settlementField("credit_percent", Number(e.target.value))} placeholder="credit %" />
               </div>
               <div style={{ fontSize: 12, color: "#9A3412", marginTop: 4 }}>Interim: timed_auto settles after the set hours at the set credit %. Flip to revenue when real settled ad revenue flows (Part 8).</div>
+            </div>
+            <div>
+              <div style={label}>Tournament fund — settled-revenue split (%)</div>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 6 }}>
+                {([["player_pct", "Players"], ["tournament_pct", "Tournament fund"], ["margin_pct", "Margin"]] as const).map(([field, text]) => {
+                  const f = (settings.tournament_fund ?? { player_pct: 45, tournament_pct: 10, margin_pct: 45 }) as Record<string, number>;
+                  return (
+                    <label key={field} style={{ fontSize: 13, color: "#7C2D12", fontWeight: 600 }}>{text}
+                      <input style={{ ...input, width: 110, marginLeft: 6 }} type="number" min={0} max={100} value={f[field] ?? 0} onChange={(e) => fundField(field, Number(e.target.value))} />
+                    </label>
+                  );
+                })}
+              </div>
+              {(() => { const f = (settings.tournament_fund ?? { player_pct: 45, tournament_pct: 10, margin_pct: 45 }) as Record<string, number>; const sum = (f.player_pct ?? 0) + (f.tournament_pct ?? 0) + (f.margin_pct ?? 0); return <div style={{ fontSize: 12, color: sum === 100 ? "#9A3412" : "#B91C1C", fontWeight: sum === 100 ? 400 : 700, marginTop: 4 }}>Total: {sum}% — the three must sum to exactly 100 or the server rejects the save. The tournament slice accrues only from settled revenue and funds the weekly pool shown on the Overview tab.</div>; })()}
             </div>
             <div>
               <div style={label}>Data bundles (JSON — network, gb, points, validity)</div>

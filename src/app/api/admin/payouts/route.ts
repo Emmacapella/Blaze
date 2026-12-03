@@ -30,6 +30,14 @@ export async function GET(req: Request) {
     payouts: (data ?? []).map((r) => ({
       id: r.id,
       userId: r.user_id,
+      // Tournament-winner prizes flow through this same queue (no new
+      // rails): Part 7 marks them via the request reference ("tournament…")
+      // or a tournament flag/week inside the destination jsonb.
+      tournament:
+        (typeof r.reference === "string" && /^tournament/i.test(r.reference)) ||
+        (r.destination != null && typeof r.destination === "object" &&
+          ((r.destination as Record<string, unknown>).tournament === true ||
+            typeof (r.destination as Record<string, unknown>).tournament_week === "string")),
       user: byId.get(r.user_id)
         ? { email: byId.get(r.user_id)!.email, displayName: byId.get(r.user_id)!.display_name, country: byId.get(r.user_id)!.country, flagged: byId.get(r.user_id)!.flagged }
         : null,
