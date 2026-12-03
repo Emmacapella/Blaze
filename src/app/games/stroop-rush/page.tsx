@@ -149,7 +149,16 @@ export default function StroopRushPage() {
       setSave({ status: "saved", tokens: d.tokensAwarded ?? d.pointsAwarded });
       if (d.totals) setBalance(d.totals.available + d.totals.pending);
     } catch (e) {
-      setSave({ status: "error", message: e instanceof Error ? e.message : "Could not save" });
+      // Human error copy (clean-up pass): never show a raw server or
+      // network string to the player. Account-standing messages
+      // (suspended / flagged) pass through — the player needs those.
+      const raw = e instanceof Error ? e.message : "";
+      const message = /suspend|flag/i.test(raw)
+        ? raw
+        : /fetch|network|load failed|offline/i.test(raw)
+          ? "Couldn't save your score — no connection. Check your internet; your next round will save as normal."
+          : "Couldn't save your score this time — please play another round and it should save.";
+      setSave({ status: "error", message });
     }
   }
 
@@ -170,7 +179,7 @@ export default function StroopRushPage() {
       `}</style>
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <a href="/account" aria-label="Back to lobby" style={{ color: "#fb923c", fontWeight: 800, textDecoration: "none" }}>← Lobby</a>
+        <a href="/account" aria-label="Back to lobby" style={{ color: "#fb923c", fontWeight: 800, textDecoration: "none", display: "inline-block", padding: "10px 8px", margin: "-10px -8px" }}>← Lobby</a>
         <div style={{ fontWeight: 800 }}>🔥 BLAZE</div>
         <div style={{ background: "#1c1917", border: "1px solid #44403c", borderRadius: 999, padding: "6px 12px", fontWeight: 800, color: "#fb923c", fontSize: 13.5 }}>
           {balance === null ? "🪙 —" : `🪙 ${balance} pts`}
@@ -199,7 +208,7 @@ export default function StroopRushPage() {
           </p>
           {best > 0 && <div style={{ color: "#facc15", fontWeight: 800, marginBottom: 12 }}>Your best: {best}</div>}
           <button onClick={start} aria-label="Start round" style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, fontSize: 18, padding: "14px 42px", borderRadius: 12, cursor: "pointer" }}>▶ Start round</button>
-          {!signedIn && <p style={{ color: "#a8a29e", fontSize: 13.5, marginBottom: 0 }}>Playing as guest — <a href="/account" style={{ color: "#fb923c", fontWeight: 800 }}>sign in</a> to bank points from your scores.</p>}
+          {!signedIn && <p style={{ color: "#a8a29e", fontSize: 13.5, marginBottom: 0 }}>Playing as guest — <a href="/account" style={{ color: "#fb923c", fontWeight: 800 }}>sign in</a> to bank tokens from your scores.</p>}
         </div>
       )}
 
@@ -248,8 +257,8 @@ export default function StroopRushPage() {
           <div style={{ marginTop: 16, fontSize: 15.5 }}>
             {save.status === "saving" && <span style={{ color: "#a8a29e" }}>Saving your score…</span>}
             {save.status === "saved" && <><span style={{ color: "#4ade80", fontWeight: 800 }}>✓ +{save.tokens} tokens earned</span><div style={{ color: "#a8a29e", fontSize: 13.5, marginTop: 6 }}>Tokens convert to points automatically once approved</div></>}
-            {save.status === "guest" && <span style={{ color: "#facc15" }}>You played as a guest, so this score wasn't banked. <a href="/account" style={{ color: "#fb923c", fontWeight: 800 }}>Sign in</a> to earn points.</span>}
-            {save.status === "error" && <span style={{ color: "#f87171" }}>Score couldn't be saved: {save.message}</span>}
+            {save.status === "guest" && <span style={{ color: "#facc15" }}>You played as a guest, so this score wasn't banked. <a href="/account" style={{ color: "#fb923c", fontWeight: 800 }}>Sign in</a> to earn tokens.</span>}
+            {save.status === "error" && <span style={{ color: "#f87171" }}>{save.message}</span>}
           </div>
           <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap", marginTop: 18 }}>
             <button onClick={start} aria-label="Play again" style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, padding: "12px 26px", borderRadius: 11, cursor: "pointer" }}>Play again</button>
