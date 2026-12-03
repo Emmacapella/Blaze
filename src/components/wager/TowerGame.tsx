@@ -618,7 +618,7 @@ export default function TowerGame({ onBalance }: { onBalance: (n: number) => voi
           🌱 Seed Setting
         </button>
       </div>
-      <SeedSettingSheet token={token ?? ""} open={seedOpen} onClose={() => setSeedOpen(false)} onRotated={() => { void loadAll(); }} />
+      <SeedSettingSheet token={token ?? ""} game="tower_legend" gameLabel="Tower Legend" open={seedOpen} onClose={() => setSeedOpen(false)} onRotated={() => { void loadAll(); }} />
 
       {/* ----- my bets ----- */}
       <div style={{ background: "#1c1917", border: "1px solid #292524", borderRadius: 18, padding: 18, marginTop: 14 }}>
