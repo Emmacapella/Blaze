@@ -28,7 +28,9 @@ function labelFor(row: PayoutRow): string {
   if (row.method === "data") {
     const network = typeof dest.network === "string" ? dest.network : "";
     const gb = Number(dest.gb);
-    if (gb) return network ? `${gb} GB · ${network}` : `${gb} GB data`;
+    // Sub-GB bundles (e.g. the temporary Glo 200 MB test bundle) read in MB.
+    const size = gb >= 1 ? `${gb} GB` : `${Math.round(gb * 1000)} MB`;
+    if (gb) return network ? `${size} · ${network}` : `${size} data`;
     // Legacy rows priced in MB.
     const mb = Number(row.amount_value);
     if (mb) {

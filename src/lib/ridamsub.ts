@@ -42,6 +42,10 @@ export const RIDAMSUB_PLAN_FALLBACK: Record<string, number> = {
   "Airtel:1": 298,
   "Airtel:3": 293,
   "Glo:1": 221,
+  // TEMPORARY (3 Dec 2026): Glo 200 MB = plan 219 (₦84, 14 days) — added
+  // only so the first live approve→vend test can run through the real
+  // payout path. Remove with the data_bundles settings entry after the test.
+  "Glo:0.2": 219,
 };
 
 export function ridamsubConfigured(): boolean {
