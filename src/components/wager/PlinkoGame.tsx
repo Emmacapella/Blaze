@@ -305,6 +305,9 @@ export default function PlinkoGame({ onBalance }: { onBalance: (n: number) => vo
   useEffect(() => { if (token) { void loadHistory(); void loadSeeds(); } }, [token, loadHistory, loadSeeds]);
   useEffect(() => { setSfxEnabled(sfxOn); try { localStorage.setItem("blaze-sfx", sfxOn ? "on" : "off"); } catch { /* private mode */ } }, [sfxOn]);
   useEffect(() => { try { localStorage.setItem("blaze-hotkeys", hotkeysOn ? "on" : "off"); } catch { /* private mode */ } }, [hotkeysOn]);
+  // Instant Bet (shared with Limbo — one blaze-instant setting across games).
+  const [instantOn, setInstantOn] = useState(() => { try { return localStorage.getItem("blaze-instant") === "on"; } catch { return false; } });
+  useEffect(() => { try { localStorage.setItem("blaze-instant", instantOn ? "on" : "off"); } catch { /* private mode */ } }, [instantOn]);
 
   /** One full drop: server bet -> animate the returned path -> land. */
   const dropOnce = useCallback(async (stakePts: number, m: PlinkoMode, r: number): Promise<Bet | null> => {
@@ -326,6 +329,19 @@ export default function PlinkoGame({ onBalance }: { onBalance: (n: number) => vo
     }
     setLandedSlot(null);
     setLastResult(null);
+    if (instantOn) {
+      // Instant Bet: no drop animation at all — the settled result applies
+      // the moment the server answers. The outcome was computed server-side
+      // either way; instant only skips the client animation.
+      const slot = bet.result?.slot ?? null;
+      setLandedSlot(slot);
+      setLastResult({ bet });
+      sfx.land(bet.payout > bet.stake);
+      if (typeof data.balance === "number") onBalance(data.balance);
+      void loadHistory();
+      void loadSeeds();
+      return bet;
+    }
     const perRow = SPEEDS[speed];
     const startedAt = performance.now();
     setAnim({ path, perRow, nonce: bet.nonce ?? 0, startedAt });
@@ -343,7 +359,7 @@ export default function PlinkoGame({ onBalance }: { onBalance: (n: number) => vo
     void loadHistory();
     void loadSeeds();
     return bet;
-  }, [api, speed, loadHistory, loadSeeds, onBalance]);
+  }, [api, speed, instantOn, loadHistory, loadSeeds, onBalance]);
 
   // The board signals landing by the animation timeout in dropOnce; the
   // resolver fires from a matching timer here so the visual and the flow
@@ -526,19 +542,21 @@ export default function PlinkoGame({ onBalance }: { onBalance: (n: number) => vo
           </div>
         </div>
 
+        <style>{`@keyframes plinkoinstpulse{0%,100%{opacity:1}50%{opacity:.35}}.plinko-inst-pulse{animation:plinkoinstpulse .45s ease-in-out infinite}`}</style>
         <div style={{ marginTop: 14 }}>
           <Board rows={boardRows} mode={boardMode} anim={anim ? { ...anim } : null} landedSlot={anim ? null : landedSlot} />
         </div>
 
         <div style={{ minHeight: 30, marginTop: 12, textAlign: "center" }} aria-live="polite">
           {anim && <span style={{ fontWeight: 800, color: "#facc15" }}>Ball dropping…</span>}
-          {!anim && resultBet && (
+          {!anim && busy && instantOn && <span className="plinko-inst-pulse" style={{ fontWeight: 800, color: "#facc15" }}>Dropping…</span>}
+          {!anim && !(busy && instantOn) && resultBet && (
             <span style={{ fontWeight: 900, color: profit > 0 ? "#22c55e" : "#f43f5e" }}>
               Slot {resultBet.result?.slot} · {resultBet.result?.multiplier}× — {resultBet.payout > 0 ? `paid ${resultBet.payout.toLocaleString()} pts` : "no payout"}
               {profit !== 0 ? ` (${profit > 0 ? "+" : ""}${profit.toLocaleString()})` : ""}
             </span>
           )}
-          {!anim && !resultBet && <span style={{ color: "#a8a29e", fontWeight: 700 }}>Set your amount, mode and rows, then drop a ball.</span>}
+          {!anim && !(busy && instantOn) && !resultBet && <span style={{ color: "#a8a29e", fontWeight: 700 }}>Set your amount, mode and rows, then drop a ball.</span>}
         </div>
 
         {/* bet panel */}
@@ -605,6 +623,10 @@ export default function PlinkoGame({ onBalance }: { onBalance: (n: number) => vo
           <button type="button" onClick={() => setSheet(true)} style={{ flex: 1, background: "#292524", color: "#fafaf9", border: 0, borderRadius: 12, padding: 13, fontSize: 15, fontWeight: 900, cursor: "pointer" }}>⚙️ Settings</button>
           <button type="button" onClick={() => setStatsOpen(true)} style={{ flex: 1, background: "#292524", color: "#fafaf9", border: 0, borderRadius: 12, padding: 13, fontSize: 15, fontWeight: 900, cursor: "pointer" }}>📊 Live Stats</button>
         </div>
+        <button type="button" onClick={() => setInstantOn(!instantOn)} aria-pressed={instantOn} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", boxSizing: "border-box", background: "#292524", color: "#fafaf9", border: 0, borderRadius: 12, padding: "11px 13px", marginTop: 8, fontSize: 14.5, fontWeight: 900, cursor: "pointer", fontFamily: "inherit" }}>
+          <span>⚡ Instant Bet</span>
+          <span style={{ background: instantOn ? "#22c55e" : "#44403c", color: "#fff", borderRadius: 999, padding: "3px 12px", fontSize: 12.5 }}>{instantOn ? "On" : "Off"}</span>
+        </button>
       </div>
 
       {/* Mid-page ads (Emmanuel, 3 Dec): 3 units above My bets, mounted
@@ -654,7 +676,10 @@ export default function PlinkoGame({ onBalance }: { onBalance: (n: number) => vo
       {/* ----- my bets: last 20, exactly 15 rows visible in a scroll box,
               BC.Game Game | Multiplier | Profit design (Emmanuel's rule) ----- */}
       <div style={card}>
-        <h3 style={{ margin: "0 0 10px" }}>My bets</h3>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "0 0 10px" }}>
+          <h3 style={{ margin: 0 }}>My bets</h3>
+          <a href="/verify" style={{ color: "#fb923c", fontWeight: 800, fontSize: 13.5, textDecoration: "none" }}>Verify your bet →</a>
+        </div>
         {bets.length === 0 && <div style={{ color: "#a8a29e" }}>No Plinko bets yet — your drops will appear here. Your full history lives in Profile.</div>}
         {bets.length > 0 && (
           <>
@@ -749,6 +774,13 @@ export default function PlinkoGame({ onBalance }: { onBalance: (n: number) => vo
                   <span style={{ background: hotkeysOn ? "#22c55e" : "#44403c", color: "#fff", borderRadius: 999, padding: "3px 12px", fontSize: 12.5 }}>{hotkeysOn ? "On" : "Off"}</span>
                 </button>
                 <p style={{ color: "#a8a29e", fontSize: 12.5, lineHeight: 1.6, margin: "0 0 10px" }}>A = half bet amount · S = double bet amount · Space = bet. Works when you are not typing in a field. Off by default.</p>
+              </div>
+              <div style={{ background: "#0c0a09", borderRadius: 12, padding: "4px 14px" }}>
+                <button type="button" onClick={() => setInstantOn(!instantOn)} aria-pressed={instantOn} style={{ all: "unset", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", fontWeight: 800, padding: "10px 0" }}>
+                  <span>⚡ Instant Bet</span>
+                  <span style={{ background: instantOn ? "#22c55e" : "#44403c", color: "#fff", borderRadius: 999, padding: "3px 12px", fontSize: 12.5 }}>{instantOn ? "On" : "Off"}</span>
+                </button>
+                <p style={{ color: "#a8a29e", fontSize: 12.5, lineHeight: 1.6, margin: "0 0 10px" }}>On: the landing slot shows the moment the server answers — no ball-drop animation. Off: the ball bounces peg to peg as usual. The result itself is decided on the server either way.</p>
               </div>
             </div>
             <div style={{ color: "#a8a29e", fontSize: 12, fontWeight: 800, margin: "16px 0 8px" }}>SEED</div>
