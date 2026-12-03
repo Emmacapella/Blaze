@@ -11,8 +11,8 @@ import GameLeaderboard from "@/components/GameLeaderboard";
 // cell. Hitting a mine ends the run — the score earned so far stands.
 // Timer counts up from the first tap; a run auto-ends at 300 seconds.
 // The page sends ONLY the final score to the server; the server decides
-// the tokens (10 score = 1 token). Tokens convert to points automatically
-// once approved (backend approvalCapacity).
+// the tokens (15 score = 1 token, src/lib/games.ts tokenDivisor). Tokens
+// convert to points automatically once approved (backend approvalCapacity).
 
 const SIZE = 9;
 const CELLS = SIZE * SIZE;
@@ -80,6 +80,16 @@ function generateBoard(firstIdx: number): Cell[] {
     board[i].count = neighbours(i).filter((n) => board[n].mine).length;
   }
   return board;
+}
+
+// Server save errors are written for logs, not players — translate the
+// known ones into plain, human copy for the result screen.
+function friendlySaveError(raw: string): string {
+  if (/too fast/i.test(raw)) return "That round was too quick to count — play a full round and your score will bank as normal.";
+  if (/not signed in/i.test(raw)) return "You're not signed in, so this score couldn't be banked.";
+  if (/out of range/i.test(raw)) return "That score couldn't be verified — play again and the next one will count.";
+  if (/flagged/i.test(raw)) return "This account is under review, so scores can't be banked right now.";
+  return "Something went wrong on our side while saving — your score is shown above, and your next game will bank as normal.";
 }
 
 function fmtTime(s: number): string {
@@ -206,7 +216,11 @@ export default function MinesweeperPage() {
         if (flagged) { setBoard(flagged); boardRef.current = flagged; }
         return;
       }
+      // Preserve any flags placed before the first reveal — generating the
+      // board must not silently wipe them or desync the mines-left counter.
+      const preFlags = new Set(base.map((c, i) => (c.flagged ? i : -1)).filter((i) => i >= 0));
       base = generateBoard(idx);
+      if (preFlags.size) base = base.map((c, i) => (preFlags.has(i) ? { ...c, flagged: true } : c));
       startedRef.current = true;
       startedAtRef.current = Date.now();
       setElapsed(0);
@@ -281,7 +295,7 @@ export default function MinesweeperPage() {
       setSave({ status: "saved", tokens: d.tokensAwarded ?? d.pointsAwarded });
       if (d.totals) setBalance(d.totals.available + d.totals.pending);
     } catch (e) {
-      setSave({ status: "error", message: e instanceof Error ? e.message : "Could not save" });
+      setSave({ status: "error", message: friendlySaveError(e instanceof Error ? e.message : "") });
     }
   }
 
@@ -311,6 +325,7 @@ export default function MinesweeperPage() {
         <style>{`
           .shell{width:min(480px,94vw);margin:0 auto;padding:24px 0 48px}
           @media (min-width:900px){ .shell{width:min(720px,94vw)} }
+          @media (max-width:480px){ .shell{width:96vw} }
           .shell button:focus-visible,.shell a:focus-visible{outline:3px solid #facc15;outline-offset:2px}
         `}</style>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -332,6 +347,7 @@ export default function MinesweeperPage() {
         .shell{width:min(480px,94vw);margin:0 auto;padding:24px 0 48px}
         @media (min-width:900px){ .shell{width:min(720px,94vw)} }
         .board{display:grid;grid-template-columns:repeat(9,1fr);gap:4px;touch-action:manipulation}
+        @media (max-width:480px){ .shell{width:96vw} .board{gap:3px} }
         .cell{aspect-ratio:1/1;border:none;border-radius:7px;font-weight:900;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;line-height:1}
         .cell.hidden{background:#44403c;box-shadow:inset 0 -3px 0 #292524}
         .cell.hidden:active{transform:scale(.94)}
@@ -356,7 +372,7 @@ export default function MinesweeperPage() {
       <div style={{ textAlign: "center", marginTop: 18 }}>
         <div style={{ fontSize: 40 }}>💣</div>
         <h1 style={{ margin: "4px 0", fontSize: 30 }}>Minesweeper</h1>
-        <p style={{ color: "#d6d3d1", margin: 0 }}>Clear the 9×9 board without hitting a mine. 10 mines hidden. 10 score = 1 token.</p>
+        <p style={{ color: "#d6d3d1", margin: 0 }}>Clear the 9×9 board without hitting a mine. 10 mines hidden. 15 score = 1 token.</p>
       </div>
 
       {phase === "intro" && (
@@ -459,7 +475,7 @@ export default function MinesweeperPage() {
             {save.status === "saving" && <span style={{ color: "#a8a29e" }}>Saving your score…</span>}
             {save.status === "saved" && <><span style={{ color: "#4ade80", fontWeight: 800 }}>✓ +{save.tokens} tokens earned</span><div style={{ color: "#a8a29e", fontSize: 13.5, marginTop: 6 }}>Tokens convert to points automatically once approved</div></>}
             {save.status === "guest" && <span style={{ color: "#facc15" }}><a href="/account" style={{ color: "#fb923c", fontWeight: 800 }}>Sign in to bank your tokens</a></span>}
-            {save.status === "error" && <span style={{ color: "#f87171" }}>Score couldn't be saved: {save.message}</span>}
+            {save.status === "error" && <span style={{ color: "#f87171" }}>{save.message}</span>}
           </div>
           <div style={{ display: "flex", gap: 10, justifyContent: "center", alignItems: "center", flexWrap: "wrap", marginTop: 18 }}>
             <button type="button" aria-label="Play again — restart game" onClick={start} style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, padding: "12px 26px", borderRadius: 11, cursor: "pointer" }}>Play again</button>
