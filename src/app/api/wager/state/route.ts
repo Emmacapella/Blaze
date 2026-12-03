@@ -3,6 +3,7 @@ import {
   advanceBet, availableBalance, betView, bettableRound, currentRound, ensureRounds, roundView, wagerGuard,
   type BetRow,
 } from "@/lib/wager/server";
+import { testUserIds } from "@/lib/test-accounts";
 
 export const dynamic = "force-dynamic";
 
@@ -42,13 +43,17 @@ export async function GET(req: Request) {
     .order("round_number", { ascending: false }).limit(20);
 
   const { data: feedRows } = await svc.from("bets")
-    .select("stake_points, payout_points, state, result, profiles(display_name)")
+    .select("user_id, stake_points, payout_points, state, result, profiles(display_name)")
     .eq("round_id", cur.round_number).order("created_at", { ascending: false }).limit(30);
+  // The public feed hides internal/test accounts (migration-020) at read
+  // time; the caller's OWN bets above (myBets) are never filtered.
+  const testIds = await testUserIds(svc);
   const feed = ((feedRows ?? []) as unknown as Array<{
+    user_id: string;
     stake_points: number; payout_points: number; state: string;
     result: { cashedOutAt?: number | null } | null;
     profiles: { display_name: string } | null;
-  }>).map((f) => ({
+  }>).filter((f) => !testIds.has(f.user_id)).map((f) => ({
     name: f.profiles?.display_name ?? "Player",
     stake: f.stake_points, payout: f.payout_points, state: f.state,
     cashedOutAt: f.result?.cashedOutAt ?? null,

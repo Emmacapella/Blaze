@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { wagerGuard } from "@/lib/wager/server";
+import { testUserIds } from "@/lib/test-accounts";
 
 export const dynamic = "force-dynamic";
 
@@ -8,6 +9,7 @@ export const dynamic = "force-dynamic";
 // first) for the round-detail modal; otherwise the settled History feed
 // and the High Roller board. Display names only.
 type Row = {
+  user_id: string;
   stake_points: number; payout_points: number; state: string;
   double_round_id: number | null; created_at: string;
   params: { color?: string } | null;
@@ -32,7 +34,11 @@ export async function GET(req: Request) {
   const guard = await wagerGuard(req, { allowWhenDisabled: true });
   if (!guard.ok) return guard.res;
   const { svc } = guard.g;
-  const sel = "stake_points, payout_points, state, double_round_id, created_at, params, result, profiles(display_name)";
+  const sel = "user_id, stake_points, payout_points, state, double_round_id, created_at, params, result, profiles(display_name)";
+  // Internal/test accounts (migration-020) never appear in public bet
+  // tables — filtered at read time, user_id never leaves the route.
+  const testIds = await testUserIds(svc);
+  const pub = (rows: Row[]) => rows.filter((r) => !testIds.has(r.user_id));
 
   const roundParam = new URL(req.url).searchParams.get("round");
   if (roundParam !== null) {
@@ -43,7 +49,7 @@ export async function GET(req: Request) {
       .eq("game", "double").eq("double_round_id", Number(roundParam))
       .in("state", ["cashed_out", "busted"])
       .order("payout_points", { ascending: false }).limit(100);
-    return NextResponse.json({ round: Number(roundParam), bets: ((data ?? []) as unknown as Row[]).map(view), serverNow: Date.now() });
+    return NextResponse.json({ round: Number(roundParam), bets: pub((data ?? []) as unknown as Row[]).map(view), serverNow: Date.now() });
   }
 
   const { data: recent } = await svc.from("bets").select(sel)
@@ -52,9 +58,9 @@ export async function GET(req: Request) {
   const { data: top } = await svc.from("bets").select(sel)
     .eq("game", "double").eq("state", "cashed_out").gt("payout_points", 0)
     .order("payout_points", { ascending: false }).limit(30);
-  const highRollers = ((top ?? []) as unknown as Row[]).map(view);
+  const highRollers = pub((top ?? []) as unknown as Row[]).map(view);
   return NextResponse.json({
-    history: ((recent ?? []) as unknown as Row[]).map(view),
+    history: pub((recent ?? []) as unknown as Row[]).map(view),
     highRollers, biggestWin: highRollers[0] ?? null, serverNow: Date.now(),
   });
 }

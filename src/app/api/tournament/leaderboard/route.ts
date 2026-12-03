@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createServiceSupabase } from "@/lib/supabase";
 import { userFromToken } from "@/lib/accounts";
+import { testUserIds } from "@/lib/test-accounts";
 import { TOURNAMENT_SPLIT as SPLIT, finalizeCompletedWeeks, poolForWeek } from "@/lib/tournamentFund";
 
 export const dynamic = "force-dynamic";
@@ -68,13 +69,20 @@ export async function GET(req: Request) {
 
   const ranked = await aggregateWeek(svc, start, end);
   if (!ranked) return NextResponse.json({ error: "Could not load leaderboard" }, { status: 500 });
-  const top = ranked.slice(0, 20);
+
+  // Internal/test accounts (migration-020) are excluded from the PUBLIC
+  // board at read time. Display-only: aggregateWeek itself stays
+  // unfiltered because finalizeCompletedWeeks consumes it for prize
+  // finalisation — money logic is not changed by a display rule.
+  const testIds = await testUserIds(svc);
+  const visible = ranked.filter((r) => !testIds.has(r.userId));
+  const top = visible.slice(0, 20);
 
   // Optional caller identity — only from the verified Bearer token.
   const auth = req.headers.get("authorization") ?? "";
   const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
   const caller = token ? await userFromToken(svc, token) : null;
-  const callerIdx = caller ? ranked.findIndex(r => r.userId === caller.id) : -1;
+  const callerIdx = caller ? visible.findIndex(r => r.userId === caller.id) : -1;
 
   // Profiles for everyone we are about to name: top 20 + caller if outside.
   const ids = new Set(top.map(r => r.userId));
@@ -93,8 +101,8 @@ export async function GET(req: Request) {
   const you = caller && callerIdx >= 0
     ? {
         rank: callerIdx + 1,
-        totalScore: ranked[callerIdx].totalScore,
-        gamesPlayed: ranked[callerIdx].gamesPlayed,
+        totalScore: visible[callerIdx].totalScore,
+        gamesPlayed: visible[callerIdx].gamesPlayed,
         displayName: profiles.get(caller.id)?.display_name || "Player",
         country: profiles.get(caller.id)?.country ?? null,
       }
@@ -103,7 +111,7 @@ export async function GET(req: Request) {
   // ---- Previous completed week (Past Winners) ----
   const prevStart = new Date(start); prevStart.setUTCDate(prevStart.getUTCDate() - 7);
   const prevRanked = (await aggregateWeek(svc, prevStart, start)) ?? [];
-  const prevTop = prevRanked.slice(0, 20);
+  const prevTop = prevRanked.filter((r) => !testIds.has(r.userId)).slice(0, 20);
   const prevProfiles = await profilesFor(svc, prevTop.map(r => r.userId));
 
   // ---- Tournament fund: accrue settled revenue, finalise completed

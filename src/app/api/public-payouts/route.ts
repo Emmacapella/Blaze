@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createServiceSupabase } from "@/lib/supabase";
+import { testUserIds } from "@/lib/test-accounts";
 
 export const dynamic = "force-dynamic";
 
@@ -54,18 +55,24 @@ export async function GET() {
   const svc = createServiceSupabase();
   if (!svc) return NextResponse.json({ payouts: [] }, { headers: { "Cache-Control": CACHE_NONE } });
 
+  // Over-fetch, then drop internal/test accounts (migration-020) at read
+  // time and keep the latest 10 real ones — test payouts never reach the
+  // public wall, and real ones are not crowded out by them.
   const { data, error } = await svc
     .from("payout_requests")
     .select("user_id, method, amount_value, destination, created_at, processed_at")
     .eq("status", "completed")
     .order("created_at", { ascending: false })
-    .limit(10);
+    .limit(40);
   if (error) {
     console.error("public-payouts query failed", error);
     return NextResponse.json({ payouts: [] }, { headers: { "Cache-Control": CACHE_NONE } });
   }
 
-  const rows = (data ?? []) as PayoutRow[];
+  const testIds = await testUserIds(svc);
+  const rows = ((data ?? []) as PayoutRow[])
+    .filter((r) => !testIds.has(r.user_id))
+    .slice(0, 10);
   if (rows.length === 0) {
     return NextResponse.json({ payouts: [] }, { headers: { "Cache-Control": CACHE_OK } });
   }

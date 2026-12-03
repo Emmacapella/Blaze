@@ -25,6 +25,15 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
     .maybeSingle();
   if (!profile) return NextResponse.json({ error: "User not found" }, { status: 404 });
 
+  // is_test (migration-020) is read separately so this view keeps working
+  // before the migration runs — it simply reports false until then.
+  const { data: testRow } = await svc
+    .from("profiles")
+    .select("is_test")
+    .eq("id", id)
+    .maybeSingle();
+  const isTest = (testRow as { is_test?: boolean } | null)?.is_test === true;
+
   const [points, tokens, capacity, devicesRes, tokenRows, ledgerRes, payoutsRes] = await Promise.all([
     pointsSummary(svc, id),
     tokensSummary(svc, id),
@@ -50,6 +59,7 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
       country: profile.country,
       flagged: profile.flagged,
       flagReason: profile.flag_reason,
+      isTest,
       createdAt: profile.created_at,
     },
     points,
