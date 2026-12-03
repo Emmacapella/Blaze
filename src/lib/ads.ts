@@ -62,7 +62,7 @@ export const DEFAULT_ADS_CONFIG: AdsConfig = {
     topDesktop: { key: "", width: 728, height: 90 },
     topMobile: { key: "", width: 320, height: 50 },
     stackDesktop: { key: "", width: 300, height: 250 },
-    stackMobile: { key: "", width: 320, height: 100 },
+    stackMobile: { key: "", width: 320, height: 50 },
     native: { script: "", container: "" },
   },
 };

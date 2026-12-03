@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { adsActive, normalizeAdsConfig, DEFAULT_ADS_CONFIG, type AdBannerUnit, type AdsConfig } from "@/lib/ads";
 import { useAdsConfig } from "@/components/AdsConfigProvider";
 
@@ -46,9 +46,11 @@ import { useAdsConfig } from "@/components/AdsConfigProvider";
 //     revenue). Top navigation is deliberately NOT granted: an ad can
 //     never hijack or replace the Blaze page itself. Ad code still
 //     cannot touch the parent page's DOM — it is cross-origin.
-//   - Units load LAZILY: nothing is fetched until the slot approaches the
-//     viewport (IntersectionObserver, 300px margin), so a 12-unit page
-//     rarely loads all 12.
+//   - Units load LAZILY, per cell: each cell's frame src is assigned
+//     only when THAT cell approaches the viewport (IntersectionObserver,
+//     300px margin), so a 14-unit page rarely loads all 14 — the lower
+//     rows of a tall stack stay unfetched until the player scrolls
+//     near them.
 //   - NO HOUSE PROMOS, in any state (Emmanuel, 30 Nov 2026: the old promo
 //     look is "completely and absolutely removed" — if a real ad hasn't
 //     loaded, the space stays blank). When ads are disabled, a unit is
@@ -58,8 +60,19 @@ import { useAdsConfig } from "@/components/AdsConfigProvider";
 //
 // Size mapping (per slot, picked by viewport width ≤640px = mobile):
 //   top slots:    728×90 desktop / 320×50 mobile   (units.topDesktop/topMobile)
-//   mid + bottom + lobby: 300×250 desktop / 320×100 mobile
+//   mid + bottom + lobby: 300×250 desktop / 320×50 mobile (Adsterra
+//   supplied no 320×100 for this account — the mobile stack unit is
+//   the same 320×50 as topMobile; DEFAULT_ADS_CONFIG mirrors these
+//   sizes so even the no-config fallback reserves the served size)
 //                 (units.stackDesktop/stackMobile)
+// RESERVATION IS PURE CSS (clean-up pass, 3 Dec 2026): every cell carries
+// BOTH sizes as custom properties (--ad-dw/-dh desktop, --ad-mw/-mh
+// mobile) and the .ad-cell rule in globals.css picks by media query, so
+// the server-rendered HTML already reserves the exact size for the
+// visitor's viewport — no JS size swap after hydration, no layout shift
+// when a creative loads, fails, or never fills. The JS isMobile state
+// now chooses only WHICH unit's creative (key) a frame requests, never
+// the box it lands in.
 // One config fetch per page load, shared by every AdSlot instance.
 let adsConfigPromise: Promise<AdsConfig> | null = null;
 function fetchAdsConfig(): Promise<AdsConfig> {
@@ -136,27 +149,65 @@ function bannerFrameUrl(base: string, unit: AdBannerUnit): string {
   return `${base}/ad-frame.html?type=banner&key=${unit.key}&w=${unit.width}&h=${unit.height}`;
 }
 
+// Per-cell sizes for the .ad-cell CSS rule (globals.css): both the
+// desktop and mobile unit dimensions travel with the cell, and CSS —
+// never JS — decides which one the box is. That is what makes the
+// reservation identical in the server HTML and after hydration.
+function cellVars(desk: AdBannerUnit, mob: AdBannerUnit): CSSProperties {
+  return {
+    "--ad-dw": `${desk.width}px`, "--ad-dh": `${desk.height}px`,
+    "--ad-mw": `${mob.width}px`, "--ad-mh": `${mob.height}px`,
+  } as CSSProperties;
+}
+
 // Empty reserved space at a unit's exact size — what a cell shows when no
 // ad is (yet) available for it. Bare on purpose: no copy, no branding.
-function EmptyCell({ width, height }: { width: number; height: number }) {
+// It deliberately wears the SAME chrome as a live frame cell (background
+// + shadow) so filled, unfilled and not-yet-loaded states all read as
+// one intentional design.
+function EmptyCell({ desk, mob }: { desk: AdBannerUnit; mob: AdBannerUnit }) {
   return (
     <div
       aria-hidden="true"
+      className="ad-cell"
       style={{
-        flex: "0 1 auto", width, height, maxWidth: "100%",
-        borderRadius: 12, overflow: "hidden", background: "rgba(255,255,255,.03)",
+        flex: "0 1 auto", maxWidth: "100%",
+        borderRadius: 12, overflow: "hidden",
+        boxShadow: "0 4px 12px rgba(0,0,0,.22)", background: "rgba(255,255,255,.04)",
+        ...cellVars(desk, mob),
       }}
     />
   );
 }
 
-function AdFrame({ frameUrl, sandbox, width, height, label }: { frameUrl: string | null; sandbox: string; width: number; height: number; label: string }) {
+function AdFrame({ frameUrl, sandbox, desk, mob, label }: { frameUrl: string; sandbox: string; desk: AdBannerUnit; mob: AdBannerUnit; label: string }) {
+  const cellRef = useRef<HTMLDivElement>(null);
+  const [nearViewport, setNearViewport] = useState(false);
+
+  // Per-cell lazy gate: this cell's frame src is assigned only when the
+  // cell itself approaches the viewport. Until then the iframe exists
+  // with no src — the reserved box is already final size, and nothing
+  // is fetched for cells still far down the page.
+  useEffect(() => {
+    const el = cellRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") { setNearViewport(true); return; }
+    const obs = new IntersectionObserver(
+      (entries) => { if (entries.some((e) => e.isIntersecting)) { setNearViewport(true); obs.disconnect(); } },
+      { rootMargin: "300px" },
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, []);
+
   return (
     <div
+      ref={cellRef}
+      className="ad-cell"
       style={{
-        flex: "0 1 auto", width, height, maxWidth: "100%",
+        flex: "0 1 auto", maxWidth: "100%",
         borderRadius: 12, overflow: "hidden", position: "relative",
         boxShadow: "0 4px 12px rgba(0,0,0,.22)", background: "rgba(255,255,255,.04)",
+        ...cellVars(desk, mob),
       }}
     >
       <span style={{ position: "absolute", top: 3, left: 6, fontSize: 8, letterSpacing: 1, opacity: 0.75, fontWeight: 700, color: "#fff", zIndex: 1, pointerEvents: "none" }}>
@@ -164,12 +215,12 @@ function AdFrame({ frameUrl, sandbox, width, height, label }: { frameUrl: string
       </span>
       <iframe
         title={label}
-        src={frameUrl ?? undefined}
-        width={width}
-        height={height}
+        src={nearViewport ? frameUrl : undefined}
+        width={desk.width}
+        height={desk.height}
         sandbox={sandbox}
         loading="lazy"
-        style={{ border: 0, display: "block", maxWidth: "100%" }}
+        style={{ border: 0, display: "block" }}
       />
     </div>
   );
@@ -183,14 +234,12 @@ export default function AdSlot({
   count?: number;
 }) {
   const n = count ?? (placement === "top" ? 2 : placement === "mid" ? 4 : 6);
-  const rootRef = useRef<HTMLDivElement>(null);
   // Server-rendered config (AdsConfigProvider in the root layout) is the
   // initial state, so the FIRST paint — server HTML included — already
   // renders the ad frames when ads are active. No promo→ad swap anywhere.
   const providerCfg = useAdsConfig();
   const hasProvider = providerCfg !== undefined;
   const [cfg, setCfg] = useState<AdsConfig | null>(providerCfg ?? null);
-  const [nearViewport, setNearViewport] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
 
   // The provider refetches on mount and its fresh value always wins
@@ -209,21 +258,17 @@ export default function AdSlot({
       if (cached) setCfg(cached);
       fetchAdsConfig().then((c) => { if (!cancelled) setCfg(c); });
     }
+    // Chooses only which unit's creative a frame requests (its key and
+    // the w/h the frame page validates) — the reserved BOX is CSS-sized
+    // (.ad-cell) and never depends on this state.
     setIsMobile(window.matchMedia("(max-width: 640px)").matches);
-    const el = rootRef.current;
-    if (!el || typeof IntersectionObserver === "undefined") { setNearViewport(true); return () => { cancelled = true; }; }
-    const obs = new IntersectionObserver(
-      (entries) => { if (entries.some((e) => e.isIntersecting)) { setNearViewport(true); obs.disconnect(); } },
-      { rootMargin: "300px" },
-    );
-    obs.observe(el);
-    return () => { cancelled = true; obs.disconnect(); };
+    return () => { cancelled = true; };
   }, []);
 
   // Frames render whenever the config is active — including in the
-  // server-rendered HTML. Only the frame's src waits for the viewport:
-  // until the slot approaches, the frame is an empty fixed-size box and
-  // its src stays unset, so nothing is fetched early (lazy as ever).
+  // server-rendered HTML. Only each frame's src waits for that cell's
+  // own approach to the viewport (the gate lives in AdFrame): until
+  // then the cell is an empty fixed-size box and nothing is fetched.
   const active = cfg !== null && adsActive(cfg);
 
   // Frame base + sandbox (see the note above the URL builders). frameBase
@@ -241,25 +286,23 @@ export default function AdSlot({
     : "allow-scripts";
 
   // What fills cell i. Banner cells only (see the header note). When a
-  // unit is configured and ads are active, the cell is an ad frame (frame
-  // URL once the slot nears the viewport, null while the frame is still
-  // reserved). In EVERY other state — loading, unconfigured, disabled,
-  // error — frameUrl is undefined and the cell is EMPTY reserved space at
-  // the unit's exact size. Blank is correct; there is no promo fallback
-  // anywhere in this component.
-  const specFor = (i: number): { frameUrl: string | null | undefined; width: number; height: number } => {
+  // unit is configured and ads are active, the cell is an ad frame whose
+  // URL is fully built here (AdFrame only decides WHEN to assign it as
+  // the src, per cell). In EVERY other state — loading, unconfigured,
+  // disabled, error — frameUrl is undefined and the cell is EMPTY
+  // reserved space at the unit's exact size. Blank is correct; there is
+  // no promo fallback anywhere in this component. Both device sizes go
+  // to every cell: CSS reserves the right one for the actual viewport.
+  const specFor = (i: number): { frameUrl: string | undefined; desk: AdBannerUnit; mob: AdBannerUnit } => {
     const u = cfg?.units ?? DEFAULT_ADS_CONFIG.units;
-    if (placement === "top") {
-      const b = isMobile ? u.topMobile : u.topDesktop;
-      return { width: b.width, height: b.height, frameUrl: active && b.key ? (nearViewport ? bannerFrameUrl(frameBase, b) : null) : undefined };
-    }
-    const b = isMobile ? u.stackMobile : u.stackDesktop;
-    return { width: b.width, height: b.height, frameUrl: active && b.key ? (nearViewport ? bannerFrameUrl(frameBase, b) : null) : undefined };
+    const desk = placement === "top" ? u.topDesktop : u.stackDesktop;
+    const mob = placement === "top" ? u.topMobile : u.stackMobile;
+    const chosen = isMobile ? mob : desk;
+    return { desk, mob, frameUrl: active && chosen.key ? bannerFrameUrl(frameBase, chosen) : undefined };
   };
 
   return (
     <div
-      ref={rootRef}
       data-ad-slot={placement}
       aria-label="Advertisements"
       style={{ margin: placement === "top" ? "10px 0 14px" : placement === "mid" ? "14px 0" : "14px 0 10px" }}
@@ -275,8 +318,8 @@ export default function AdSlot({
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, justifyContent: "center" }}>
         {Array.from({ length: n }, (_, i) => {
           const spec = specFor(i);
-          if (spec.frameUrl === undefined) return <EmptyCell key={i} width={spec.width} height={spec.height} />;
-          return <AdFrame key={i} frameUrl={spec.frameUrl} sandbox={sandbox} width={spec.width} height={spec.height} label="Advertisement" />;
+          if (spec.frameUrl === undefined) return <EmptyCell key={i} desk={spec.desk} mob={spec.mob} />;
+          return <AdFrame key={i} frameUrl={spec.frameUrl} sandbox={sandbox} desk={spec.desk} mob={spec.mob} label="Advertisement" />;
         })}
       </div>
     </div>
