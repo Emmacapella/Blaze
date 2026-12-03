@@ -85,13 +85,16 @@ function validateValue(key: WhitelistKey, v: unknown): string | null {
       return null;
     }
     case "bootstrap_pool": {
-      // The seed pool (migration-018): {total_usd, active}. total_usd is
-      // the HARD lifetime cap on pool attribution — raising it is the
-      // only top-up, and it is always manual, here or in SQL.
+      // The float pool (migrations 018 + 019): {total_usd, active} plus
+      // optional estimate controls. total_usd caps the sum of
+      // OUTSTANDING advances — raising it is the only top-up, and it is
+      // always manual, here or in SQL.
       if (!v || typeof v !== "object" || Array.isArray(v)) return "bootstrap_pool must be an object {total_usd, active}";
       const b = v as Record<string, unknown>;
       if (!isNum(b.total_usd) || b.total_usd < 0) return "bootstrap_pool.total_usd must be a number >= 0";
       if (typeof b.active !== "boolean") return "bootstrap_pool.active must be a boolean";
+      if (b.fallback_usd_per_token !== undefined && (!isNum(b.fallback_usd_per_token) || b.fallback_usd_per_token < 0)) return "bootstrap_pool.fallback_usd_per_token must be a number >= 0";
+      if (b.estimate_haircut !== undefined && (!isNum(b.estimate_haircut) || b.estimate_haircut < 0 || b.estimate_haircut > 1)) return "bootstrap_pool.estimate_haircut must be a number 0-1";
       return null;
     }
     case "circuit_breaker": {
