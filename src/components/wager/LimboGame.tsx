@@ -185,16 +185,19 @@ export default function LimboGame({ onBalance }: { onBalance: (n: number) => voi
   }
 
   // ----- betting -----
-  const startScramble = useCallback(() => {
-    setRolling(true);
+  // DISPLAY INTEGRITY (Emmanuel, 3 Dec 2026): the roll NEVER shows a
+  // number the server didn't settle. The old random tumble is gone — it
+  // could flash values above the bet's actual result. Now: on the tap
+  // the stage goes to 1.00x (the minimum possible result, so it carries
+  // no information about the outcome while the POST is in flight), and
+  // once the settled result is known the display CLIMBS from 1.00x to
+  // that exact result via climbTo — every frame at or below it.
+  const beginRoll = useCallback(() => {
     if (rollTimer.current) clearInterval(rollTimer.current);
-    rollTimer.current = setInterval(() => {
-      // Display-only tumble: values from the same shape as real rolls.
-      const r = Math.random();
-      const c = Math.max(100, Math.floor((0.97 / (1 - r)) * 100));
-      displayRef.current = c;
-      setDisplayCents(c);
-    }, 55);
+    if (settleTimer.current) clearInterval(settleTimer.current);
+    displayRef.current = 100;
+    setDisplayCents(100);
+    setRolling(true);
   }, []);
   const stopScramble = useCallback((finalCents: number) => {
     if (rollTimer.current) clearInterval(rollTimer.current);
@@ -202,24 +205,34 @@ export default function LimboGame({ onBalance }: { onBalance: (n: number) => voi
     setDisplayCents(finalCents);
     setRolling(false);
   }, []);
-  // Normal mode's deliberate settle tail (~600ms): the tumbling number
-  // eases into the final value BEFORE the result locks (win/loss, colour,
-  // sound). Instant mode never calls this — it locks on the server answer.
-  const settleTo = (finalCents: number) => new Promise<void>((resolve) => {
-    if (rollTimer.current) clearInterval(rollTimer.current);
+  // The bounded climb (~600ms, ease-out): rises monotonically from
+  // 100 (1.00x) to finalCents. Every frame is FLOORED and then CLAMPED
+  // to finalCents, so no frame can ever display a value above the
+  // settled result — not even a one-frame rounding flash of +0.01x —
+  // and a monotonic guard keeps the sequence non-decreasing. The last
+  // frame is set to exactly finalCents. Duration is fixed whatever the
+  // result size: a 50x climbs in the same ~600ms as a 1.23x (bigger
+  // steps, same frame count, no stutter). A 1.00x result never calls
+  // this — it does not roll at all. Instant mode never calls it either.
+  const climbTo = (finalCents: number) => new Promise<void>((resolve) => {
     setRolling(false);
     setSettling(true);
-    const from = displayRef.current;
     const t0 = performance.now();
+    let prev = 100;
     if (settleTimer.current) clearInterval(settleTimer.current);
     settleTimer.current = setInterval(() => {
       const t = Math.min(1, (performance.now() - t0) / 600);
       const eased = 1 - Math.pow(1 - t, 3);
-      const c = Math.round(from + (finalCents - from) * eased);
+      let c = Math.floor(100 + (finalCents - 100) * eased);
+      if (c > finalCents) c = finalCents;
+      if (c < prev) c = prev;
+      prev = c;
       displayRef.current = c;
       setDisplayCents(c);
       if (t >= 1) {
         if (settleTimer.current) clearInterval(settleTimer.current);
+        displayRef.current = finalCents;
+        setDisplayCents(finalCents);
         setSettling(false);
         resolve();
       }
@@ -266,14 +279,13 @@ export default function LimboGame({ onBalance }: { onBalance: (n: number) => voi
     const stakeN = Number(stake);
     if (!Number.isInteger(stakeN) || stakeN < limits.minStake || stakeN > limits.maxStake) { setError(`Stake must be a whole number between ${limits.minStake} and ${limits.maxStake} pts.`); return; }
     setError(""); setBusy(true);
-    const t0 = Date.now();
     const t0p = performance.now();
-    // Rolling belongs to NORMAL mode only (Emmanuel's correction,
-    // 2 Dec 2026): Instant ON never starts the tumble — the stage keeps
-    // the previous value (pulsing, below) and the final multiplier pops
-    // in the moment the server answers. Instant OFF: tumble on the tap,
-    // 550ms floor, then the ~600ms settle onto the final value.
-    if (!instantOn) startScramble();
+    // Rolling belongs to NORMAL mode only (Emmanuel, 2 Dec 2026):
+    // Instant ON never rolls — the stage keeps the previous value
+    // (pulsing) and the final multiplier pops in on the server answer.
+    // Instant OFF: the stage goes to 1.00x on the tap, then climbs to
+    // the settled result once it is known (display integrity, above).
+    if (!instantOn) beginRoll();
     const reveal = (rollC: number) => { if (instantOn) { if (rollTimer.current) clearInterval(rollTimer.current); displayRef.current = rollC; setDisplayCents(rollC); setRolling(false); } else stopScramble(rollC); };
     try {
       const out = await placeOnce(stakeN, targetCents);
@@ -283,12 +295,16 @@ export default function LimboGame({ onBalance }: { onBalance: (n: number) => voi
         if (instantOn) {
           // Instant: ZERO added waits — lock the moment the answer lands.
           reveal(rollC);
+        } else if (rollC <= 100) {
+          // 1.00x result: NO roll at all — the value simply shows 1.00x
+          // (it is already there from beginRoll) and locks.
+          if (rollTimer.current) clearInterval(rollTimer.current);
+          displayRef.current = 100;
+          setDisplayCents(100);
+          setRolling(false);
         } else {
-          // Normal: the 550ms reveal floor, then the ~600ms settle tail —
-          // the number eases into the final value before the result locks.
-          const wait = Math.max(0, 550 - (Date.now() - t0));
-          if (wait) await new Promise((r) => setTimeout(r, wait));
-          await settleTo(rollC);
+          // Normal: the bounded climb, 1.00x -> the settled result.
+          await climbTo(rollC);
         }
         const win = out.bet.state === "cashed_out";
         setLastRoll({ rollCents: rollC, targetCents: out.bet.params?.targetCents ?? targetCents, win, payout: out.bet.payout, stake: out.bet.stake });
