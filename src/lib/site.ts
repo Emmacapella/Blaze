@@ -3,7 +3,7 @@
 // support copy must point readers to the Contact page (/contact) instead of
 // inventing an address.
 export const SITE_NAME = "Blaze";
-export const SITE_URL = "https://blaze-tau.vercel.app";
+export const SITE_URL = "https://bidblaze.xyz";
 export const SUPPORT_EMAIL = "";
 export const SITE_TAGLINE = "Play games. Earn tokens. Get data & USDT.";
 export const SITE_DESCRIPTION =
