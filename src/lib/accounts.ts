@@ -55,6 +55,84 @@ export async function tokensSummary(svc: SupabaseClient, userId: string) {
   return { pending, converted };
 }
 
+/** Bootstrap pool config (admin_settings key "bootstrap_pool"). */
+export type BootstrapPoolConfig = {
+  totalUsd: number;
+  active: boolean;
+  /** Admin-set estimate of gross ad revenue per token, used only until
+   *  the first recorded period provides actuals. 0 = no fallback. */
+  fallbackUsdPerToken: number;
+  /** Conservative haircut applied to every estimate (0.25 = recognise
+   *  75%): estimation overshoot is the float's only leak — an advance
+   *  above the revenue that eventually lands stays outstanding against
+   *  the pool until future recorded revenue repays it. */
+  estimateHaircut: number;
+};
+
+export async function getBootstrapPoolConfig(svc: SupabaseClient): Promise<BootstrapPoolConfig> {
+  const { data } = await svc.from("admin_settings").select("value").eq("key", "bootstrap_pool").maybeSingle();
+  const v = (data?.value ?? {}) as { total_usd?: unknown; active?: unknown; fallback_usd_per_token?: unknown; estimate_haircut?: unknown };
+  return {
+    totalUsd: typeof v.total_usd === "number" && v.total_usd >= 0 ? v.total_usd : 0,
+    active: v.active === true,
+    fallbackUsdPerToken: typeof v.fallback_usd_per_token === "number" && v.fallback_usd_per_token >= 0 ? v.fallback_usd_per_token : 0,
+    estimateHaircut: typeof v.estimate_haircut === "number" ? Math.min(0.9, Math.max(0, v.estimate_haircut)) : 0.25,
+  };
+}
+
+const dayAfterIso = (dateStr: string) => new Date(Date.parse(`${dateStr}T00:00:00Z`) + 86400000).toISOString();
+
+/**
+ * Estimated revenue a user has GENERATED but which is not yet recorded
+ * (FLOAT MODE estimation). The rate comes from the most recent recorded
+ * period's actuals — the same pro-rata basis the recording rounds use:
+ *   rate = (settled revenue recorded for the latest record_date)
+ *          / (tokens earned by everyone in that period's window)
+ * where the window runs from the day after the previous record_date to
+ * the latest record_date inclusive. Before any period is recorded (or
+ * if its window saw no tokens), the pool config's fallback rate stands
+ * in. The user's unrecorded tokens are everything they earned after
+ * the latest period closed (rejected tokens never count). Recognised
+ * estimate = rate x unrecordedTokens x (1 - estimateHaircut).
+ */
+export async function estimatedRevenue(
+  svc: SupabaseClient,
+  userId: string,
+  pool: BootstrapPoolConfig,
+): Promise<{ estimateUsd: number; rateUsdPerToken: number; unrecordedTokens: number }> {
+  if (!pool.active) return { estimateUsd: 0, rateUsdPerToken: 0, unrecordedTokens: 0 };
+  const { data: revRows } = await svc.from("revenue_records").select("settled_usd, record_date");
+  const byDate = new Map<string, number>();
+  for (const r of revRows ?? []) {
+    const d = String(r.record_date);
+    byDate.set(d, (byDate.get(d) ?? 0) + Number(r.settled_usd || 0));
+  }
+  const dates = [...byDate.keys()].sort();
+  const latest = dates.length > 0 ? dates[dates.length - 1] : null;
+  const prev = dates.length > 1 ? dates[dates.length - 2] : null;
+  let rate: number | null = null;
+  if (latest) {
+    const from = prev ? dayAfterIso(prev) : "1970-01-01T00:00:00.000Z";
+    const to = dayAfterIso(latest);
+    const { data: win } = await svc
+      .from("tokens_ledger").select("amount")
+      .neq("status", "rejected")
+      .gte("created_at", from).lt("created_at", to);
+    const winTokens = (win ?? []).reduce((s, r) => s + Number(r.amount || 0), 0);
+    if (winTokens > 0) rate = (byDate.get(latest) ?? 0) / winTokens;
+  }
+  const rateUsdPerToken = rate ?? pool.fallbackUsdPerToken;
+  const unrecordedFrom = latest ? dayAfterIso(latest) : "1970-01-01T00:00:00.000Z";
+  const { data: unrec } = await svc
+    .from("tokens_ledger").select("amount")
+    .eq("user_id", userId)
+    .neq("status", "rejected")
+    .gte("created_at", unrecordedFrom);
+  const unrecordedTokens = (unrec ?? []).reduce((s, r) => s + Number(r.amount || 0), 0);
+  const estimateUsd = Math.round(rateUsdPerToken * unrecordedTokens * (1 - pool.estimateHaircut) * 10000) / 10000;
+  return { estimateUsd, rateUsdPerToken, unrecordedTokens };
+}
+
 /**
  * Token approval under Emmanuel's model (reformulated 26 Nov 2026):
  * settled ad revenue approves tokens at FACE value (a token's face is one
@@ -67,29 +145,38 @@ export async function tokensSummary(svc: SupabaseClient, userId: string) {
  *                       (points_ledger rows with source_ref "token:<id>")
  *   remainingCredit   = creditablePoints - creditedPoints
  * Example (Emmanuel's): $1.00 settled, 3,000 tokens due -> 2,000 tokens
- * approved at face, credited = 45% x 2,000 = 900 points; the whole 3,000
- * still convert (see settleTokens), the excess simply adds no credit —
- * tokens can never be paid faster than the revenue that backs them.
+ * approved at face, credited = 45% x 2,000 = 900 points; tokens past
+ * capacity stay pending (see settleTokens) — tokens can never be paid
+ * faster than the revenue that backs them.
  *
- * BOOTSTRAP POOL (Emmanuel, 3 Dec 2026; migration-018): a $50 seed pool
- * in admin_settings 'bootstrap_pool' backs settlement before real
- * revenue ramps. Draws a user has been granted live in
- * bootstrap_pool_ledger — NEVER in revenue_records — so settledUsd here
- * stays AD REVENUE ONLY, byte-for-byte, for every reader (admin totals,
- * the tournament fund's accrual, this function's own settledUsd field).
- * Capacity is computed on effectiveUsd = settledUsd + poolAttributedUsd:
- * the same face-value approval and 45% credit, over the wider backing.
- * A user with no pool attribution gets exactly the pre-pool figures.
+ * BOOTSTRAP POOL — FLOAT MODE (Emmanuel's ruling, 3 Dec 2026;
+ * migrations 018 + 019): the pool is a REVOLVING ADVANCE against
+ * revenue a player has generated but which is not yet recorded — not a
+ * subsidy, and it never backs token FACE value. Capacity is computed
+ * on effectiveUsd = settledUsd + outstandingAdvance, where
+ * outstandingAdvance = max(0, advanceDrawn - settledUsd): recorded
+ * revenue repays the user's advance FIRST (the float revolves), so
+ * effectiveUsd = max(settledUsd, advanceDrawn). Draws live in
+ * bootstrap_pool_ledger — NEVER in revenue_records — so settledUsd
+ * stays AD REVENUE ONLY for every reader (admin totals, the tournament
+ * fund's accrual, this function's own settledUsd field).
+ * estimatedUnrecordedUsd is the recognised estimate of what the user's
+ * post-period tokens have generated (see estimatedRevenue below); it
+ * is NOT in effectiveUsd until settleTokens actually draws it.
  */
 export async function approvalCapacity(svc: SupabaseClient, userId: string) {
   const { data: rev } = await svc.from("revenue_records").select("settled_usd").eq("user_id", userId);
   const settledUsd = (rev ?? []).reduce((sum, r) => sum + Number(r.settled_usd || 0), 0);
-  // Pool attribution already granted to this user (seed money, not ad
-  // revenue). A missing ledger table — migration-018 not run yet —
-  // reads as zero, so capacity degrades to pure revenue mode.
+  // Gross advances drawn by this user from the pool. A missing ledger
+  // table — migration-018 not run yet — reads as zero, so capacity
+  // degrades to pure revenue mode.
   const { data: poolRows } = await svc.from("bootstrap_pool_ledger").select("amount_usd").eq("user_id", userId);
   const poolAttributedUsd = (poolRows ?? []).reduce((sum, r) => sum + Number(r.amount_usd || 0), 0);
-  const effectiveUsd = settledUsd + poolAttributedUsd;
+  const poolOutstandingUsd = Math.max(0, poolAttributedUsd - settledUsd);
+  const effectiveUsd = settledUsd + poolOutstandingUsd;
+  const poolCfg = await getBootstrapPoolConfig(svc);
+  const est = await estimatedRevenue(svc, userId, poolCfg);
+  const estimatedUnrecordedUsd = est.estimateUsd;
   const { data: conv } = await svc.from("admin_settings").select("value").eq("key", "conversion").maybeSingle();
   const usdt = typeof conv?.value?.usdt === "number" ? conv.value.usdt : 0.5;
   const pts = typeof conv?.value?.points === "number" ? conv.value.points : 1000;
@@ -103,6 +190,9 @@ export async function approvalCapacity(svc: SupabaseClient, userId: string) {
   return {
     settledUsd,
     poolAttributedUsd,
+    poolAdvanceDrawnUsd: poolAttributedUsd,
+    poolOutstandingUsd,
+    estimatedUnrecordedUsd,
     effectiveUsd,
     usdtPerPoint,
     approvableTokens,
@@ -115,19 +205,21 @@ export async function approvalCapacity(svc: SupabaseClient, userId: string) {
 /**
  * Convert a user's due tokens into points under Emmanuel's model:
  * revenue approves tokens at face value; the user is credited 45% of the
- * converted amount. Settlement SWEEPS all due token rows (oldest first):
- * every due row is marked converted, and points are credited per row at
- * 45% of its amount until the user's remaining credit (45% of their
- * settled revenue, minus what they were already credited) runs out —
- * rows past that point convert with no credit, so a batch like
- * 3,000 tokens against $1 of revenue converts in full and credits
- * exactly 900 points. Idempotent via the unique points
+ * converted amount. Settlement sweeps due token rows oldest first,
+ * crediting each row's full 45% while the user's remaining credit
+ * (45% of their effective backing, minus what they were already
+ * credited) covers it — so 3,000 tokens against $1 of revenue credits
+ * exactly 900 points across the first 2,000 tokens. Rows beyond
+ * capacity stay PENDING (Emmanuel's float-mode ruling, 3 Dec 2026 —
+ * they are not converted at zero credit, so later revenue can still
+ * settle them in full). Idempotent via the unique points
  * source_ref "token:<id>".
  *
- * In revenue mode the backing base includes bootstrap-pool attribution
- * (see the draw in the revenue branch below and approvalCapacity): a
- * batch whose face exceeds the user's ad-revenue backing draws the
- * shortfall from the seed pool first, then settles by the same rules.
+ * In revenue mode the backing base is recorded settled revenue plus
+ * any outstanding bootstrap-pool advance (FLOAT MODE: the pool
+ * advances against estimated generated-but-unrecorded revenue, and
+ * recorded revenue repays the advance first — see approvalCapacity
+ * and the draw in the revenue branch below).
  */
 export type TokenSettlement = {
   mode: "timed_auto" | "revenue";
@@ -189,23 +281,28 @@ export async function settleTokens(svc: SupabaseClient, userId: string) {
     .order("created_at", { ascending: true });
   if (!due || due.length === 0) return;
   let cap = await approvalCapacity(svc, userId);
-  // BOOTSTRAP POOL draw (migration-018): if this batch's face value is
-  // not fully backed by the user's effective backing (settled ad revenue
-  // + earlier pool attribution, net of the face of tokens they already
-  // converted), ask the pool to cover the shortfall BEFORE capacity is
-  // finalised — attribution happens here, at settlement time, in
-  // proportion to the face value of the tokens being settled. The draw
-  // is serialised inside draw_bootstrap_pool (one global advisory lock:
-  // the sum attributed across all users can never exceed the pool's
-  // total_usd; a per-batch unique ref stops a concurrent settle of this
-  // same user double-attributing one batch). ANY failure — pool
-  // inactive, pool exhausted, migration not run yet — grants 0 and
+  // BOOTSTRAP POOL — FLOAT draw (migrations 018 + 019): the pool
+  // advances the user against ESTIMATED generated-but-unrecorded
+  // revenue only — never against token face value. Desired backing is
+  // recorded revenue + the recognised estimate; the draw covers only
+  // the shortfall above the backing already secured, and never more
+  // than this batch needs to settle in full. The draw is serialised
+  // inside draw_bootstrap_pool (one global advisory lock: the sum of
+  // OUTSTANDING advances — draws net of each user's recorded revenue,
+  // which repays the float first — can never exceed the pool's
+  // total_usd; a per-batch unique ref stops a concurrent settle of
+  // this same user double-drawing one batch). ANY failure — pool
+  // inactive, float exhausted, migrations not run yet — grants 0 and
   // settlement continues as pure revenue mode: no cliff, no error.
-  const batchFaceUsd = due.reduce((s, r) => s + Number(r.amount || 0), 0) * cap.usdtPerPoint;
-  const { converted } = await tokensSummary(svc, userId);
-  const convertedFaceUsd = converted * cap.usdtPerPoint;
-  const availableBackingUsd = Math.max(0, cap.effectiveUsd - convertedFaceUsd);
-  const shortfallUsd = Math.round((batchFaceUsd - availableBackingUsd) * 10000) / 10000;
+  const batchCreditPoints = due.reduce((s, r) => s + Math.floor(Number(r.amount || 0) * 0.45), 0);
+  const backingForBatchUsd = cap.usdtPerPoint > 0
+    ? ((cap.creditedPoints + batchCreditPoints) * cap.usdtPerPoint) / 0.45
+    : 0;
+  const desiredUsd = Math.min(
+    cap.settledUsd + cap.estimatedUnrecordedUsd,
+    Math.max(cap.effectiveUsd, backingForBatchUsd),
+  );
+  const shortfallUsd = Math.round((desiredUsd - cap.effectiveUsd) * 10000) / 10000;
   if (shortfallUsd > 0) {
     let granted = 0;
     try {
@@ -217,21 +314,29 @@ export async function settleTokens(svc: SupabaseClient, userId: string) {
     } catch { granted = 0; }
     if (granted > 0) cap = await approvalCapacity(svc, userId);
   }
-  // No backing at all — no settled ad revenue and the pool granted
-  // nothing -> nothing is approved, nothing converts. Exactly the
-  // pre-pool revenue-mode rule.
+  // No backing at all — no settled ad revenue and no advance secured
+  // -> nothing is approved, nothing converts. Exactly the pure
+  // revenue-mode rule.
   if (cap.effectiveUsd <= 0) return;
   let remainingCredit = cap.remainingCreditPoints;
   for (const row of due ?? []) {
-    const credit = Math.max(0, Math.min(Math.floor(row.amount * 0.45), remainingCredit));
-    if (credit > 0) {
+    // FLOAT sweep: a row converts only when its FULL 45% credit is
+    // covered by remaining capacity. A row beyond capacity stays
+    // PENDING — it is not burned at zero or partial credit — so when
+    // more revenue is recorded (or a further advance lands) it can
+    // still settle in full. Rows are oldest-first, so the first
+    // uncoverable row stops the sweep and order is preserved. (A row
+    // whose full credit is 0 — 1-2 tokens — converts clean as before.)
+    const fullCredit = Math.floor(Number(row.amount || 0) * 0.45);
+    if (fullCredit > remainingCredit) break;
+    if (fullCredit > 0) {
       const { error: insErr } = await svc.from("points_ledger").insert({
-        user_id: userId, kind: row.kind, amount: credit,
+        user_id: userId, kind: row.kind, amount: fullCredit,
         status: "available", available_at: new Date().toISOString(),
         source_ref: `token:${row.id}`,
       });
       if (insErr && !String(insErr.message).includes("duplicate")) continue;
-      remainingCredit -= credit;
+      remainingCredit -= fullCredit;
     }
     await svc.from("tokens_ledger").update({ status: "converted" }).eq("id", row.id).eq("status", "pending");
   }
