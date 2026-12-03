@@ -47,6 +47,8 @@ export function isSeedGame(game: unknown): game is WagerGame {
 export type WagerSettings = {
   enabled: boolean; minStake: number; maxStake: number; maxPayoutPoints: number;
   bettingSeconds: number; crashMaxCents: number;
+  /** Hi-Lo: max card skips per round (admin_settings wager.hilo_max_skips). */
+  hiloMaxSkips: number;
 };
 
 function posInt(v: unknown, fallback: number): number {
@@ -64,6 +66,7 @@ export async function getWagerSettings(svc: SupabaseClient): Promise<WagerSettin
     maxPayoutPoints: posInt(v.max_payout_points, 10000),
     bettingSeconds: posInt(v.betting_seconds, 10),
     crashMaxCents: posInt(v.crash_max_cents, 100000),
+    hiloMaxSkips: posInt(v.hilo_max_skips, 100),
   };
 }
 
@@ -695,12 +698,29 @@ async function hiloServerSeed(svc: SupabaseClient, bet: BetRow): Promise<string>
   return seedRow.server_seed as string;
 }
 
-async function writeHiLoState(svc: SupabaseClient, bet: BetRow, result: HiloResult): Promise<BetRow> {
-  const { data, error } = await svc.from("bets")
+/**
+ * Write Hi-Lo's live state. With `expectedV` (review M2), the update is
+ * additionally guarded on the stored result's version equalling the
+ * version the caller read — two parallel steps can then never both
+ * land: the loser's update matches no row and this returns null, and
+ * the caller re-reads and returns the current state instead of
+ * overwriting the winner's step. Unguarded calls (the initial deal)
+ * keep the plain state="placed" guard.
+ */
+async function writeHiLoState(svc: SupabaseClient, bet: BetRow, result: HiloResult, expectedV?: number): Promise<BetRow | null> {
+  let q = svc.from("bets")
     .update({ result: result as unknown as Record<string, unknown> })
-    .eq("id", bet.id).eq("state", "placed").select("*").maybeSingle();
+    .eq("id", bet.id).eq("state", "placed");
+  if (expectedV !== undefined) q = q.eq("result->>v", String(expectedV));
+  const { data, error } = await q.select("*").maybeSingle();
   if (error) throw new Error(error.message);
-  return (data as BetRow | null) ?? { ...bet, result: result as unknown as Record<string, unknown> };
+  if (data) return data as BetRow;
+  return expectedV !== undefined ? null : { ...bet, result: result as unknown as Record<string, unknown> };
+}
+
+async function rereadBet(svc: SupabaseClient, bet: BetRow): Promise<BetRow> {
+  const { data } = await svc.from("bets").select("*").eq("id", bet.id).maybeSingle();
+  return (data as BetRow | null) ?? bet;
 }
 
 /** Deal card 0 for a freshly placed Hi-Lo bet (idempotent: a bet that
@@ -712,47 +732,83 @@ async function ensureHiLoState(svc: SupabaseClient, bet: BetRow): Promise<{ bet:
   const serverSeed = await hiloServerSeed(svc, bet);
   const live = emptyResult(drawCard(serverSeed, bet.client_seed, bet.nonce, 0));
   const updated = await writeHiLoState(svc, bet, live);
-  return { bet: updated, live };
+  return { bet: updated ?? { ...bet, result: live as unknown as Record<string, unknown> }, live };
 }
 
 /**
  * Resolve ONE Hi-Lo action, decided entirely server-side: the next card
  * is drawn at request time from the bet's stored seed + nonce + the
- * current card count; the client supplies only "higher" | "lower" |
- * "skip". Skip replaces the current card (no guess, no multiplier
- * change). A wrong guess busts; a correct guess steps the multiplier by
- * 0.97 / P(guess) in floored integer cents (see hilo.ts); reaching the
- * payout cap auto-cashes at the cap.
+ * state's DRAW COUNTER (live.nextIndex); the client supplies only
+ * "higher" | "lower" | "skip". Skip replaces the current card (no
+ * guess, no multiplier change) AND consumes the draw — the counter
+ * increments on every step. (Security fix, 3 Dec 2026 review C2: the
+ * old code drew at index cards.length, which a skip leaves unchanged,
+ * so the next guess always redrew the current card and — equal rank
+ * winning on both sides — could not lose.) A wrong guess busts; a
+ * correct guess steps the multiplier by 0.97 / P(guess) in floored
+ * integer cents (see hilo.ts); reaching the payout cap auto-cashes at
+ * the cap. State writes are version-guarded (review M2): a parallel
+ * step that loses the race writes nothing and returns the fresh state.
  */
 export async function stepHiLo(svc: SupabaseClient, bet: BetRow, action: HiloAction, settings: WagerSettings): Promise<BetRow> {
   if (bet.state !== "placed" || bet.game !== "hi_lo") return bet;
   const ensured = await ensureHiLoState(svc, bet);
   if (!ensured) return bet;
-  const { live } = ensured;
-  const serverSeed = await hiloServerSeed(svc, ensured.bet);
+  let base = ensured.bet;
+  let live = ensured.live;
+
+  // Normalise a result stored before the C2/M2 fix (no draw counter, no
+  // version): seed the counter from the visible cards, baseline the
+  // version at 0 with one unguarded write, and start `draws` from the
+  // visible cards (cards a pre-fix skip replaced are unrecoverable).
+  // Every write after this one is version-guarded.
+  if (typeof live.nextIndex !== "number" || typeof live.v !== "number") {
+    const normalised: HiloResult = {
+      ...live,
+      nextIndex: typeof live.nextIndex === "number" ? live.nextIndex : live.cards.length,
+      draws: live.draws ?? [...live.cards],
+      v: 0,
+    };
+    const upgraded = await writeHiLoState(svc, base, normalised);
+    if (upgraded) base = upgraded;
+    live = normalised;
+  }
+
+  const serverSeed = await hiloServerSeed(svc, base);
   const current = live.cards[live.cards.length - 1];
-  const next = drawCard(serverSeed, ensured.bet.client_seed!, ensured.bet.nonce!, live.cards.length);
+  const drawIndex = live.nextIndex!;
+  const next = drawCard(serverSeed, base.client_seed!, base.nonce!, drawIndex);
+  const draws = [...(live.draws ?? live.cards), next];
+  const v = (live.v ?? 0) + 1;
+  const expectedV = live.v ?? 0;
 
   if (action === "skip") {
+    // The step route pre-checks this with the player-facing message;
+    // this is the server-side guard behind it.
+    if (live.skips >= settings.hiloMaxSkips) return base;
     const cards = [...live.cards.slice(0, -1), next];
-    return writeHiLoState(svc, ensured.bet, { ...live, cards, skips: live.skips + 1 });
+    const written = await writeHiLoState(svc, base, { ...live, cards, skips: live.skips + 1, nextIndex: drawIndex + 1, draws, v }, expectedV);
+    return written ?? rereadBet(svc, base);
   }
   if (!isCorrectGuess(action, current.rank, next.rank)) {
-    return settle(svc, ensured.bet.id, "busted", 0, {
+    return settle(svc, base.id, "busted", 0, {
       cards: [...live.cards, next], multiplierCents: live.multiplierCents,
-      correctGuesses: live.correctGuesses, skips: live.skips, cashedOut: false, reason: "wrong_guess",
+      correctGuesses: live.correctGuesses, skips: live.skips,
+      nextIndex: drawIndex + 1, draws, v, cashedOut: false, reason: "wrong_guess",
     });
   }
   const multiplierCents = stepMultiplierCents(live.multiplierCents, current.rank, action);
   const result: HiloResult = {
     cards: [...live.cards, next], multiplierCents,
     correctGuesses: live.correctGuesses + 1, skips: live.skips,
+    nextIndex: drawIndex + 1, draws, v,
   };
-  const payout = payoutFor(ensured.bet.stake_points, multiplierCents, settings.maxPayoutPoints);
+  const payout = payoutFor(base.stake_points, multiplierCents, settings.maxPayoutPoints);
   if (payout >= settings.maxPayoutPoints) {
-    return settle(svc, ensured.bet.id, "cashed_out", settings.maxPayoutPoints, { ...result, cashedOut: true, reason: "cap" });
+    return settle(svc, base.id, "cashed_out", settings.maxPayoutPoints, { ...result, cashedOut: true, reason: "cap" });
   }
-  return writeHiLoState(svc, ensured.bet, result);
+  const written = await writeHiLoState(svc, base, result, expectedV);
+  return written ?? rereadBet(svc, base);
 }
 
 /**
