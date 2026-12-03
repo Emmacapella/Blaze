@@ -782,7 +782,7 @@ export default function KenoGame({ onBalance }: { onBalance: (n: number) => void
       )}
 
       {/* ----- seed setting sheet (shared component, Part 34) ----- */}
-      <SeedSettingSheet token={token ?? ""} open={seedSheetOpen} onClose={() => setSeedSheetOpen(false)} onRotated={() => { void loadSeeds(); }} />
+      <SeedSettingSheet token={token ?? ""} game="keno" gameLabel="Keno" open={seedSheetOpen} onClose={() => setSeedSheetOpen(false)} onRotated={() => { void loadSeeds(); }} />
 
       {/* ----- live stats popup ----- */}
       {statsOpen && (
