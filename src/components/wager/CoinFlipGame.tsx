@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { setSfxEnabled, sfx } from "@/lib/sfx";
 import SeedSettingSheet from "@/components/wager/SeedSetting";
 import AdSlot from "@/components/AdSlot";
+import { SITE_URL } from "@/lib/site";
 
 // Coin Flip screen — SERIES staking game (BC.Game CoinFlip model). DISPLAY
 // ONLY: every flip is resolved on the server from the bet's stored seed +
@@ -96,6 +97,7 @@ export default function CoinFlipGame({ onBalance }: { onBalance: (n: number) => 
   const [statsSince, setStatsSince] = useState(() => Date.now());
   const [sfxOn, setSfxOn] = useState(() => { try { return localStorage.getItem("blaze-sfx") !== "off"; } catch { return true; } });
   const [hotkeysOn, setHotkeysOn] = useState(() => { try { return localStorage.getItem("blaze-hotkeys") === "on"; } catch { return false; } });
+  const [instantOn, setInstantOn] = useState(() => { try { return localStorage.getItem("blaze-instant") === "on"; } catch { return false; } });
   const [clientSeedInput, setClientSeedInput] = useState("");
   const [seedMsg, setSeedMsg] = useState("");
   const [verifyOut, setVerifyOut] = useState<Record<string, string>>({});
@@ -106,6 +108,7 @@ export default function CoinFlipGame({ onBalance }: { onBalance: (n: number) => 
   useEffect(() => { setToken(localStorage.getItem("blaze_token")); }, []);
   useEffect(() => { setSfxEnabled(sfxOn); try { localStorage.setItem("blaze-sfx", sfxOn ? "on" : "off"); } catch { /* private mode */ } }, [sfxOn]);
   useEffect(() => { try { localStorage.setItem("blaze-hotkeys", hotkeysOn ? "on" : "off"); } catch { /* private mode */ } }, [hotkeysOn]);
+  useEffect(() => { try { localStorage.setItem("blaze-instant", instantOn ? "on" : "off"); } catch { /* private mode */ } }, [instantOn]);
 
   const api = useCallback(async (path: string, init?: RequestInit) => {
     const res = await fetch(path, { ...init, cache: "no-store", headers: { ...(init?.headers ?? {}), Authorization: `Bearer ${token}`, "Content-Type": "application/json" } });
@@ -159,7 +162,7 @@ export default function CoinFlipGame({ onBalance }: { onBalance: (n: number) => 
     setBusy(false);
     if (!res.ok) { setError(data.error ?? "Could not place the bet"); if (data.bet) applyBet(data.bet as Bet, data.balance); return; }
     idem.current = null;
-    sfx.flip(); animateFlip();
+    sfx.flip(); if (!instantOn) animateFlip();
     applyBet(data.bet as Bet, data.balance);
   }
 
@@ -169,7 +172,7 @@ export default function CoinFlipGame({ onBalance }: { onBalance: (n: number) => 
     const { res, data } = await api("/api/wager/step", { method: "POST", body: JSON.stringify({ betId: bet.id, params: { choice } }) });
     setBusy(false);
     if (!res.ok) { setError(data.error ?? "Could not flip"); return; }
-    sfx.flip(); animateFlip();
+    sfx.flip(); if (!instantOn) animateFlip();
     applyBet(data.bet as Bet, data.balance);
   }
 
@@ -244,8 +247,8 @@ export default function CoinFlipGame({ onBalance }: { onBalance: (n: number) => 
   };
   const lastSettled = history[0] ?? null;
   const shareText = lastSettled && lastSettled.state === "cashed_out"
-    ? `I just cashed out ${lastSettled.payout} pts on Coin Flip on Blaze — a ${lastSettled.result?.series ?? 0}-flip streak at ${mult(lastSettled.result?.multiplierCents ?? 0)}! Every flip is provably fair. Play: https://blaze-tau.vercel.app/games/coin-flip`
-    : "I'm playing Coin Flip on Blaze — call heads or tails, ride the streak, cash out whenever you dare. Every flip is provably fair. Play: https://blaze-tau.vercel.app/games/coin-flip";
+    ? `I just cashed out ${lastSettled.payout} pts on Coin Flip on Blaze — a ${lastSettled.result?.series ?? 0}-flip streak at ${mult(lastSettled.result?.multiplierCents ?? 0)}! Every flip is provably fair. Play: ${SITE_URL}/games/coin-flip`
+    : `I'm playing Coin Flip on Blaze — call heads or tails, ride the streak, cash out whenever you dare. Every flip is provably fair. Play: ${SITE_URL}/games/coin-flip`;
 
   if (!token) {
     return (
@@ -273,6 +276,8 @@ export default function CoinFlipGame({ onBalance }: { onBalance: (n: number) => 
         @keyframes cfspin { 0% { transform: rotateY(0deg) } 100% { transform: rotateY(1080deg) } }
         .cf-coin { transition: transform .2s }
         .cf-spinning { animation: cfspin .58s ease-out }
+        @keyframes cfpulse { 0%,100% { opacity:1 } 50% { opacity:.35 } }
+        .cf-inst-pulse { animation: cfpulse .45s ease-in-out infinite }
         @keyframes cfmoon { 0%,100% { opacity:.85 } 50% { opacity:1 } }
       `}</style>
 
@@ -283,7 +288,7 @@ export default function CoinFlipGame({ onBalance }: { onBalance: (n: number) => 
         <div aria-hidden="true" style={{ position: "absolute", top: 64, left: 64, color: "#a8a29e", fontSize: 9 }}>✦</div>
         <div aria-hidden="true" style={{ position: "absolute", top: 22, left: "42%", color: "#a8a29e", fontSize: 9 }}>✦</div>
 
-        <div className={`cf-coin ${flipping ? "cf-spinning" : ""}`} aria-label={coinSide === "heads" ? "Coin showing heads" : "Coin showing tails"}
+        <div className={`cf-coin ${flipping ? "cf-spinning" : ""} ${instantOn && busy ? "cf-inst-pulse" : ""}`} aria-label={coinSide === "heads" ? "Coin showing heads" : "Coin showing tails"}
           style={{ width: 128, height: 128, margin: "8px auto 4px", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 52, fontWeight: 900,
             background: coinSide === "heads" ? "radial-gradient(circle at 35% 30%, #fef08a, #eab308 70%)" : "radial-gradient(circle at 35% 30%, #f5f5f4, #a8a29e 70%)",
             color: coinSide === "heads" ? "#713f12" : "#44403c", border: "5px solid rgba(0,0,0,.25)", boxShadow: "0 14px 30px rgba(0,0,0,.5)" }}>
@@ -385,6 +390,10 @@ export default function CoinFlipGame({ onBalance }: { onBalance: (n: number) => 
           <button type="button" onClick={() => setSheet(true)} style={{ flex: 1, background: "#292524", color: "#fafaf9", border: 0, borderRadius: 12, padding: 13, fontSize: 15, fontWeight: 900, cursor: "pointer" }}>⚙️ Settings</button>
           <button type="button" onClick={() => setStatsOpen(true)} style={{ flex: 1, background: "#292524", color: "#fafaf9", border: 0, borderRadius: 12, padding: 13, fontSize: 15, fontWeight: 900, cursor: "pointer" }}>📊 Live Stats</button>
         </div>
+        <button type="button" onClick={() => setInstantOn(!instantOn)} aria-pressed={instantOn} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", boxSizing: "border-box", background: "#292524", color: "#fafaf9", border: 0, borderRadius: 12, padding: "11px 13px", marginTop: 8, fontSize: 14.5, fontWeight: 900, cursor: "pointer", fontFamily: "inherit" }}>
+          <span>⚡ Instant Bet</span>
+          <span style={{ background: instantOn ? "#22c55e" : "#44403c", color: "#fff", borderRadius: 999, padding: "3px 12px", fontSize: 12.5 }}>{instantOn ? "On" : "Off"}</span>
+        </button>
       </div>
 
       {/* ----- seeds panel ----- */}
@@ -521,6 +530,13 @@ export default function CoinFlipGame({ onBalance }: { onBalance: (n: number) => 
                   <span style={{ background: hotkeysOn ? "#22c55e" : "#44403c", color: "#fff", borderRadius: 999, padding: "3px 12px", fontSize: 12.5 }}>{hotkeysOn ? "On" : "Off"}</span>
                 </button>
                 <p style={{ color: "#a8a29e", fontSize: 12.5, lineHeight: 1.6, margin: "0 0 10px" }}>A = half stake · S = double stake · Space = cash out during a series, otherwise flip with your last call. Works when you are not typing in a field. Off by default.</p>
+              </div>
+              <div style={{ background: "#0c0a09", borderRadius: 12, padding: "4px 14px" }}>
+                <button type="button" onClick={() => setInstantOn(!instantOn)} aria-pressed={instantOn} style={{ all: "unset", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", fontWeight: 800, padding: "10px 0" }}>
+                  <span>⚡ Instant Bet</span>
+                  <span style={{ background: instantOn ? "#22c55e" : "#44403c", color: "#fff", borderRadius: 999, padding: "3px 12px", fontSize: 12.5 }}>{instantOn ? "On" : "Off"}</span>
+                </button>
+                <p style={{ color: "#a8a29e", fontSize: 12.5, lineHeight: 1.6, margin: "0 0 10px" }}>On: flips settle the moment the server answers — no coin animation, just a pulse while the bet is in flight. Off: the coin flip animation plays as usual. The result itself is decided on the server either way.</p>
               </div>
             </div>
             <div style={{ color: "#a8a29e", fontSize: 12, fontWeight: 800, margin: "16px 0 8px" }}>MORE</div>
