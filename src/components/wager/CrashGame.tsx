@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { setSfxEnabled, sfx } from "../../lib/sfx";
+import { SITE_URL } from "../../lib/site";
 import AdSlot from "../AdSlot";
 
 // Crash screen — SHARED ROUNDS (BC.Game model). DISPLAY ONLY: rounds run
@@ -1275,7 +1276,7 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
               </div>
             </div>
             <div style={{ color: "#a8a29e", fontSize: 12, fontWeight: 800, margin: "16px 0 8px" }}>MORE</div>
-            <a href="https://wa.me/?text=I%27m%20playing%20Crash%20on%20Blaze%20%E2%80%94%20rounds%20run%20non-stop%20and%20every%20round%20is%20provably%20fair.%20Join%3A%20https%3A%2F%2Fblaze-tau.vercel.app%2Fgames%2Fcrash" target="_blank" rel="noreferrer" style={{ display: "flex", justifyContent: "space-between", background: "#0c0a09", borderRadius: 12, padding: "14px", fontWeight: 800, color: "#fafaf9", textDecoration: "none" }}>
+            <a href={`https://wa.me/?text=${encodeURIComponent(`I'm playing Crash on Blaze — rounds run non-stop and every round is provably fair. Join: ${SITE_URL}/games/crash`)}`} target="_blank" rel="noreferrer" style={{ display: "flex", justifyContent: "space-between", background: "#0c0a09", borderRadius: 12, padding: "14px", fontWeight: 800, color: "#fafaf9", textDecoration: "none" }}>
               <span>🔗 Share</span><span aria-hidden="true">›</span>
             </a>
           </div>
