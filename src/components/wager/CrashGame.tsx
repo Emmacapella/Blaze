@@ -222,6 +222,24 @@ type AutoSession = {
   placedCount: number; profit: number; baseStake: number; nextStake: number;
 };
 
+// Fixed-height internal scroll box for the bet-table lists (the standing
+// pattern): exactly 15 rows visible, the rest scroll inside the box.
+// Height is measured from a rendered row at runtime, so it holds at any
+// width. expandedFirst: pass true when row 1 may be expanded taller —
+// the second row is measured instead.
+function ScrollBox15({ gap, expandedFirst, children }: { gap: number; expandedFirst?: boolean; children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [h, setH] = useState<number | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || el.children.length === 0) return;
+    const idx = expandedFirst && el.children.length > 1 ? 1 : 0;
+    const rowH = (el.children[idx] as HTMLElement).offsetHeight;
+    if (rowH > 0) setH(15 * rowH + 14 * gap);
+  }, [children, gap, expandedFirst]);
+  return <div ref={ref} style={{ display: "grid", gap, maxHeight: h ?? 640, overflowY: "auto" }}>{children}</div>;
+}
+
 // The fairness explainer body — used by the guest card and the Help sheet.
 function FairnessContent() {
   return (
@@ -1045,7 +1063,7 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
                 <span>Game</span><span style={{ textAlign: "center" }}>Multiplier</span><span style={{ textAlign: "right" }}>Profit</span>
               </div>
             )}
-            <div style={{ display: "grid", gap: 6 }}>
+            <ScrollBox15 gap={6}>
               {tables.history.map((r, i) => {
                 const pc = profitCell(r.profit);
                 return (
@@ -1062,7 +1080,7 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
                 </div>
                 );
               })}
-            </div>
+            </ScrollBox15>
           </>
         )}
 
@@ -1074,7 +1092,7 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
                 <span>Game</span><span style={{ textAlign: "center" }}>Multiplier</span><span style={{ textAlign: "right" }}>Profit</span>
               </div>
             )}
-            <div style={{ display: "grid", gap: 6 }}>
+            <ScrollBox15 gap={6}>
               {tables.highRollers.map((r, i) => {
                 const pc = profitCell(r.profit);
                 return (
@@ -1091,7 +1109,7 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
                 </div>
                 );
               })}
-            </div>
+            </ScrollBox15>
           </>
         )}
 
@@ -1109,10 +1127,11 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
                 </p>
                 {rounds.length === 0 && <div style={{ color: "#a8a29e" }}>No finished rounds yet.</div>}
                 {rounds.length > 0 && (
-                  <div style={{ display: "grid", gap: 5 }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", color: "#a8a29e", fontSize: 12, fontWeight: 800, padding: "0 11px", gap: 8 }}>
+                  <>
+                    <div style={{ display: "flex", justifyContent: "space-between", color: "#a8a29e", fontSize: 12, fontWeight: 800, padding: "0 11px", gap: 8, marginBottom: 5 }}>
                       <span style={{ flex: 1 }}>Game ID</span><span style={{ flex: 1, textAlign: "center" }}>Result</span><span style={{ flex: 2, textAlign: "right" }}>Hash</span>
                     </div>
+                    <ScrollBox15 gap={5} expandedFirst={rounds.length > 1 && openRound === rounds[0].number}>
                     {rounds.map((r) => (
                       <div key={r.number} style={{ background: "#0c0a09", borderRadius: 9, padding: "7px 11px" }}>
                         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 13.5, fontWeight: 700, gap: 8 }}>
@@ -1136,7 +1155,8 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
                         )}
                       </div>
                     ))}
-                  </div>
+                    </ScrollBox15>
+                  </>
                 )}
                 {rounds.length >= roundsLimit && (
                   <button type="button" onClick={showMoreRounds} style={{ width: "100%", background: "#292524", color: "#fafaf9", border: 0, borderRadius: 11, padding: 12, fontWeight: 900, cursor: "pointer", marginTop: 12 }}>Show More</button>
