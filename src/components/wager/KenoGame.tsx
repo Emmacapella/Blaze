@@ -181,6 +181,14 @@ export default function KenoGame({ onBalance }: { onBalance: (n: number) => void
   const [hotkeysOn, setHotkeysOn] = useState(() => { try { return localStorage.getItem("blaze-hotkeys") === "on"; } catch { return false; } });
   useEffect(() => { setSfxEnabled(sfxOn); try { localStorage.setItem("blaze-sfx", sfxOn ? "on" : "off"); } catch { /* private mode */ } }, [sfxOn]);
   useEffect(() => { try { localStorage.setItem("blaze-hotkeys", hotkeysOn ? "on" : "off"); } catch { /* private mode */ } }, [hotkeysOn]);
+  // Instant Bet (Emmanuel, 3 Dec 2026 — gap-list rollout; shared key with
+  // Limbo): ON skips ONLY the client draw reveal — the drawn numbers show
+  // the moment the server answers, with just a subtle in-flight pulse.
+  // Outcomes are computed server-side; instant never touches them.
+  const [instantOn, setInstantOn] = useState(() => { try { return localStorage.getItem("blaze-instant") === "on"; } catch { return false; } });
+  useEffect(() => { try { localStorage.setItem("blaze-instant", instantOn ? "on" : "off"); } catch { /* private mode */ } }, [instantOn]);
+  const instantRef = useRef(instantOn);
+  instantRef.current = instantOn;
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -251,6 +259,7 @@ export default function KenoGame({ onBalance }: { onBalance: (n: number) => void
   const showDraw = useCallback((d: { draw: number[]; hits: number; payout: number; stake: number; picks: number[]; risk: Risk }) => {
     setLastDraw(d);
     if (revealTimer.current) clearInterval(revealTimer.current);
+    if (instantRef.current) { setRevealed(10); return; } // Instant ON: no reveal animation at all
     setRevealed(0);
     revealTimer.current = setInterval(() => {
       setRevealed((r) => {
@@ -456,6 +465,8 @@ export default function KenoGame({ onBalance }: { onBalance: (n: number) => void
         .keno-board{display:grid;grid-template-columns:repeat(10,1fr);gap:6px}
         @keyframes kenopop{0%{transform:scale(.4)}70%{transform:scale(1.15)}100%{transform:scale(1)}}
         .keno-ball{animation:kenopop .18s ease-out}
+        @keyframes kenopulse{0%,100%{opacity:1}50%{opacity:.45}}
+        .keno-inst-pulse{animation:kenopulse .45s ease-in-out infinite}
       `}</style>
 
       <div className="keno-grid">
@@ -500,6 +511,10 @@ export default function KenoGame({ onBalance }: { onBalance: (n: number) => void
                 {picks.length < 1 ? "Pick at least 1 number to bet. " : `Best win at this stake: ${potentialPayout} pts. `}
                 Stake {limits.minStake}–{limits.maxStake} pts. Max win per bet {limits.maxPayout} pts.
               </div>
+              <button type="button" onClick={() => setInstantOn(!instantOn)} aria-pressed={instantOn} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", boxSizing: "border-box", background: "#292524", color: "#fafaf9", border: 0, borderRadius: 12, padding: "11px 13px", marginTop: 8, fontSize: 14.5, fontWeight: 900, cursor: "pointer", fontFamily: "inherit" }}>
+                <span>⚡ Instant Bet</span>
+                <span style={{ background: instantOn ? "#22c55e" : "#44403c", color: "#fff", borderRadius: 999, padding: "3px 12px", fontSize: 12.5 }}>{instantOn ? "On" : "Off"}</span>
+              </button>
             </>
           )}
 
@@ -600,7 +615,7 @@ export default function KenoGame({ onBalance }: { onBalance: (n: number) => void
             {Array.from({ length: 40 }, (_, i) => boardCell(i + 1))}
           </div>
 
-          <div style={{ marginTop: 14, minHeight: 44 }} aria-live="polite">
+          <div className={instantOn && busy ? "keno-inst-pulse" : undefined} style={{ marginTop: 14, minHeight: 44 }} aria-live="polite">
             {lastDraw ? (
               <>
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }} aria-label="Drawn numbers">
@@ -657,7 +672,10 @@ export default function KenoGame({ onBalance }: { onBalance: (n: number) => void
            page never grows with it: exactly 15 rows visible at the
            fixed row height, rows 16-20 scroll inside the box) ----- */}
       <div style={card}>
-        <h3 style={{ margin: "0 0 4px", fontSize: 16 }}>My bets</h3>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10 }}>
+          <h3 style={{ margin: "0 0 4px", fontSize: 16 }}>My bets</h3>
+          <a href="/verify" style={{ color: "#4ade80", fontSize: 13, fontWeight: 700, textDecoration: "none", whiteSpace: "nowrap" }}>🔍 Verify your bet</a>
+        </div>
         <div style={{ color: "#a8a29e", fontSize: 12.5, marginBottom: 12 }}>Your last 20 bets — your full bet history is in your Profile.</div>
         {history.length === 0 && <div style={{ color: "#a8a29e" }}>No bets yet.</div>}
         {history.length > 0 && (
@@ -766,6 +784,13 @@ export default function KenoGame({ onBalance }: { onBalance: (n: number) => void
 
             <div style={{ color: "#a8a29e", fontSize: 12, fontWeight: 800, margin: "16px 0 8px" }}>GAME</div>
             <div style={{ display: "grid", gap: 8 }}>
+              <div style={{ background: "#0c0a09", borderRadius: 12, padding: "4px 14px" }}>
+                <button type="button" onClick={() => setInstantOn(!instantOn)} aria-pressed={instantOn} style={{ all: "unset", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", fontWeight: 800, padding: "10px 0" }}>
+                  <span>⚡ Instant Bet</span>
+                  <span style={{ background: instantOn ? "#22c55e" : "#44403c", color: "#fff", borderRadius: 999, padding: "3px 12px", fontSize: 12.5 }}>{instantOn ? "On" : "Off"}</span>
+                </button>
+                <p style={{ color: "#a8a29e", fontSize: 12.5, lineHeight: 1.6, margin: "0 0 10px" }}>On: the drawn numbers appear the moment the server answers — no reveal animation. Off: numbers reveal one by one. Same shared setting as Limbo.</p>
+              </div>
               <div style={{ background: "#0c0a09", borderRadius: 12, padding: "4px 14px" }}>
                 <button type="button" onClick={() => setSfxOn(!sfxOn)} aria-pressed={sfxOn} style={{ all: "unset", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", fontWeight: 800, padding: "10px 0" }}>
                   <span>🔊 Sound Effects</span>
