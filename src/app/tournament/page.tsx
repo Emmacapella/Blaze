@@ -8,8 +8,10 @@ type PastWinner = { rank: number; displayName: string; country: string | null; t
 type PastWeek = { weekStart: string; weekEnd: string; poolUsdt: number | null; winners: PastWinner[] };
 type Data = { weekStart: string; weekEnd: string; poolUsdt?: number | null; leaderboard: Row[]; you: You; signedIn: boolean; pastWeek?: PastWeek };
 
-// Prototype prize split — % of the weekly pool, top 20 only. Sums to 100%.
+// Prize split — % of the weekly pool, top 20 only. Sums to 100%.
 const SPLIT = [22, 14, 11, 9, 7, 6, 5, 4, 3.5, 3, 2.5, 2.2, 2, 1.8, 1.6, 1.4, 1.2, 1.1, 0.9, 0.8];
+
+const fmtUsdt = (n: number) => n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const GAMES = [
   { href: "/games/stroop-rush", art: "⚡", name: "Stroop Rush", tag: "REACTION · 60S", grad: "linear-gradient(140deg,#7c3aed,#db2777)" },
@@ -48,6 +50,7 @@ export default function TournamentPage() {
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState("");
   const [hasToken, setHasToken] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const target = useMemo(() => nextMondayUTC(), []);
   const cd = useCountdown(target);
 
@@ -62,8 +65,10 @@ export default function TournamentPage() {
         if (!r.ok) throw new Error(d.error ?? "Could not load leaderboard");
         setData(d as Data);
       })
-      .catch(e => setError(e.message ?? "Could not load leaderboard"));
-  }, []);
+      .catch(() => setError("We couldn't load the leaderboard. Check your connection and try again."));
+  }, [reloadKey]);
+
+  const retry = () => { setError(""); setData(null); setReloadKey(k => k + 1); };
 
   const board = data?.leaderboard ?? [];
   const podium = board.slice(0, 3);
@@ -94,8 +99,8 @@ export default function TournamentPage() {
 
       {/* Top bar */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
-        <a href="/account" aria-label="Blaze — go to the games lobby" style={{ fontSize: 22, fontWeight: 800, color: "#fafaf9", textDecoration: "none" }}>🔥 BLAZE</a>
-        <a href="/wallet" aria-label="Open your wallet" style={{ background: "#1c1917", border: "1px solid #44403c", borderRadius: 999, padding: "7px 13px", color: "#fb923c", textDecoration: "none", fontWeight: 800, fontSize: 13 }}>Wallet →</a>
+        <a href="/account" aria-label="Blaze — go to the games lobby" style={{ fontSize: 22, fontWeight: 800, color: "#fafaf9", textDecoration: "none", padding: "8px 4px", display: "inline-block" }}>🔥 BLAZE</a>
+        <a href="/wallet" aria-label="Open your wallet" style={{ background: "#1c1917", border: "1px solid #44403c", borderRadius: 999, padding: "10px 14px", minHeight: 40, display: "inline-flex", alignItems: "center", color: "#fb923c", textDecoration: "none", fontWeight: 800, fontSize: 13 }}>Wallet →</a>
       </div>
 
       <AdSlot placement="top" />
@@ -106,12 +111,12 @@ export default function TournamentPage() {
         <span style={{ background: "#dc2626", color: "#fff", fontSize: 11, fontWeight: 900, padding: "3px 9px", borderRadius: 6, letterSpacing: 1 }}>● LIVE WEEKLY</span>
         <h1 style={{ fontSize: 30, lineHeight: 1.12, margin: "12px 0 6px", maxWidth: 420 }}>Weekly Tournament</h1>
         <p style={{ color: "#ffe4e6", margin: 0, fontSize: 14, maxWidth: 430 }}>
-          Open to all players. Every validated score from Stroop Rush, Pattern Recall and Perfect Timing counts. Top 20 share the weekly pool in USDT.
+          Open to all players. Every validated score from any Blaze game counts toward your weekly total. Top 20 share the weekly pool in USDT.
         </p>
         {weekLabel && <p style={{ color: "#fecdd3", fontSize: 12.5, fontWeight: 700, margin: "10px 0 0" }}>This week: {weekLabel}</p>}
         {data?.poolUsdt ? (
           <p style={{ margin: "10px 0 0", display: "inline-block", background: "rgba(0,0,0,.38)", border: "1px solid rgba(255,255,255,.22)", borderRadius: 10, padding: "7px 12px", fontWeight: 900, fontSize: 15 }}>
-            💰 Prize pool: <span style={{ color: "#fbbf24" }}>{data.poolUsdt.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT</span>
+            💰 Prize pool: <span style={{ color: "#fbbf24" }}>{fmtUsdt(data.poolUsdt)} USDT</span>
           </p>
         ) : null}
         <div role="timer" aria-label={`Time left in this week's tournament: ${cd.days} days, ${cd.hours} hours, ${cd.mins} minutes, ${cd.secs} seconds`} style={{ display: "flex", gap: 8, marginTop: 14 }}>
@@ -127,13 +132,18 @@ export default function TournamentPage() {
 
       {/* Your rank */}
       <div style={{ marginTop: 16, background: "#1c1917", border: "1px solid #f97316", borderRadius: 16, padding: "14px 16px" }}>
-        {!hasToken && !data?.signedIn ? (
+        {!data && !error ? (
+          <div>
+            <div style={{ fontWeight: 900, fontSize: 16 }}>Your rank</div>
+            <div style={{ color: "#d6d3d1", fontSize: 13 }}>Loading your standing…</div>
+          </div>
+        ) : !hasToken && !data?.signedIn ? (
           <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
             <div style={{ flex: 1, minWidth: 200 }}>
               <div style={{ fontWeight: 900, fontSize: 16 }}>Your rank</div>
               <div style={{ color: "#d6d3d1", fontSize: 13 }}>Sign in and play — your validated scores will place you here.</div>
             </div>
-            <a href="/account" style={{ background: "linear-gradient(90deg,#f97316,#f59e0b)", color: "#1c0a00", fontWeight: 900, padding: "10px 16px", borderRadius: 10, textDecoration: "none", fontSize: 14 }}>Sign in →</a>
+            <a href="/account" style={{ background: "linear-gradient(90deg,#f97316,#f59e0b)", color: "#1c0a00", fontWeight: 900, padding: "11px 16px", minHeight: 40, display: "inline-flex", alignItems: "center", borderRadius: 10, textDecoration: "none", fontSize: 14 }}>Sign in →</a>
           </div>
         ) : data?.you ? (
           <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
@@ -145,17 +155,25 @@ export default function TournamentPage() {
                 {data.you.rank <= 20 ? ` · currently in the prizes (${SPLIT[data.you.rank - 1]}% of the pool)` : " · keep playing to reach the top 20"}
               </div>
             </div>
-            <a href="/hub" style={{ background: "#292524", border: "1px solid #44403c", color: "#fafaf9", borderRadius: 10, padding: "9px 12px", fontWeight: 800, textDecoration: "none", fontSize: 13 }}>Play more →</a>
+            <a href="/hub" style={{ background: "#292524", border: "1px solid #44403c", color: "#fafaf9", borderRadius: 10, padding: "10px 14px", minHeight: 40, display: "inline-flex", alignItems: "center", fontWeight: 800, textDecoration: "none", fontSize: 13 }}>Play more →</a>
           </div>
         ) : (
-          <div>
-            <div style={{ fontWeight: 900, fontSize: 16 }}>Your rank — not placed yet</div>
-            <div style={{ color: "#d6d3d1", fontSize: 13 }}>You have no validated scores this week yet. Play any game below and you will appear on this board.</div>
+          <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+            <div style={{ flex: 1, minWidth: 200 }}>
+              <div style={{ fontWeight: 900, fontSize: 16 }}>Your rank — not placed yet</div>
+              <div style={{ color: "#d6d3d1", fontSize: 13 }}>You have no validated scores this week yet. Finish any game and you will appear on this board.</div>
+            </div>
+            <a href="/hub" style={{ background: "linear-gradient(90deg,#f97316,#f59e0b)", color: "#1c0a00", fontWeight: 900, padding: "11px 16px", minHeight: 40, display: "inline-flex", alignItems: "center", borderRadius: 10, textDecoration: "none", fontSize: 14 }}>Play a game →</a>
           </div>
         )}
       </div>
 
-      {error && <div role="alert" style={{ background: "#292524", border: "1px solid #44403c", borderRadius: 10, padding: "10px 14px", margin: "14px 0" }}>{error}</div>}
+      {error && (
+        <div role="alert" style={{ background: "#292524", border: "1px solid #44403c", borderRadius: 10, padding: "12px 14px", margin: "14px 0", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+          <span style={{ flex: 1, minWidth: 200, fontSize: 14 }}>{error}</span>
+          <button type="button" onClick={retry} style={{ background: "linear-gradient(90deg,#f97316,#f59e0b)", color: "#1c0a00", fontWeight: 900, padding: "11px 16px", minHeight: 40, border: "none", borderRadius: 10, fontSize: 14, cursor: "pointer" }}>Retry</button>
+        </div>
+      )}
       {!data && !error && (
         <div role="status" aria-live="polite" aria-busy="true" aria-label="Loading leaderboard" style={{ marginTop: 22 }}>
           <p style={{ color: "#a8a29e", margin: "0 0 12px", fontSize: 14 }}>Loading leaderboard…</p>
@@ -202,6 +220,7 @@ export default function TournamentPage() {
           <div className="podium" role="list" aria-labelledby="leaderboard-heading">
             {[podium[1], podium[0], podium[2]].filter(Boolean).map(r => (
               <div key={r.rank} role="listitem" aria-label={`Rank ${r.rank}: ${r.isYou ? "You" : r.displayName}, ${r.totalScore.toLocaleString()} total score, ${r.gamesPlayed} games played, wins ${SPLIT[r.rank - 1]} percent of the prize pool`} style={{
+                gridColumn: podium.length === 1 ? "2" : undefined,
                 background: r.rank === 1 ? "linear-gradient(160deg,#713f12,#1c1917)" : "#1c1917",
                 border: `1px solid ${r.isYou ? "#f97316" : r.rank === 1 ? "#eab308" : "#292524"}`,
                 borderRadius: 16, padding: r.rank === 1 ? "18px 12px" : "12px",
@@ -265,7 +284,7 @@ export default function TournamentPage() {
           <h2 id="past-winners-heading" style={{ fontSize: 17, margin: "0 0 4px" }}>🏆 Past winners</h2>
           <p style={{ color: "#a8a29e", fontSize: 13, margin: "0 0 10px" }}>
             Week of {new Date(data.pastWeek.weekStart).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" })} – {new Date(new Date(data.pastWeek.weekEnd).getTime() - 86400000).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" })} (UTC)
-            {data.pastWeek.poolUsdt ? <> · Prize pool: <b style={{ color: "#fb923c" }}>{data.pastWeek.poolUsdt.toLocaleString()} USDT</b></> : null}
+            {data.pastWeek.poolUsdt ? <> · Prize pool: <b style={{ color: "#fb923c" }}>{fmtUsdt(data.pastWeek.poolUsdt)} USDT</b></> : null}
           </p>
           {data.pastWeek.winners.length === 0 ? (
             <p style={{ color: "#d6d3d1", fontSize: 14, margin: 0 }}>First tournament week — winners appear here next Monday.</p>
@@ -288,7 +307,7 @@ export default function TournamentPage() {
                   </div>
                   <div role="cell" style={{ textAlign: "right" }}>
                     <div style={{ fontWeight: 900, color: "#fb923c", fontSize: 14 }}>{w.totalScore.toLocaleString()}</div>
-                    {w.prizeUsdt !== null && <div style={{ color: "#4ade80", fontSize: 12, fontWeight: 800 }}>{Number.isInteger(w.prizeUsdt) ? w.prizeUsdt.toLocaleString() : w.prizeUsdt.toFixed(2)} USDT</div>}
+                    {w.prizeUsdt !== null && <div style={{ color: "#4ade80", fontSize: 12, fontWeight: 800 }}>{fmtUsdt(w.prizeUsdt)} USDT</div>}
                   </div>
                 </div>
               ))}
@@ -301,17 +320,17 @@ export default function TournamentPage() {
       <div style={{ marginTop: 22, background: "#1c1917", border: "1px solid #292524", borderRadius: 16, padding: "16px" }}>
         <h2 style={{ fontSize: 17, margin: "0 0 8px" }}>How tournament scoring works</h2>
         <ul style={{ color: "#d6d3d1", fontSize: 14, margin: 0, paddingLeft: 18, lineHeight: 1.55 }}>
-          <li>Play any of the 3 games — every finished round is checked and validated on the server.</li>
+          <li>Play any game — every finished round is checked for fair play before it counts.</li>
           <li>Your validated scores from all games are added together into one weekly total.</li>
           <li>The week runs Monday 00:00 UTC to Monday 00:00 UTC. The board resets each week.</li>
-          <li>Only the top 20 at week end win, paid in USDT. Winners can convert USDT to naira and withdraw from the payouts page.</li>
+          <li>Only the top 20 at week end win, paid in USDT. Winners can convert USDT to naira and withdraw from the <a href="/payouts" style={{ color: "#fb923c", fontWeight: 700 }}>payouts page</a>.</li>
         </ul>
       </div>
 
       {/* Prize split */}
       <div style={{ marginTop: 16, background: "#1c1917", border: "1px solid #292524", borderRadius: 16, padding: "16px" }}>
         <h2 style={{ fontSize: 17, margin: "0 0 4px" }}>Prize split — top 20</h2>
-        <p style={{ color: "#a8a29e", fontSize: 13, margin: "0 0 10px" }}>Each rank takes this share of the weekly prize pool. The pool is paid from the tournament fund and is fixed at the start of the week — percentages never change.{data?.poolUsdt ? <> This week's pool: <b style={{ color: "#fb923c" }}>{data.poolUsdt.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT</b>.</> : null}</p>
+        <p style={{ color: "#a8a29e", fontSize: 13, margin: "0 0 10px" }}>Each rank takes this share of the weekly prize pool. The pool is paid from the tournament fund and is fixed at the start of the week — percentages never change.{data?.poolUsdt ? <> This week's pool: <b style={{ color: "#fb923c" }}>{fmtUsdt(data.poolUsdt)} USDT</b>.</> : null}</p>
         <div className="prize-grid" role="table" aria-label="Prize split by rank, percent of the weekly pool">
           <div role="row" className="sr-only">
             <span role="columnheader">Rank</span>
@@ -320,14 +339,14 @@ export default function TournamentPage() {
           {SPLIT.map((pct, i) => (
             <div key={i} role="row" style={{ display: "flex", justifyContent: "space-between", padding: "7px 4px", borderTop: "1px solid #292524", fontSize: 14 }}>
               <span role="cell" style={{ fontWeight: 800 }}>#{i + 1}{i === 0 ? " 🥇" : i === 1 ? " 🥈" : i === 2 ? " 🥉" : ""}</span>
-              <span role="cell" style={{ color: "#fb923c", fontWeight: 900 }}>{pct}%{data?.poolUsdt ? <span style={{ color: "#4ade80", fontWeight: 800 }}> · {((data.poolUsdt * pct) / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT</span> : null}</span>
+              <span role="cell" style={{ color: "#fb923c", fontWeight: 900 }}>{pct}%{data?.poolUsdt ? <span style={{ color: "#4ade80", fontWeight: 800 }}> · {fmtUsdt((data.poolUsdt * pct) / 100)} USDT</span> : null}</span>
             </div>
           ))}
         </div>
         <div style={{ color: "#a8a29e", fontSize: 12, marginTop: 10 }}>Shares sum to 100% of the pool. Ranks 21 and below do not win a prize.</div>
       </div>
 
-      <div style={{ color: "#57534e", fontSize: 11.5, textAlign: "center", marginTop: 16 }}>Scores are validated server-side · Fair play enforced · 1 account per device</div>
+      <div style={{ color: "#57534e", fontSize: 11.5, textAlign: "center", marginTop: 16 }}>Every score is checked for fair play · 1 account per device</div>
 
       <AdSlot placement="mid" count={2} />
       <AdSlot placement="bottom" />
@@ -341,7 +360,7 @@ export default function TournamentPage() {
           ["/tournament", "🏆", "Ranks", true],
           ["/profile", "👤", "Profile", false],
         ].map(([href, icon, label, active]) => (
-          <a key={label as string} href={href as string} aria-label={label as string} aria-current={active ? "page" : undefined} style={{ textDecoration: "none", textAlign: "center", color: active ? "#f97316" : "#a8a29e", fontSize: 11, fontWeight: 800, minWidth: 56 }}>
+          <a key={label as string} href={href as string} aria-label={label as string} aria-current={active ? "page" : undefined} style={{ textDecoration: "none", textAlign: "center", color: active ? "#f97316" : "#a8a29e", fontSize: 11, fontWeight: 800, minWidth: 56, minHeight: 44, padding: "4px 2px", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
             <div style={{ fontSize: 21 }} aria-hidden="true">{icon}</div>{label}
           </a>
         ))}
