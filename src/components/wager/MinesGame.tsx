@@ -800,7 +800,7 @@ export default function MinesGame({ onBalance }: { onBalance: (n: number) => voi
       )}
 
       {/* ----- seed setting sheet (shared, Part 34) ----- */}
-      <SeedSettingSheet token={token} open={seedOpen} onClose={() => setSeedOpen(false)} onRotated={() => { void loadSeeds(); }} />
+      <SeedSettingSheet token={token} game="mines" gameLabel="Mines" open={seedOpen} onClose={() => setSeedOpen(false)} onRotated={() => { void loadSeeds(); }} />
 
       {/* ----- live stats popup ----- */}
       {statsOpen && (
