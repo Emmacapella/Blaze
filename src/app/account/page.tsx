@@ -124,11 +124,31 @@ export default function AccountPage() {
     );
   }
 
+  const shownGames = GAME_CARDS.filter(g => chip === "All games" || g.cat === chip);
+  const renderGameCard = (g: (typeof GAME_CARDS)[number]) => (
+            <a key={g.href} href={g.href} style={{ textDecoration: "none", color: "#fafaf9", borderRadius: 18, overflow: "hidden", background: "linear-gradient(170deg,#4338CA,#6D28D9)", border: "1px solid rgba(255,255,255,.35)", display: "block" }}>
+              <div className="game-art" style={{ background: g.grad, position: "relative", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                {"artSvg" in g && g.artSvg ? (
+                  <span aria-hidden="true" style={{ position: "absolute", inset: 0, display: "block" }} dangerouslySetInnerHTML={{ __html: g.artSvg }} />
+                ) : (
+                  <span style={{ fontSize: 52, filter: "drop-shadow(0 6px 10px rgba(0,0,0,.45))" }}>{g.art}</span>
+                )}
+                <span style={{ position: "absolute", top: 8, left: 8, background: "rgba(0,0,0,.45)", color: "#fff", fontSize: 10, fontWeight: 900, padding: "3px 8px", borderRadius: 999 }}>{g.badge}</span>
+                <span style={{ position: "absolute", bottom: 8, right: 8, background: "#fafaf9", color: "#111", fontSize: 11, fontWeight: 900, padding: "4px 10px", borderRadius: 999 }}>{"soon" in g && g.soon ? "🔜 SOON" : "▶ PLAY"}</span>
+              </div>
+              <div style={{ padding: "10px 12px 12px" }}>
+                <div style={{ fontWeight: 800, fontSize: 15.5 }}>{g.name}</div>
+                <div style={{ color: "#C7D2FE", fontSize: 11.5, fontWeight: 700, letterSpacing: .4 }}>{g.tag}</div>
+                <div style={{ color: "#E0E7FF", fontSize: 12, marginTop: 3 }}>{"sub" in g && g.sub ? g.sub : "Earn tokens every game"}</div>
+              </div>
+            </a>
+  );
+
   return (
     <main className="shell">
       <style>{`
         .shell{width:min(480px,94vw);margin:0 auto;padding:28px 0 48px}
-        .games-grid{display:grid;grid-template-rows:repeat(2,auto);grid-auto-flow:column;grid-auto-columns:min(44vw,168px);gap:12px;overflow-x:auto;overflow-y:hidden;padding-bottom:10px;scroll-snap-type:x mandatory;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
+        .games-grid{display:grid;grid-template-rows:repeat(1,auto);grid-auto-flow:column;grid-auto-columns:min(44vw,168px);gap:12px;overflow-x:auto;overflow-y:hidden;padding-bottom:10px;scroll-snap-type:x mandatory;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
         .games-grid>a{scroll-snap-align:start}
         .game-art{height:104px}
         .hero-title{font-size:24px;font-weight:900;line-height:1.15;margin-top:10px;max-width:240px}
@@ -266,26 +286,17 @@ export default function AccountPage() {
             </span>
           </div>
           <div className="games-grid">
-            {GAME_CARDS.filter(g => chip === "All games" || g.cat === chip).map(g => (
-              <a key={g.href} href={g.href} style={{ textDecoration: "none", color: "#fafaf9", borderRadius: 18, overflow: "hidden", background: "linear-gradient(170deg,#4338CA,#6D28D9)", border: "1px solid rgba(255,255,255,.35)", display: "block" }}>
-                <div className="game-art" style={{ background: g.grad, position: "relative", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                  {"artSvg" in g && g.artSvg ? (
-                    <span aria-hidden="true" style={{ position: "absolute", inset: 0, display: "block" }} dangerouslySetInnerHTML={{ __html: g.artSvg }} />
-                  ) : (
-                    <span style={{ fontSize: 52, filter: "drop-shadow(0 6px 10px rgba(0,0,0,.45))" }}>{g.art}</span>
-                  )}
-                  <span style={{ position: "absolute", top: 8, left: 8, background: "rgba(0,0,0,.45)", color: "#fff", fontSize: 10, fontWeight: 900, padding: "3px 8px", borderRadius: 999 }}>{g.badge}</span>
-                  <span style={{ position: "absolute", bottom: 8, right: 8, background: "#fafaf9", color: "#111", fontSize: 11, fontWeight: 900, padding: "4px 10px", borderRadius: 999 }}>{"soon" in g && g.soon ? "🔜 SOON" : "▶ PLAY"}</span>
-                </div>
-                <div style={{ padding: "10px 12px 12px" }}>
-                  <div style={{ fontWeight: 800, fontSize: 15.5 }}>{g.name}</div>
-                  <div style={{ color: "#C7D2FE", fontSize: 11.5, fontWeight: 700, letterSpacing: .4 }}>{g.tag}</div>
-                  <div style={{ color: "#E0E7FF", fontSize: 12, marginTop: 3 }}>{"sub" in g && g.sub ? g.sub : "Earn tokens every game"}</div>
-                </div>
-              </a>
-            ))}
+            {shownGames.filter((_, i) => i % 2 === 0).map(renderGameCard)}
           </div>
 
+          {/* Mid ad band — 3 of the 6 mid units sit between the two game rows (Emmanuel, 3 Dec 2026) */}
+          <AdSlot placement="mid" count={3} />
+
+          <div className="games-grid">
+            {shownGames.filter((_, i) => i % 2 === 1).map(renderGameCard)}
+          </div>
+          {/* Mid ad stack — the remaining 3 of the 6 mid units, below the games rows (split ordered by Emmanuel, 3 Dec 2026) */}
+          <AdSlot placement="mid" count={3} />
           {/* Convert banner */}
           <a href="/payouts" style={{ display: "flex", alignItems: "center", gap: 14, marginTop: 16, borderRadius: 18, padding: "16px", background: "linear-gradient(120deg,#059669,#16A34A)", border: "1px solid #6EE7B7", textDecoration: "none", color: "#fafaf9" }}>
             <span style={{ fontSize: 34 }}>💸</span>
@@ -298,8 +309,8 @@ export default function AccountPage() {
 
           <div style={{ color: "#DDD6FE", fontSize: 11.5, textAlign: "center", marginTop: 16 }}>Device {fp.slice(0, 14)}… · 1 account per device · Fair play enforced</div>
 
-          {/* Ad slot — bottom of the lobby only (Emmanuel, 26 Nov 2026) */}
-          <AdSlot placement="lobby" />
+          {/* Bottom ad stack — 6 units (redistribution, Emmanuel, 2 Dec 2026) */}
+          <AdSlot placement="bottom" />
 
           {/* Bottom nav */}
           <nav className="bottom-nav" style={{ position: "fixed", left: 0, right: 0, bottom: 0, background: "rgba(46,16,101,.97)", borderTop: "1px solid rgba(255,255,255,.3)", display: "flex", justifyContent: "space-around", padding: "8px 4px 12px", zIndex: 50 }}>
