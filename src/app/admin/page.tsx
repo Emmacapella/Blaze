@@ -260,7 +260,7 @@ export default function AdminPage() {
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 12, marginTop: 10 }}>
                 <div><div style={label}>Pool total</div><div style={bigNum}>${overview.bootstrapPool.totalUsd.toFixed(2)}</div></div>
-                <div><div style={label}>Attributed to players</div><div style={bigNum}>${overview.bootstrapPool.attributedUsd.toFixed(2)}</div><div style={{ fontSize: 13, color: "#9A3412" }}>Drawn from the pool so far (tagged records)</div></div>
+                <div><div style={label}>Attributed to players</div><div style={bigNum}>${overview.bootstrapPool.attributedUsd.toFixed(2)}</div><div style={{ fontSize: 13, color: "#9A3412" }}>Drawn from the pool so far (bootstrap_pool_ledger)</div></div>
                 <div><div style={label}>Remaining</div><div style={bigNum}>${overview.bootstrapPool.remainingUsd.toFixed(2)}</div><div style={{ fontSize: 13, color: "#9A3412" }}>When this reaches zero, only real revenue remains</div></div>
               </div>
               <div style={{ fontSize: 13, color: "#7C2D12", marginTop: 8 }}>Launch seed money, kept strictly separate: it is NOT ad revenue, so the 45/10/45 split and the tournament fund never touch it. Top up or pause it in Settings.</div>

@@ -111,11 +111,14 @@ export async function GET(req: Request) {
   // into the revenue totals above or the tournament fund (the 45/10/45
   // split applies to ad revenue only).
   //
-  // BOOTSTRAP ATTRIBUTION QUERY — Part 8 attributes pool draws to users as
-  // tagged revenue_records rows: network = 'bootstrap' OR source_ref
-  // starting 'bootstrap:'. "Attributed" below is the settled_usd sum of
-  // those rows (pool capacity already drawn to users). Convention fixed
-  // with the Supervisor (3 Dec) so Part 8's tagging matches this query.
+  // BOOTSTRAP ATTRIBUTION QUERY — Part 8's final design (merged PR #111,
+  // migration-018): pool draws live ONLY in the dedicated table
+  // bootstrap_pool_ledger (amount_usd per draw), NEVER in revenue_records,
+  // so every revenue figure above stays purely ad revenue. "Attributed"
+  // below is the sum of all draw amounts. Until Emmanuel runs
+  // migration-018 the table does not exist; the query then errors, data
+  // is null and attributed reads 0 — the same graceful degradation
+  // Part 8's settlement uses.
   const { data: poolRow } = await svc
     .from("admin_settings")
     .select("value")
@@ -125,10 +128,9 @@ export async function GET(req: Request) {
   const poolTotalUsd = typeof poolRaw.total_usd === "number" ? poolRaw.total_usd : 50;
   const poolActive = typeof poolRaw.active === "boolean" ? poolRaw.active : true;
   const { data: bootstrapRows } = await svc
-    .from("revenue_records")
-    .select("settled_usd")
-    .or("network.eq.bootstrap,source_ref.like.bootstrap:%");
-  const poolAttributedUsd = (bootstrapRows ?? []).reduce((s, r) => s + Number(r.settled_usd || 0), 0);
+    .from("bootstrap_pool_ledger")
+    .select("amount_usd");
+  const poolAttributedUsd = (bootstrapRows ?? []).reduce((s, r) => s + Number(r.amount_usd || 0), 0);
   const bootstrapPool = {
     totalUsd: poolTotalUsd,
     attributedUsd: poolAttributedUsd,
