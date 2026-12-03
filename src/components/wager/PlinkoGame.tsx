@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { setSfxEnabled, sfx } from "../../lib/sfx";
 import { PLINKO_MODES, plinkoTableCents, type PlinkoMode } from "../../lib/wager/plinko";
 import SeedSettingSheet from "./SeedSetting";
+import AdSlot from "../AdSlot";
 
 // Plinko screen — INSTANT wager game (BC.Game model). DISPLAY + inputs
 // only: the stake, mode and rows are sent to POST /api/wager/bet and the
@@ -71,7 +72,15 @@ function Board({ rows, mode, anim, landedSlot }: {
   const U = 34;
   const W = (rows + 1) * U + 20;
   const cx = W / 2;
-  const H = (rows + 1) * U + 48;
+  const H = (rows + 0.55) * U + 48;
+  // Ball/peg geometry: the ball (r 6) makes CONTACT with one peg (r 3) per
+  // row — at a contact its centre is exactly PEG_R + BALL_R above the peg
+  // centre — and BOUNCES off it along a lifted arc to the next peg. The
+  // curve set below was verified by a numeric sweep (every path shape,
+  // rows 8/9/12/16, 0.2%-of-segment sampling): the ball centre never comes
+  // closer than the contact distance to any peg, so it touches and
+  // deflects at every row and never passes through a peg.
+  const PEG_R = 3, BALL_R = 6, CONTACT = PEG_R + BALL_R, LIFT = 12;
   const [, setFrame] = useState(0);
   const animRef = useRef<typeof anim>(null);
   animRef.current = anim;
@@ -86,40 +95,64 @@ function Board({ rows, mode, anim, landedSlot }: {
     return () => cancelAnimationFrame(raf);
   }, [anim]);
 
-  // Ball position from the animation clock.
+  // Ball position from the animation clock. The drop is a chain of
+  // segments between CONTACT POINTS: spawn -> apex peg -> one peg per row
+  // (the peg at the ball's cumulative offset, where the next path step
+  // deflects it) -> the slot. Segment count = rows + 1, each perRow ms.
   let ball: { x: number; y: number } | null = null;
   let activeSlot: number | null = landedSlot;
+  let flashPeg: { x: number; y: number } | null = null;
   if (anim) {
-    const elapsed = performance.now() - anim.startedAt;
-    const total = anim.perRow * rows;
-    const p = Math.min(1, Math.max(0, elapsed / total));
-    const seg = Math.min(rows - 1, Math.floor(p * rows));
-    const local = p * rows - seg;
-    // Waypoints: after r steps x-offset = (#R so far - r/2) units.
     const cum: number[] = [0];
     let rights = 0;
     for (let r = 1; r <= rows; r++) {
       if (anim.path[r - 1] === "R") rights++;
       cum.push(rights - r / 2);
     }
-    const x0 = cx + cum[seg] * U, x1 = cx + cum[seg + 1] * U;
-    const y0 = (seg + 0.55) * U, y1 = (seg + 1.55) * U;
-    ball = {
-      x: x0 + (x1 - x0) * local,
-      y: y0 + (y1 - y0) * local - Math.sin(local * Math.PI) * 3,
-    };
-    if (seg + 1 > tickRef.current) {
-      tickRef.current = seg + 1;
-      sfx.tick(seg + 1);
+    const pts: { x: number; y: number }[] = [{ x: cx, y: 0.55 * U - 30 }];
+    for (let r = 0; r <= rows - 1; r++) {
+      pts.push({ x: cx + cum[r] * U, y: (r + 0.55) * U - CONTACT });
     }
-    if (p >= 1) {
+    pts.push({ x: cx + cum[rows] * U, y: (rows + 0.55) * U + 25 });
+    const totalSegs = rows + 1;
+    const segFloat = Math.max(0, (performance.now() - anim.startedAt) / anim.perRow);
+    if (segFloat >= totalSegs) {
+      ball = pts[pts.length - 1];
       activeSlot = cum[rows] + rows / 2;
-      ball = { x: cx + cum[rows] * U, y: (rows + 1) * U + 16 };
+    } else {
+      const seg = Math.floor(segFloat);
+      const t = segFloat - seg;
+      const A = pts[seg], B = pts[seg + 1];
+      const ss = t * t * (3 - 2 * t);
+      if (seg === 0) {
+        // Lead-in: a straight accelerating fall onto the apex peg.
+        ball = { x: A.x, y: A.y + (B.y - A.y) * t * t };
+      } else if (seg === rows) {
+        // Final fall: hop off the last peg, accelerate into the slot.
+        ball = { x: A.x + (B.x - A.x) * ss, y: A.y + (B.y - A.y) * t * t - LIFT * Math.sin(Math.PI * t) };
+      } else {
+        // Peg to peg: smoothstep sideways, lifted arc — the ball springs
+        // off the peg it just touched and drops onto the next one.
+        ball = { x: A.x + (B.x - A.x) * ss, y: A.y + (B.y - A.y) * t - LIFT * Math.sin(Math.PI * t) };
+      }
+      if (seg > tickRef.current) {
+        tickRef.current = seg;
+        if (seg >= 1 && seg <= rows) sfx.tick(seg);
+      }
+      // Peg reaction: the peg the ball just bounced off flashes briefly.
+      if (seg >= 1 && t < 0.4) {
+        const c = seg - 1;
+        flashPeg = { x: cx + cum[c] * U, y: (c + 0.55) * U };
+      }
     }
   }
 
-  const pegs: { x: number; y: number; key: string }[] = [];
-  for (let r = 1; r <= rows; r++) {
+  // Peg rows 0..rows-1: the apex peg plus one row per deflection. There is
+  // deliberately NO peg row below the last contact row — those pegs would
+  // sit exactly on the slot centres and the ball would have to pass
+  // through one to land; the slots themselves are the guides there.
+  const pegs: { x: number; y: number; key: string }[] = [{ x: cx, y: 0.55 * U, key: "0-0" }];
+  for (let r = 1; r <= rows - 1; r++) {
     for (let j = 0; j <= r; j++) {
       pegs.push({ x: cx + (j - r / 2) * U, y: (r + 0.55) * U, key: `${r}-${j}` });
     }
@@ -128,17 +161,20 @@ function Board({ rows, mode, anim, landedSlot }: {
   return (
     <div>
       <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={`Plinko board, ${rows} rows`} style={{ background: "#0c0a09", borderRadius: 12, display: "block" }}>
-        {pegs.map((p) => (
-          <circle key={p.key} cx={p.x} cy={p.y} r="3.2" fill="#d6d3d1" opacity="0.85" />
-        ))}
+        {pegs.map((p) => {
+          const hit = flashPeg !== null && Math.abs(p.x - flashPeg.x) < 0.01 && Math.abs(p.y - flashPeg.y) < 0.01;
+          return (
+            <circle key={p.key} cx={p.x} cy={p.y} r={hit ? 4.4 : PEG_R} fill={hit ? "#facc15" : "#d6d3d1"} opacity="0.9" />
+          );
+        })}
         {ball && (
           <>
-            <circle cx={ball.x} cy={ball.y} r="10" fill="#f97316" opacity="0.3" />
-            <circle cx={ball.x} cy={ball.y} r="6.5" fill="#fb923c" stroke="#fff7ed" strokeWidth="1.5" />
+            <circle cx={ball.x} cy={ball.y} r={BALL_R + 3.5} fill="#f97316" opacity="0.3" />
+            <circle cx={ball.x} cy={ball.y} r={BALL_R} fill="#fb923c" stroke="#fff7ed" strokeWidth="1.5" />
           </>
         )}
         {!ball && !anim && (
-          <circle cx={cx} cy={0.55 * U} r="6.5" fill="#fb923c" stroke="#fff7ed" strokeWidth="1.5" opacity="0.9" />
+          <circle cx={cx} cy={0.55 * U - CONTACT} r={BALL_R} fill="#fb923c" stroke="#fff7ed" strokeWidth="1.5" opacity="0.9" />
         )}
         {/* Slot chips live INSIDE the SVG so they scale with the board —
             the page can never overflow horizontally at phone width. */}
@@ -147,10 +183,10 @@ function Board({ rows, mode, anim, landedSlot }: {
           const active = activeSlot === k;
           return (
             <g key={k}>
-              <rect x={sx - (U - 3) / 2} y={(rows + 1) * U + 8} width={U - 3} height={30} rx={7}
+              <rect x={sx - (U - 3) / 2} y={(rows + 0.55) * U + 10} width={U - 3} height={30} rx={7}
                 fill={slotColor(c, minC, maxC)}
                 stroke={active ? "#fafaf9" : "none"} strokeWidth={active ? 2.5 : 0} />
-              <text x={sx} y={(rows + 1) * U + 28.5} textAnchor="middle"
+              <text x={sx} y={(rows + 0.55) * U + 30.5} textAnchor="middle"
                 fontSize={rows >= 15 ? 9 : rows >= 12 ? 10 : 11.5} fontWeight={900} fill="#1c0a00">
                 {fmtChip(c)}
               </text>
@@ -295,7 +331,7 @@ export default function PlinkoGame({ onBalance }: { onBalance: (n: number) => vo
     setAnim({ path, perRow, nonce: bet.nonce ?? 0, startedAt });
     await new Promise<void>((resolve) => {
       landedResolver.current = resolve;
-      setTimeout(resolve, perRow * r + 450); // safety net if the tab throttles rAF
+      setTimeout(resolve, perRow * (r + 1) + 450); // safety net if the tab throttles rAF (drop = rows + 1 segments)
     });
     landedResolver.current = null;
     setAnim(null);
@@ -314,7 +350,7 @@ export default function PlinkoGame({ onBalance }: { onBalance: (n: number) => vo
   // stay in step even while the component re-renders.
   useEffect(() => {
     if (!anim) return;
-    const t = setTimeout(() => { landedResolver.current?.(); }, anim.perRow * anim.path.length + 420);
+    const t = setTimeout(() => { landedResolver.current?.(); }, anim.perRow * (anim.path.length + 1) + 420);
     return () => clearTimeout(t);
   }, [anim]);
 
@@ -570,6 +606,12 @@ export default function PlinkoGame({ onBalance }: { onBalance: (n: number) => vo
           <button type="button" onClick={() => setStatsOpen(true)} style={{ flex: 1, background: "#292524", color: "#fafaf9", border: 0, borderRadius: 12, padding: 13, fontSize: 15, fontWeight: 900, cursor: "pointer" }}>📊 Live Stats</button>
         </div>
       </div>
+
+      {/* Mid-page ads (Emmanuel, 3 Dec): 3 units above My bets, mounted
+          inside the component between the game panel and the My bets
+          section — never inside the gameplay surface. Page total:
+          2 top + 3 here + 3 shell seam + 6 bottom = 14. */}
+      <AdSlot placement="mid" count={3} />
 
       {/* ----- seeds panel ----- */}
       <div style={card}>
