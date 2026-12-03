@@ -751,6 +751,8 @@ export default function HashDiceGame({ onBalance }: { onBalance: (n: number) => 
       {/* ----- shared Seed Setting sheet (Part 34 component, as-is) ----- */}
       <SeedSettingSheet
         token={token}
+        game="hash_dice"
+        gameLabel="Hash Dice"
         open={seedOpen}
         onClose={() => setSeedOpen(false)}
         onRotated={() => { void loadSeeds(); }}
