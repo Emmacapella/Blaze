@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { createServiceSupabase } from "@/lib/supabase";
 import { dailyMarker, utcDateStr } from "@/lib/rewards";
@@ -17,6 +18,15 @@ export const dynamic = "force-dynamic";
 // ("daily:<UTC date>", see src/lib/rewards.ts dailyMarker/utcDateStr —
 // reused here, not re-derived). Flagged accounts are skipped.
 
+// Constant-time secret comparison (Security Review 3 Dec, L1) — a plain
+// !== leaks the secret byte-by-byte through response timing. Length is
+// checked first because timingSafeEqual throws on mismatched lengths.
+function cronSecretMatches(header: string, secret: string): boolean {
+  const a = Buffer.from(header);
+  const b = Buffer.from(`Bearer ${secret}`);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
 function yesterdayStr(today: string): string {
   const d = new Date(`${today}T00:00:00.000Z`);
   d.setUTCDate(d.getUTCDate() - 1);
@@ -30,7 +40,7 @@ async function handle(req: Request) {
     return NextResponse.json({ error: "not configured" }, { status: 503 });
   }
   const auth = req.headers.get("authorization") ?? "";
-  if (auth !== `Bearer ${secret}`) {
+  if (!cronSecretMatches(auth, secret)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
