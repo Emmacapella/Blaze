@@ -225,19 +225,39 @@ export default function MazeChasePage() {
     }
   }
 
+  // Positions are CENTRE-based: tile t's centre is coordinate t and the
+  // tile spans [t - 0.5, t + 0.5]. Converting a position to its tile must
+  // therefore be floor(p + 0.5) — a plain Math.floor is off by half a tile
+  // and let the centre cross ~0.14 into a wall tile before the probe saw
+  // the wall, after which the old stop-snap rounded the centre INTO the
+  // wall tile and the sprite came to rest inside the wall (Emmanuel's
+  // 3 Dec bug report). tileOf() is the only correct conversion.
+  function tileOf(p: number): number {
+    return Math.floor(p + 0.5);
+  }
+
   function stepEntity(e: Ent, dist: number, forGhost: boolean, eyes: boolean) {
     if (!e.dir) return;
     const d = DIRS[e.dir];
+    // Resting exactly on a tile centre with a wall ahead: stay put, so a
+    // sprite held against a wall rests still instead of creeping/snapping.
+    const cx = Math.round(e.x), cy = Math.round(e.y);
+    if (Math.abs(e.x - cx) < 0.001 && Math.abs(e.y - cy) < 0.001 && !passable(cx + d.x, cy + d.y, forGhost, eyes)) {
+      return;
+    }
     let remaining = dist;
     while (remaining > 0) {
       const step = Math.min(remaining, 0.04);
       const nx = e.x + d.x * step;
       const ny = e.y + d.y * step;
-      const probeX = Math.floor(nx + d.x * 0.36);
-      const probeY = Math.floor(ny + d.y * 0.36);
-      if (!passable(probeX, probeY, forGhost, eyes)) {
-        // Stop flush at the tile centre.
-        e.x = Math.round(e.x); e.y = Math.round(e.y);
+      const probeX = tileOf(nx + d.x * 0.36);
+      const probeY = tileOf(ny + d.y * 0.36);
+      // The centre itself must also never enter a blocked tile.
+      if (!passable(probeX, probeY, forGhost, eyes) || !passable(tileOf(nx), tileOf(ny), forGhost, eyes)) {
+        // Stop flush at the centre of the tile we are still in — snap
+        // ONLY the movement axis (the probe now fires before the centre
+        // crosses the tile boundary, so rounding stays in the corridor).
+        if (d.x !== 0) e.x = Math.round(e.x); else e.y = Math.round(e.y);
         return;
       }
       e.x = nx; e.y = ny;
