@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { setSfxEnabled, sfx } from "../../lib/sfx";
 import SeedSettingSheet from "./SeedSetting";
+import AdSlot from "../AdSlot";
 
 // Limbo screen (Part 25) — BC.Game layout, Blaze maths (3% edge).
 // DISPLAY ONLY: every roll is drawn and settled on the server inside
@@ -641,6 +642,11 @@ export default function LimboGame({ onBalance }: { onBalance: (n: number) => voi
           <div style={{ color: "#a8a29e", fontSize: 12, marginTop: 10 }}>Chance = 97 ÷ payout. Editing either field updates the other — and the bet panel.</div>
         </div>
       </div>
+
+      {/* ----- mid ads above My bets (Emmanuel, 3 Dec 2026): 3 units
+          between the game panel and My bets — never inside gameplay.
+          Page total: 2 top + these 3 + 3 shell mid + 6 bottom = 14. ----- */}
+      <AdSlot placement="mid" count={3} />
 
       {/* ----- my bets: last 20, 15 visible in a scroll box (BC.Game table) ----- */}
       <div style={card}>
