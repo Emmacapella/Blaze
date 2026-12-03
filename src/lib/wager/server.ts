@@ -430,33 +430,58 @@ function coinFlipLiveOf(bet: BetRow): CoinFlipLive | null {
  * live state is written back onto the still-placed bet row.
  */
 export async function stepCoinFlip(svc: SupabaseClient, bet: BetRow, choice: CoinSide, settings: WagerSettings): Promise<BetRow> {
-  if (bet.state !== "placed" || bet.game !== "coin_flip") return bet;
-  if (bet.seed_id == null || bet.client_seed == null || bet.nonce == null) return bet;
-  const { data: seedRow } = await svc.from("user_seeds").select("server_seed").eq("id", bet.seed_id).maybeSingle();
-  if (!seedRow) throw new Error("seed missing");
-  const live = coinFlipLiveOf(bet);
-  const flips: FlipRecord[] = live?.flips ?? [];
-  const series = live?.series ?? 0;
-  const round = flips.length;
-  const side = flipFor(seedRow.server_seed as string, bet.client_seed, bet.nonce, round);
-  const record: FlipRecord = { round, choice, side, correct: side === choice };
-  const allFlips = [...flips, record];
-  if (!record.correct) {
-    return settle(svc, bet.id, "busted", 0, {
-      series, multiplierCents: seriesMultiplierCents(series), flips: allFlips, cashedOut: false, reason: "wrong_guess",
-    });
+  // Optimistic concurrency (Security & Correctness Review M2): the placed-
+  // state write carries a version counter inside result and only lands where
+  // the stored version still equals the version read (result->>'v'). Two
+  // parallel steps therefore can't overwrite each other — the loser re-reads
+  // the bet and retries its flip against the fresh state (the flip for a
+  // round is seed-derived, so a retry can never double-pay or re-roll).
+  // Settles go through the atomic settle_bet RPC and are unaffected.
+  // (An advisory lock was the alternative; it can't span the separate
+  // PostgREST calls this writer makes, so the version counter is the fit.
+  // Hi-Lo mirrors this pattern in its C2 delivery.)
+  let current = bet;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (current.state !== "placed" || current.game !== "coin_flip") return current;
+    if (current.seed_id == null || current.client_seed == null || current.nonce == null) return current;
+    const { data: seedRow } = await svc.from("user_seeds").select("server_seed").eq("id", current.seed_id).maybeSingle();
+    if (!seedRow) throw new Error("seed missing");
+    const live = coinFlipLiveOf(current);
+    const readV = typeof live?.v === "number" ? live.v : 0;
+    const flips: FlipRecord[] = live?.flips ?? [];
+    const series = live?.series ?? 0;
+    const round = flips.length;
+    const side = flipFor(seedRow.server_seed as string, current.client_seed, current.nonce, round);
+    const record: FlipRecord = { round, choice, side, correct: side === choice };
+    const allFlips = [...flips, record];
+    if (!record.correct) {
+      return settle(svc, current.id, "busted", 0, {
+        series, multiplierCents: seriesMultiplierCents(series), flips: allFlips, cashedOut: false, reason: "wrong_guess",
+      });
+    }
+    const nextState = liveState(series + 1, allFlips, current.stake_points, settings.maxPayoutPoints);
+    if (nextState.cashoutPoints >= settings.maxPayoutPoints) {
+      return settle(svc, current.id, "cashed_out", settings.maxPayoutPoints, {
+        series: nextState.series, multiplierCents: nextState.multiplierCents, flips: allFlips, cashedOut: true, reason: "cap",
+      });
+    }
+    const next = { ...nextState, v: readV + 1 };
+    let query = svc.from("bets")
+      .update({ result: next as unknown as Record<string, unknown> })
+      .eq("id", current.id).eq("state", "placed");
+    // Legacy rows (and fresh bets) have no stored version: their extracted
+    // version is NULL, matched with IS NULL rather than eq 0.
+    query = readV > 0 ? query.eq("result->>v", String(readV)) : query.is("result->>v", null);
+    const { data, error } = await query.select("*").maybeSingle();
+    if (error) throw new Error(error.message);
+    if (data) return data as BetRow;
+    // Lost the race — another step wrote (or settled) first. Re-read and
+    // retry against the fresh state; never overwrite it with our stale one.
+    const { data: fresh } = await svc.from("bets").select("*").eq("id", current.id).maybeSingle();
+    if (!fresh) return current;
+    current = fresh as BetRow;
   }
-  const next = liveState(series + 1, allFlips, bet.stake_points, settings.maxPayoutPoints);
-  if (next.cashoutPoints >= settings.maxPayoutPoints) {
-    return settle(svc, bet.id, "cashed_out", settings.maxPayoutPoints, {
-      series: next.series, multiplierCents: next.multiplierCents, flips: allFlips, cashedOut: true, reason: "cap",
-    });
-  }
-  const { data, error } = await svc.from("bets")
-    .update({ result: next as unknown as Record<string, unknown> })
-    .eq("id", bet.id).eq("state", "placed").select("*").maybeSingle();
-  if (error) throw new Error(error.message);
-  return (data as BetRow | null) ?? { ...bet, result: next as unknown as Record<string, unknown> };
+  return current;
 }
 
 /**
