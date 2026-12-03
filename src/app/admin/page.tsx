@@ -23,6 +23,7 @@ type Overview = {
     balanceUsd: number; weekPoolUsd: number; weekPoolSource: string;
     weekStart: string; weekEnd: string;
   };
+  bootstrapPool: { totalUsd: number; drawnUsd: number; outstandingUsd: number; remainingUsd: number; active: boolean; configured: boolean };
 };
 type Payout = {
   id: string; userId: string;
@@ -170,6 +171,10 @@ export default function AdminPage() {
     const f = (settings?.tournament_fund ?? { player_pct: 45, tournament_pct: 10, margin_pct: 45 }) as Record<string, number>;
     setSetting("tournament_fund", { ...f, [field]: value });
   }
+  function bootstrapField(field: string, value: unknown) {
+    const b = (settings?.bootstrap_pool ?? { total_usd: 50, active: true }) as Record<string, unknown>;
+    setSetting("bootstrap_pool", { ...b, [field]: value });
+  }
 
   async function saveSettings() {
     let bundles: unknown;
@@ -247,6 +252,18 @@ export default function AdminPage() {
                 <div><div style={label}>Prizes paid out</div><div style={bigNum}>${overview.tournamentFund.prizesPaidUsd.toFixed(2)}</div><div style={{ fontSize: 13, color: "#9A3412" }}>{overview.tournamentFund.prizesPaidPoints.toLocaleString()} points credited as tournament prizes</div></div>
               </div>
               <div style={{ fontSize: 13, color: "#7C2D12", marginTop: 8 }}>The fund only grows from revenue that has actually settled. Winner USDT prizes are credited as points and paid through the normal payout queue below — no separate rails.</div>
+            </div>
+            <div style={{ ...card, marginTop: 12 }}>
+              <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
+                <div style={label}>🚀 Bootstrap pool</div>
+                <div style={{ fontSize: 12, fontWeight: 800, color: overview.bootstrapPool.active ? "#15803D" : "#B91C1C" }}>{overview.bootstrapPool.active ? "● ACTIVE" : "● PAUSED"}{overview.bootstrapPool.configured ? "" : " (defaults — not yet saved in settings)"}</div>
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 12, marginTop: 10 }}>
+                <div><div style={label}>Pool total</div><div style={bigNum}>${overview.bootstrapPool.totalUsd.toFixed(2)}</div></div>
+                <div><div style={label}>Outstanding advances</div><div style={bigNum}>${overview.bootstrapPool.outstandingUsd.toFixed(2)}</div><div style={{ fontSize: 13, color: "#9A3412" }}>Drawn ${overview.bootstrapPool.drawnUsd.toFixed(2)} all-time, repaid per user as their recorded revenue lands</div></div>
+                <div><div style={label}>Remaining</div><div style={bigNum}>${overview.bootstrapPool.remainingUsd.toFixed(2)}</div><div style={{ fontSize: 13, color: "#9A3412" }}>Pool total minus outstanding advances</div></div>
+              </div>
+              <div style={{ fontSize: 13, color: "#7C2D12", marginTop: 8 }}>A revolving float: it advances players revenue they've generated before it's recorded, and recorded revenue repays the advance first. Kept strictly separate from ad-revenue accounting — the 45/10/45 split and the tournament fund never touch it. Top up or pause it in Settings.</div>
             </div>
           </section>
         )}
@@ -436,6 +453,21 @@ export default function AdminPage() {
                 })}
               </div>
               {(() => { const f = (settings.tournament_fund ?? { player_pct: 45, tournament_pct: 10, margin_pct: 45 }) as Record<string, number>; const sum = (f.player_pct ?? 0) + (f.tournament_pct ?? 0) + (f.margin_pct ?? 0); return <div style={{ fontSize: 12, color: sum === 100 ? "#9A3412" : "#B91C1C", fontWeight: sum === 100 ? 400 : 700, marginTop: 4 }}>Total: {sum}% — the three must sum to exactly 100 or the server rejects the save. The tournament slice accrues only from settled revenue and funds the weekly pool shown on the Overview tab.</div>; })()}
+            </div>
+            <div>
+              <div style={label}>Bootstrap pool — launch seed (kept separate from ad revenue)</div>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 6, alignItems: "center" }}>
+                <label style={{ fontSize: 13, color: "#7C2D12", fontWeight: 600 }}>Total (USD)
+                  <input style={{ ...input, width: 130, marginLeft: 6 }} type="number" min={0} step="0.01" value={((settings.bootstrap_pool ?? { total_usd: 50 }) as Record<string, number>).total_usd ?? 50} onChange={(e) => bootstrapField("total_usd", Number(e.target.value))} />
+                </label>
+                <label style={{ fontSize: 13, color: "#7C2D12", fontWeight: 600 }}>State
+                  <select style={{ ...input, width: 130, marginLeft: 6 }} value={(((settings.bootstrap_pool ?? { active: true }) as Record<string, unknown>).active === false) ? "off" : "on"} onChange={(e) => bootstrapField("active", e.target.value === "on")}>
+                    <option value="on">Active</option>
+                    <option value="off">Paused</option>
+                  </select>
+                </label>
+              </div>
+              <div style={{ fontSize: 12, color: "#9A3412", marginTop: 4 }}>Raising the total is a top-up — deliberate only, the pool never refills itself. Pausing stops new advances; advances already made stay outstanding until repaid by recorded revenue.</div>
             </div>
             <div>
               <div style={label}>Data bundles (JSON — network, gb, points, validity)</div>
