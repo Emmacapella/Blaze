@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { setSfxEnabled, sfx } from "../../lib/sfx";
 import { PLINKO_MODES, plinkoTableCents, type PlinkoMode } from "../../lib/wager/plinko";
 import SeedSettingSheet from "./SeedSetting";
+import AdSlot from "../AdSlot";
 
 // Plinko screen — INSTANT wager game (BC.Game model). DISPLAY + inputs
 // only: the stake, mode and rows are sent to POST /api/wager/bet and the
@@ -570,6 +571,12 @@ export default function PlinkoGame({ onBalance }: { onBalance: (n: number) => vo
           <button type="button" onClick={() => setStatsOpen(true)} style={{ flex: 1, background: "#292524", color: "#fafaf9", border: 0, borderRadius: 12, padding: 13, fontSize: 15, fontWeight: 900, cursor: "pointer" }}>📊 Live Stats</button>
         </div>
       </div>
+
+      {/* Mid-page ads (Emmanuel, 3 Dec): 3 units above My bets, mounted
+          inside the component between the game panel and the My bets
+          section — never inside the gameplay surface. Page total:
+          2 top + 3 here + 3 shell seam + 6 bottom = 14. */}
+      <AdSlot placement="mid" count={3} />
 
       {/* ----- seeds panel ----- */}
       <div style={card}>
