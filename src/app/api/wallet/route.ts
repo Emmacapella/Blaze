@@ -66,7 +66,7 @@ export async function GET(req: Request) {
   const auth = req.headers.get("authorization") ?? "";
   const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
   const svc = createServiceSupabase();
-  if (!svc) return NextResponse.json({ error: "Not configured" }, { status: 503 });
+  if (!svc) return NextResponse.json({ error: "Wallet is unavailable right now — please try again later." }, { status: 503 });
   const user = await userFromToken(svc, token);
   if (!user) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
 
