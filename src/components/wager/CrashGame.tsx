@@ -204,8 +204,11 @@ function StageDisplay({ round, flash, topCrash, clock, labels }: {
         {phase === "flying" && `🚀 Round #${round?.number} is flying…`}
         {phase === "crashed" && `💥 Round #${round?.number} crashed at ${mult.toFixed(2)}×`}
       </div>
-      <div style={{ color: "#a8a29e", fontSize: 11, marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-        Round #{round?.number} fairness hash: <code>{round?.serverSeedHash ? `${round.serverSeedHash.slice(0, 28)}…` : "…"}</code>
+      <div style={{ color: "#a8a29e", fontSize: 11, marginTop: 2, display: "flex", alignItems: "center", gap: 8 }}>
+        <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+          Round #{round?.number} fairness hash: <code>{round?.serverSeedHash ? `${round.serverSeedHash.slice(0, 28)}…` : "…"}</code>
+        </span>
+        <a href="/verify" style={{ color: "#facc15", fontWeight: 800, textDecoration: "underline", flexShrink: 0 }}>Verify your bet</a>
       </div>
     </>
   );
@@ -270,6 +273,7 @@ function FairnessContent() {
             published would break the SHA-256 check, and the crash point follows from the seed by the public formula —
             there is nothing left to adjust. That is what &quot;provably fair&quot; means here: don&apos;t trust us, verify.
           </p>
+          <a href="/verify" style={{ justifySelf: "start", background: "#facc15", color: "#1c0a00", fontWeight: 900, padding: "10px 18px", borderRadius: 11, textDecoration: "none" }}>Verify your bet →</a>
         </div>
   );
 }
