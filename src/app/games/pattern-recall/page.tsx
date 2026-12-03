@@ -10,9 +10,9 @@ import GameLeaderboard from "@/components/GameLeaderboard";
 // plays a little faster, tones with a sound toggle, ONE mistake ends the run.
 // Scoring (prototype): +10 per step in every sequence you finish, so clearing
 // level L adds 10 × L score. The page sends ONLY that final score to the
-// server; the server decides the tokens (10 score = 1 token). Tokens
-// convert to points automatically after the 7-day hold, as settled ad
-// revenue approves them (backend approvalCapacity).
+// server; the server decides the tokens (100 score = 1 token,
+// src/lib/games.ts tokenDivisor, capped per play server-side). Tokens
+// convert to points automatically once approved.
 
 const PADS = [
   { name: "Orange", hex: "#ff6a00", shadow: "#9c3f00", freq: 329.63, glyph: "●" },
@@ -35,6 +35,17 @@ interface SaveState {
 /** Prototype best was a count of completed sequences; convert it to score. */
 function scoreFromCompleted(n: number): number {
   return 5 * n * (n + 1); // sum of 10×L for L = 1..n
+}
+
+/** Turn raw save failures into lines a player understands. Server messages
+ *  written for players ("Too fast — finish a real round first", "Account
+ *  flagged for review") pass through unchanged. */
+function humanSaveError(raw: string): string {
+  if (/failed to fetch|networkerror|load failed/i.test(raw)) return "No connection — this score wasn't saved. Check your internet and play again.";
+  if (/not configured/i.test(raw)) return "Saving is unavailable right now — please try again later.";
+  if (/not signed in/i.test(raw)) return "Your session has expired — sign in again to save your scores.";
+  if (/could not save|could not credit|invalid request|unknown game|score out of range|profile not found/i.test(raw)) return "Something went wrong saving this score — please play again.";
+  return raw;
 }
 
 export default function PatternRecallPage() {
@@ -258,7 +269,7 @@ export default function PatternRecallPage() {
       setSave({ status: "saved", tokens: d.tokensAwarded ?? d.pointsAwarded });
       if (d.totals) setBalance(d.totals.available + d.totals.pending);
     } catch (e) {
-      setSave({ status: "error", message: e instanceof Error ? e.message : "Could not save" });
+      setSave({ status: "error", message: humanSaveError(e instanceof Error ? e.message : "Could not save") });
     }
   }
 
@@ -284,9 +295,19 @@ export default function PatternRecallPage() {
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         <a href="/account" aria-label="Back to the game lobby" style={{ color: "#fb923c", fontWeight: 800, textDecoration: "none" }}>← Lobby</a>
         <div style={{ fontWeight: 800 }}>🔥 BLAZE</div>
-        <div style={{ background: "#1c1917", border: "1px solid #44403c", borderRadius: 999, padding: "6px 12px", fontWeight: 800, color: "#fb923c", fontSize: 13.5 }}>
-          {balance === null ? "🪙 —" : `🪙 ${balance} pts`}
-        </div>
+        {balance !== null ? (
+          <div style={{ background: "#1c1917", border: "1px solid #44403c", borderRadius: 999, padding: "6px 12px", fontWeight: 800, color: "#fb923c", fontSize: 13.5 }}>
+            🪙 {balance} pts
+          </div>
+        ) : signedIn ? (
+          <div style={{ background: "#1c1917", border: "1px solid #44403c", borderRadius: 999, padding: "6px 12px", fontWeight: 800, color: "#fb923c", fontSize: 13.5 }}>
+            🪙 …
+          </div>
+        ) : (
+          <a href="/account" aria-label="Sign in to see your points balance" style={{ background: "#1c1917", border: "1px solid #44403c", borderRadius: 999, padding: "6px 12px", fontWeight: 800, color: "#fb923c", fontSize: 13.5, textDecoration: "none" }}>
+            Sign in
+          </a>
+        )}
       </div>
 
       <AdSlot placement="top" />
@@ -294,7 +315,7 @@ export default function PatternRecallPage() {
       <div style={{ textAlign: "center", marginTop: 18 }}>
         <div style={{ fontSize: 40 }}>🧠</div>
         <h1 style={{ margin: "4px 0", fontSize: 30 }}>Pattern Recall</h1>
-        <p style={{ color: "#d6d3d1", margin: 0 }}>Watch the pads light up, then tap the pattern back. Every level adds one step. 10 score = 1 token.</p>
+        <p style={{ color: "#d6d3d1", margin: 0 }}>Watch the pads light up, then tap the pattern back. Every level adds one step. 100 score = 1 token.</p>
       </div>
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 16 }}>
@@ -379,7 +400,7 @@ export default function PatternRecallPage() {
               </>
             )}
             {save.status === "guest" && <span style={{ color: "#facc15" }}>You played as a guest, so this score wasn't banked. <a href="/account" style={{ color: "#fb923c", fontWeight: 800 }}>Sign in</a> to earn tokens.</span>}
-            {save.status === "error" && <span style={{ color: "#f87171" }}>Score couldn't be saved: {save.message}</span>}
+            {save.status === "error" && <span style={{ color: "#f87171" }}>⚠️ {save.message}</span>}
           </div>
           <div style={{ display: "flex", gap: 10, justifyContent: "center", marginTop: 18, flexWrap: "wrap", alignItems: "center" }}>
             <button onClick={start} aria-label="Play again — start a new run" style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, padding: "12px 26px", borderRadius: 11, cursor: "pointer" }}>Play again</button>
