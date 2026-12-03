@@ -1,6 +1,9 @@
 import PublicShell from "@/components/PublicShell";
 
-export const metadata = { title: "Terms of Use — Blaze" };
+export const metadata = {
+  title: "Terms of Use — Blaze",
+  description: "The rules of playing on Blaze: who can play, one account per device, how tokens and points work, payouts, and fair play.",
+};
 
 const SECTIONS: [string, string[]][] = [
   ["1. Who can play", [

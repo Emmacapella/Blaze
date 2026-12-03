@@ -12,7 +12,7 @@ export default function PublicShell({ kicker, title, children }: { kicker: strin
         .pub-wrap{width:min(860px,94vw);margin:0 auto;padding:26px 0 10px}
         .pub-nav{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:26px}
         .pub-links{display:flex;gap:16px;flex-wrap:wrap;font-size:13.5px;font-weight:700}
-        .pub-links a{color:#EDE9FE;text-decoration:none}
+        .pub-links a{color:#EDE9FE;text-decoration:none;padding:9px 2px}
         .pub-card{background:linear-gradient(165deg,rgba(255,255,255,.15),rgba(255,255,255,.05));border:1px solid rgba(255,255,255,.32);border-radius:18px;padding:20px;margin-top:16px}
         .pub-card h2{font-size:19px;margin:0 0 8px}
         .pub-card p,.pub-card li{color:#F1EFFF;font-size:15px;line-height:1.65}
