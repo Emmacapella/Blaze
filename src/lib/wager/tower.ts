@@ -129,9 +129,14 @@ export type TowerLive = {
   multiplierCents: number;
   cashoutPoints: number;
   picks: TowerPick[];
+  /** Optimistic-concurrency version of the stored live state (Security &
+   *  Correctness Review M2): every step write increments it and is guarded
+   *  on the version the writer read, so parallel steps cannot overwrite
+   *  each other. Rows stored before this field existed read as v = 0. */
+  v: number;
 };
 
-export function liveState(cleared: number, picks: TowerPick[], stake: number, maxPayout: number, diff: TowerDifficulty): TowerLive {
+export function liveState(cleared: number, picks: TowerPick[], stake: number, maxPayout: number, diff: TowerDifficulty, v = 0): TowerLive {
   const mc = multiplierCents(cleared, diff);
   const s = TOWER_DIFFICULTIES[diff];
   return {
@@ -139,5 +144,6 @@ export function liveState(cleared: number, picks: TowerPick[], stake: number, ma
     multiplierCents: mc,
     cashoutPoints: cleared >= 1 ? Math.min(maxPayout, Math.floor((stake * mc) / 100)) : 0,
     picks,
+    v,
   };
 }
