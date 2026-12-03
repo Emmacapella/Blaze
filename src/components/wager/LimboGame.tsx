@@ -696,7 +696,7 @@ export default function LimboGame({ onBalance }: { onBalance: (n: number) => voi
         </span>
         <span aria-hidden="true" style={{ fontSize: 18, color: "#a8a29e" }}>›</span>
       </button>
-      <SeedSettingSheet token={token} open={seedOpen} onClose={() => setSeedOpen(false)} onRotated={() => { void loadHistory(); }} />
+      <SeedSettingSheet token={token} game="limbo" gameLabel="Limbo" open={seedOpen} onClose={() => setSeedOpen(false)} onRotated={() => { void loadHistory(); }} />
 
       {/* ----- settings sheet ----- */}
       {sheet && (
