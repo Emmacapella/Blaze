@@ -70,22 +70,40 @@ export async function tokensSummary(svc: SupabaseClient, userId: string) {
  * approved at face, credited = 45% x 2,000 = 900 points; the whole 3,000
  * still convert (see settleTokens), the excess simply adds no credit —
  * tokens can never be paid faster than the revenue that backs them.
+ *
+ * BOOTSTRAP POOL (Emmanuel, 3 Dec 2026; migration-018): a $50 seed pool
+ * in admin_settings 'bootstrap_pool' backs settlement before real
+ * revenue ramps. Draws a user has been granted live in
+ * bootstrap_pool_ledger — NEVER in revenue_records — so settledUsd here
+ * stays AD REVENUE ONLY, byte-for-byte, for every reader (admin totals,
+ * the tournament fund's accrual, this function's own settledUsd field).
+ * Capacity is computed on effectiveUsd = settledUsd + poolAttributedUsd:
+ * the same face-value approval and 45% credit, over the wider backing.
+ * A user with no pool attribution gets exactly the pre-pool figures.
  */
 export async function approvalCapacity(svc: SupabaseClient, userId: string) {
   const { data: rev } = await svc.from("revenue_records").select("settled_usd").eq("user_id", userId);
   const settledUsd = (rev ?? []).reduce((sum, r) => sum + Number(r.settled_usd || 0), 0);
+  // Pool attribution already granted to this user (seed money, not ad
+  // revenue). A missing ledger table — migration-018 not run yet —
+  // reads as zero, so capacity degrades to pure revenue mode.
+  const { data: poolRows } = await svc.from("bootstrap_pool_ledger").select("amount_usd").eq("user_id", userId);
+  const poolAttributedUsd = (poolRows ?? []).reduce((sum, r) => sum + Number(r.amount_usd || 0), 0);
+  const effectiveUsd = settledUsd + poolAttributedUsd;
   const { data: conv } = await svc.from("admin_settings").select("value").eq("key", "conversion").maybeSingle();
   const usdt = typeof conv?.value?.usdt === "number" ? conv.value.usdt : 0.5;
   const pts = typeof conv?.value?.points === "number" ? conv.value.points : 1000;
   const usdtPerPoint = usdt / pts;
-  const approvableTokens = usdtPerPoint > 0 ? Math.floor(settledUsd / usdtPerPoint) : 0;
-  const creditablePoints = usdtPerPoint > 0 ? Math.floor((settledUsd * 0.45) / usdtPerPoint) : 0;
+  const approvableTokens = usdtPerPoint > 0 ? Math.floor(effectiveUsd / usdtPerPoint) : 0;
+  const creditablePoints = usdtPerPoint > 0 ? Math.floor((effectiveUsd * 0.45) / usdtPerPoint) : 0;
   const { data: creditedRows } = await svc
     .from("points_ledger").select("amount")
     .eq("user_id", userId).like("source_ref", "token:%");
   const creditedPoints = (creditedRows ?? []).reduce((sum, r) => sum + Number(r.amount || 0), 0);
   return {
     settledUsd,
+    poolAttributedUsd,
+    effectiveUsd,
     usdtPerPoint,
     approvableTokens,
     creditablePoints,
@@ -105,6 +123,11 @@ export async function approvalCapacity(svc: SupabaseClient, userId: string) {
  * 3,000 tokens against $1 of revenue converts in full and credits
  * exactly 900 points. Idempotent via the unique points
  * source_ref "token:<id>".
+ *
+ * In revenue mode the backing base includes bootstrap-pool attribution
+ * (see the draw in the revenue branch below and approvalCapacity): a
+ * batch whose face exceeds the user's ad-revenue backing draws the
+ * shortfall from the seed pool first, then settles by the same rules.
  */
 export type TokenSettlement = {
   mode: "timed_auto" | "revenue";
@@ -157,9 +180,6 @@ export async function settleTokens(svc: SupabaseClient, userId: string) {
     }
     return;
   }
-  const cap = await approvalCapacity(svc, userId);
-  // No settled revenue at all -> nothing is approved, nothing converts.
-  if (cap.settledUsd <= 0) return;
   const { data: due } = await svc
     .from("tokens_ledger")
     .select("id, kind, amount")
@@ -167,6 +187,40 @@ export async function settleTokens(svc: SupabaseClient, userId: string) {
     .eq("status", "pending")
     .lte("available_at", new Date().toISOString())
     .order("created_at", { ascending: true });
+  if (!due || due.length === 0) return;
+  let cap = await approvalCapacity(svc, userId);
+  // BOOTSTRAP POOL draw (migration-018): if this batch's face value is
+  // not fully backed by the user's effective backing (settled ad revenue
+  // + earlier pool attribution, net of the face of tokens they already
+  // converted), ask the pool to cover the shortfall BEFORE capacity is
+  // finalised — attribution happens here, at settlement time, in
+  // proportion to the face value of the tokens being settled. The draw
+  // is serialised inside draw_bootstrap_pool (one global advisory lock:
+  // the sum attributed across all users can never exceed the pool's
+  // total_usd; a per-batch unique ref stops a concurrent settle of this
+  // same user double-attributing one batch). ANY failure — pool
+  // inactive, pool exhausted, migration not run yet — grants 0 and
+  // settlement continues as pure revenue mode: no cliff, no error.
+  const batchFaceUsd = due.reduce((s, r) => s + Number(r.amount || 0), 0) * cap.usdtPerPoint;
+  const { converted } = await tokensSummary(svc, userId);
+  const convertedFaceUsd = converted * cap.usdtPerPoint;
+  const availableBackingUsd = Math.max(0, cap.effectiveUsd - convertedFaceUsd);
+  const shortfallUsd = Math.round((batchFaceUsd - availableBackingUsd) * 10000) / 10000;
+  if (shortfallUsd > 0) {
+    let granted = 0;
+    try {
+      const { data: g, error: rpcErr } = await svc.rpc("draw_bootstrap_pool", {
+        p_user: userId, p_amount: shortfallUsd, p_ref: `settle:${due[0].id}`,
+      });
+      const gv = typeof g === "number" ? g : typeof g === "string" ? Number(g) : 0;
+      if (!rpcErr && Number.isFinite(gv) && gv > 0) granted = gv;
+    } catch { granted = 0; }
+    if (granted > 0) cap = await approvalCapacity(svc, userId);
+  }
+  // No backing at all — no settled ad revenue and the pool granted
+  // nothing -> nothing is approved, nothing converts. Exactly the
+  // pre-pool revenue-mode rule.
+  if (cap.effectiveUsd <= 0) return;
   let remainingCredit = cap.remainingCreditPoints;
   for (const row of due ?? []) {
     const credit = Math.max(0, Math.min(Math.floor(row.amount * 0.45), remainingCredit));

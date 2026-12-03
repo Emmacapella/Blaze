@@ -31,6 +31,7 @@ const SETTINGS_WHITELIST = [
   "tournament_pool_usdt",
   "tournament_fund",
   "circuit_breaker",
+  "bootstrap_pool",
 ] as const;
 
 type WhitelistKey = (typeof SETTINGS_WHITELIST)[number];
@@ -81,6 +82,16 @@ function validateValue(key: WhitelistKey, v: unknown): string | null {
       }
       const sum = (f.player_pct as number) + (f.tournament_pct as number) + (f.margin_pct as number);
       if (Math.abs(sum - 100) > 0.001) return `tournament_fund percentages must sum to 100 (got ${sum})`;
+      return null;
+    }
+    case "bootstrap_pool": {
+      // The seed pool (migration-018): {total_usd, active}. total_usd is
+      // the HARD lifetime cap on pool attribution — raising it is the
+      // only top-up, and it is always manual, here or in SQL.
+      if (!v || typeof v !== "object" || Array.isArray(v)) return "bootstrap_pool must be an object {total_usd, active}";
+      const b = v as Record<string, unknown>;
+      if (!isNum(b.total_usd) || b.total_usd < 0) return "bootstrap_pool.total_usd must be a number >= 0";
+      if (typeof b.active !== "boolean") return "bootstrap_pool.active must be a boolean";
       return null;
     }
     case "circuit_breaker": {
