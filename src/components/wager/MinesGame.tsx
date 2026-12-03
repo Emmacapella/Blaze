@@ -137,6 +137,15 @@ export default function MinesGame({ onBalance }: { onBalance: (n: number) => voi
   useEffect(() => { try { localStorage.setItem("blaze-hotkeys", hotkeysOn ? "on" : "off"); } catch { /* private mode */ } }, [hotkeysOn]);
 
   const [busy, setBusy] = useState(false);
+  // Instant Bet (Emmanuel, 30 Nov 2026): shared blaze-instant preference
+  // (same key as Limbo — one preference follows the player across games).
+  // ON skips ONLY client animation/waits: the strip jumps instead of
+  // smooth-scrolling and the auto loop's pacing waits drop to zero. Every
+  // outcome is computed server-side at placement, so instant changes
+  // nothing about the game itself — each step settles the moment the
+  // server answers, with only a subtle in-flight pulse on the board.
+  const [instantOn, setInstantOn] = useState(() => { try { return localStorage.getItem("blaze-instant") === "on"; } catch { return false; } });
+  useEffect(() => { try { localStorage.setItem("blaze-instant", instantOn ? "on" : "off"); } catch { /* private mode */ } }, [instantOn]);
   const [error, setError] = useState("");
   const [openBet, setOpenBet] = useState<string | null>(null);
   const [verifyOut, setVerifyOut] = useState<Record<string, string>>({});
@@ -171,7 +180,7 @@ export default function MinesGame({ onBalance }: { onBalance: (n: number) => voi
   // Keep the multiplier strip's upcoming-tile card in view as picks land.
   useEffect(() => {
     const el = stripRef.current?.querySelector('[data-upcoming="true"]');
-    if (el && "scrollIntoView" in el) (el as HTMLElement).scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
+    if (el && "scrollIntoView" in el) (el as HTMLElement).scrollIntoView({ inline: "center", block: "nearest", behavior: instantOn ? "auto" : "smooth" });
   });
 
   useEffect(() => { setToken(localStorage.getItem("blaze_token")); }, []);
@@ -273,7 +282,7 @@ export default function MinesGame({ onBalance }: { onBalance: (n: number) => voi
       // Replay the pattern in order; stop at a mine or at pattern end.
       for (const tile of pattern) {
         if (!autoRun.current || bet.state !== "placed") break;
-        await new Promise((r) => setTimeout(r, 320));
+        await new Promise((r) => setTimeout(r, instantOn ? 0 : 320));
         const out = await stepTile(bet.id, tile);
         if (!out.ok || !out.bet) { bet = bet; break; }
         bet = out.bet;
@@ -300,7 +309,7 @@ export default function MinesGame({ onBalance }: { onBalance: (n: number) => voi
       const sl = Number(autoCfg.stopLoss);
       if (autoCfg.stopLoss.trim() && Number.isFinite(sl) && sl > 0 && -profit >= sl) { stopAuto(`Stopped — session loss reached ${-profit} pts (stop-on-loss ${sl}).`); break; }
       void loadHistory();
-      await new Promise((r) => setTimeout(r, 450));
+      await new Promise((r) => setTimeout(r, instantOn ? 0 : 450));
     }
     void loadHistory(); void loadSeeds();
   }
@@ -390,7 +399,7 @@ export default function MinesGame({ onBalance }: { onBalance: (n: number) => voi
   }
 
   const board = (
-    <div className="mines-board" role="grid" aria-label="Mines board">
+    <div className={instantOn && busy ? "mines-board mines-inst-pulse" : "mines-board"} role="grid" aria-label="Mines board">
       {Array.from({ length: 25 }, (_, i) => {
         const st = tileState(i);
         const isRevealedSafeDim = !!settledBoard && st === "gem" && !(settledBoard.result?.picks ?? []).includes(i);
@@ -498,6 +507,8 @@ export default function MinesGame({ onBalance }: { onBalance: (n: number) => voi
         .mines-board{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;width:100%}
         @media(min-width:900px){.mines-grid{grid-template-columns:320px minmax(0,1fr)}.mines-stage{order:0}.mines-board{gap:8px}}
         .mines-my-bets{max-height:937px}
+        @keyframes minesInstPulse{from{opacity:1}to{opacity:.55}}
+        .mines-inst-pulse{animation:minesInstPulse .45s ease-in-out infinite alternate}
       `}</style>
 
       <div className="mines-grid">
@@ -631,6 +642,10 @@ export default function MinesGame({ onBalance }: { onBalance: (n: number) => voi
             <button type="button" onClick={() => setSheet(true)} style={{ flex: 1, background: "#292524", color: "#fafaf9", border: 0, borderRadius: 12, padding: 13, fontSize: 15, fontWeight: 900, cursor: "pointer" }}>⚙️ Settings</button>
             <button type="button" onClick={() => setStatsOpen(true)} style={{ flex: 1, background: "#292524", color: "#fafaf9", border: 0, borderRadius: 12, padding: 13, fontSize: 15, fontWeight: 900, cursor: "pointer" }}>📊 Live Stats</button>
           </div>
+          <button type="button" onClick={() => setInstantOn(!instantOn)} aria-pressed={instantOn} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", boxSizing: "border-box", background: "#292524", color: "#fafaf9", border: 0, borderRadius: 12, padding: "11px 13px", marginTop: 8, fontSize: 14.5, fontWeight: 900, cursor: "pointer", fontFamily: "inherit" }}>
+            <span>⚡ Instant Bet</span>
+            <span style={{ background: instantOn ? "#22c55e" : "#44403c", color: "#fff", borderRadius: 999, padding: "3px 12px", fontSize: 12.5 }}>{instantOn ? "On" : "Off"}</span>
+          </button>
           {error && <div role="alert" style={{ color: "#fca5a5", fontWeight: 700, marginTop: 10 }}>{error}</div>}
         </div>
 
@@ -711,6 +726,9 @@ export default function MinesGame({ onBalance }: { onBalance: (n: number) => voi
             </div>
             );
           })}
+        </div>
+        <div style={{ textAlign: "center", marginTop: 12 }}>
+          <a href="/verify" style={{ color: "#4ade80", fontWeight: 800, fontSize: 14, textDecoration: "none" }}>🔍 Verify your bet →</a>
         </div>
       </div>
 
