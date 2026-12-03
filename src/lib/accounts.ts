@@ -73,22 +73,26 @@ export async function tokensSummary(svc: SupabaseClient, userId: string) {
  *
  * BOOTSTRAP POOL (Emmanuel, 3 Dec 2026; migration-018): a $50 seed pool
  * in admin_settings 'bootstrap_pool' backs settlement before real
- * revenue ramps. Draws a user has been granted live in
- * bootstrap_pool_ledger — NEVER in revenue_records — so settledUsd here
- * stays AD REVENUE ONLY, byte-for-byte, for every reader (admin totals,
- * the tournament fund's accrual, this function's own settledUsd field).
- * Capacity is computed on effectiveUsd = settledUsd + poolAttributedUsd:
- * the same face-value approval and 45% credit, over the wider backing.
- * A user with no pool attribution gets exactly the pre-pool figures.
+ * revenue ramps. Draws are recorded as revenue_records rows TAGGED
+ * network 'bootstrap' / source_ref 'bootstrap:%' — the exact test Part
+ * 10's Overview attribution query is fixed on — and are partitioned out
+ * here, so settledUsd stays AD REVENUE ONLY, byte-for-byte, for every
+ * reader (admin totals, the tournament fund's accrual, this function's
+ * own settledUsd field). Capacity is computed on
+ * effectiveUsd = settledUsd + poolAttributedUsd: the same face-value
+ * approval and 45% credit, over the wider backing. A user with no pool
+ * attribution gets exactly the pre-pool figures.
  */
 export async function approvalCapacity(svc: SupabaseClient, userId: string) {
-  const { data: rev } = await svc.from("revenue_records").select("settled_usd").eq("user_id", userId);
-  const settledUsd = (rev ?? []).reduce((sum, r) => sum + Number(r.settled_usd || 0), 0);
-  // Pool attribution already granted to this user (seed money, not ad
-  // revenue). A missing ledger table — migration-018 not run yet —
-  // reads as zero, so capacity degrades to pure revenue mode.
-  const { data: poolRows } = await svc.from("bootstrap_pool_ledger").select("amount_usd").eq("user_id", userId);
-  const poolAttributedUsd = (poolRows ?? []).reduce((sum, r) => sum + Number(r.amount_usd || 0), 0);
+  const { data: rev } = await svc.from("revenue_records").select("settled_usd, network, source_ref").eq("user_id", userId);
+  let settledUsd = 0, poolAttributedUsd = 0;
+  for (const r of rev ?? []) {
+    const usd = Number(r.settled_usd || 0);
+    // The bootstrap test, identical to Part 10's fixed attribution
+    // query: network = 'bootstrap' OR source_ref LIKE 'bootstrap:%'.
+    if (r.network === "bootstrap" || (typeof r.source_ref === "string" && r.source_ref.startsWith("bootstrap:"))) poolAttributedUsd += usd;
+    else settledUsd += usd;
+  }
   const effectiveUsd = settledUsd + poolAttributedUsd;
   const { data: conv } = await svc.from("admin_settings").select("value").eq("key", "conversion").maybeSingle();
   const usdt = typeof conv?.value?.usdt === "number" ? conv.value.usdt : 0.5;
@@ -210,7 +214,7 @@ export async function settleTokens(svc: SupabaseClient, userId: string) {
     let granted = 0;
     try {
       const { data: g, error: rpcErr } = await svc.rpc("draw_bootstrap_pool", {
-        p_user: userId, p_amount: shortfallUsd, p_ref: `settle:${due[0].id}`,
+        p_user: userId, p_amount: shortfallUsd, p_ref: `bootstrap:settle:${due[0].id}`,
       });
       const gv = typeof g === "number" ? g : typeof g === "string" ? Number(g) : 0;
       if (!rpcErr && Number.isFinite(gv) && gv > 0) granted = gv;
