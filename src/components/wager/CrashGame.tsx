@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { setSfxEnabled, sfx } from "../../lib/sfx";
+import AdSlot from "../AdSlot";
 
 // Crash screen — SHARED ROUNDS (BC.Game model). DISPLAY ONLY: rounds run
 // on a permanent server-side schedule whether anyone bets or not. Every
@@ -965,6 +966,11 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
           </div>
         </div>
       </div>
+
+      {/* ----- mid ads: 3 units above My bets (Emmanuel's 14-per-page
+          arrangement, 3 Dec) — between the game panel and the bet
+          tables, never inside the gameplay surface ----- */}
+      <AdSlot placement="mid" count={3} />
 
       {/* ----- bet tables: My bets / Rounds / All bets / High Roller (BC.Game arrangement) ----- */}
       <div style={card} ref={historyCardRef}>
