@@ -174,6 +174,7 @@ function fmtTime(totalSec: number): string {
 export default function BubbleBlastPage() {
   const [phase, setPhase] = useState<Phase>("intro");
   const [save, setSave] = useState<SaveState>({ status: "idle" });
+  const [endReason, setEndReason] = useState("");
   const [signedIn, setSignedIn] = useState(false);
   const [balance, setBalance] = useState<number | null>(null);
   const [best, setBest] = useState(0);
@@ -243,7 +244,7 @@ export default function BubbleBlastPage() {
     g.startedAt = performance.now();
     g.elapsedBeforePause = 0;
     g.pausedAt = 0;
-    g.endReason = "";
+    setEndReason("");
     startLevel(1);
     submitted.current = false;
     setSave({ status: "idle" });
@@ -337,7 +338,7 @@ export default function BubbleBlastPage() {
     const g = G.current;
     if (phaseRef.current === "done") return;
     g.elapsedBeforePause = performance.now() - g.startedAt;
-    g.endReason = reason;
+    setEndReason(reason);
     setPhase("done");
     syncHud();
     if (g.score > best) {
@@ -360,7 +361,13 @@ export default function BubbleBlastPage() {
       setSave({ status: "saved", tokens: d.tokensAwarded ?? d.pointsAwarded });
       if (d.totals) setBalance(d.totals.available + d.totals.pending);
     } catch (e) {
-      setSave({ status: "error", message: e instanceof Error ? e.message : "Could not save" });
+      // Human copy only: server-provided messages are already written
+      // for players; raw network/parse errors get a plain-English line.
+      const raw = e instanceof Error ? e.message : "";
+      const friendly = !raw || /fetch|json|network|load failed/i.test(raw)
+        ? "please check your connection, make sure you're signed in, then play again to bank this score."
+        : raw;
+      setSave({ status: "error", message: friendly });
     }
   }
 
@@ -553,6 +560,29 @@ export default function BubbleBlastPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Keyboard play (desktop): ←/→ or A/D rotate the aim, Space shoots,
+  // S swaps the marbles, P or Esc pauses/resumes. Without this the game
+  // was pointer-only — a dead end for keyboard players.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (phaseRef.current !== "playing" && phaseRef.current !== "paused") return;
+      const k = e.key;
+      if (k === "ArrowLeft" || k === "ArrowRight" || k === " " || k === "a" || k === "d" || k === "A" || k === "D") e.preventDefault();
+      if (phaseRef.current === "paused") {
+        if (k === "p" || k === "P" || k === "Escape" || k === " " || k === "Enter") resumeGame();
+        return;
+      }
+      if (k === "ArrowLeft" || k === "a" || k === "A") G.current.aim -= 0.11;
+      else if (k === "ArrowRight" || k === "d" || k === "D") G.current.aim += 0.11;
+      else if (k === " ") shoot();
+      else if (k === "s" || k === "S") swapMarbles();
+      else if (k === "p" || k === "P" || k === "Escape") pauseGame();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   function canvasPoint(e: React.PointerEvent): Pt {
     const rect = canvasRef.current!.getBoundingClientRect();
     return {
@@ -616,6 +646,7 @@ export default function BubbleBlastPage() {
             when the gap closes into another match it pops again as a <b style={{ color: "#fafaf9" }}>combo (×2, ×3…)</b>.
             Clear the whole chain for a <b style={{ color: "#fafaf9" }}>+500 level bonus</b> — the next level is longer and faster, with a 4th colour from level 3.
             Tap the shooter (or Swap) to swap the loaded and next marbles.
+            On a keyboard: <b style={{ color: "#fafaf9" }}>← →</b> aim, <b style={{ color: "#fafaf9" }}>Space</b> shoots, <b style={{ color: "#fafaf9" }}>S</b> swaps, <b style={{ color: "#fafaf9" }}>P</b> pauses.
           </p>
           {best > 0 && <div style={{ color: "#facc15", fontWeight: 800, marginBottom: 12 }}>Your best: {best}</div>}
           <button onClick={start} aria-label="Start game" style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, fontSize: 18, padding: "14px 42px", borderRadius: 12, cursor: "pointer" }}>▶ Start game</button>
@@ -627,7 +658,7 @@ export default function BubbleBlastPage() {
         <div aria-live="polite" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 16, background: "#1c1917", border: "1px solid #292524", borderRadius: 14, padding: "10px 16px", fontWeight: 800, fontSize: 14.5, flexWrap: "wrap", gap: 8 }}>
           <span style={{ color: "#fb923c" }}>Score {hud.score}</span>
           <span>Level {hud.level}</span>
-          <span>🎯 {hud.remaining} left</span>
+          <span>🎯 {hud.remaining} marbles left</span>
           <span>⏱ {fmtTime(hud.seconds)}</span>
           <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
             <span aria-label={`Current marble: ${COLOUR_NAMES[hud.current]}`} style={{ width: 14, height: 14, borderRadius: 999, background: COLOURS[hud.current], display: "inline-block" }} />
@@ -636,12 +667,12 @@ export default function BubbleBlastPage() {
           </span>
           {phase === "playing" && (
             <>
-              <button type="button" onClick={swapMarbles} aria-label="Swap current and next marble" style={{ background: "#292524", color: "#fafaf9", border: "1px solid #44403c", fontWeight: 800, padding: "6px 12px", borderRadius: 9, cursor: "pointer", fontSize: 13 }}>⇄ Swap</button>
-              <button type="button" onClick={pauseGame} aria-label="Pause game" style={{ background: "#292524", color: "#fafaf9", border: "1px solid #44403c", fontWeight: 800, padding: "6px 12px", borderRadius: 9, cursor: "pointer", fontSize: 13 }}>⏸ Pause</button>
+              <button type="button" onClick={swapMarbles} aria-label="Swap current and next marble" style={{ background: "#292524", color: "#fafaf9", border: "1px solid #44403c", fontWeight: 800, padding: "10px 14px", minHeight: 40, borderRadius: 9, cursor: "pointer", fontSize: 13 }}>⇄ Swap</button>
+              <button type="button" onClick={pauseGame} aria-label="Pause game" style={{ background: "#292524", color: "#fafaf9", border: "1px solid #44403c", fontWeight: 800, padding: "10px 14px", minHeight: 40, borderRadius: 9, cursor: "pointer", fontSize: 13 }}>⏸ Pause</button>
             </>
           )}
           {phase === "paused" && (
-            <button type="button" onClick={resumeGame} aria-label="Resume game" style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, padding: "6px 14px", borderRadius: 9, cursor: "pointer", fontSize: 13 }}>▶ Resume</button>
+            <button type="button" onClick={resumeGame} aria-label="Resume game" style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, padding: "10px 16px", minHeight: 40, borderRadius: 9, cursor: "pointer", fontSize: 13 }}>▶ Resume</button>
           )}
         </div>
       )}
@@ -657,14 +688,14 @@ export default function BubbleBlastPage() {
           onPointerMove={onPointerMove}
           onPointerDown={onPointerDown}
         />
-        {mounted && phase === "playing" && (
+        {mounted && (phase === "playing" || phase === "paused") && (
           <div aria-hidden="true" style={{ textAlign: "center", color: "#a8a29e", fontSize: 13, marginTop: 8, fontWeight: 700 }}>Point anywhere · Tap to shoot</div>
         )}
       </div>
 
       {mounted && phase === "done" && (
         <div style={{ background: "#1c1917", border: "1px solid #292524", borderRadius: 18, padding: 22, marginTop: 20, textAlign: "center" }}>
-          <div style={{ color: "#f87171", fontWeight: 800, marginBottom: 4 }}>{G.current.endReason}</div>
+          <div style={{ color: "#f87171", fontWeight: 800, marginBottom: 4 }}>{endReason}</div>
           <div style={{ fontSize: 15, color: "#a8a29e", fontWeight: 700 }}>FINAL SCORE</div>
           <div style={{ fontSize: 52, fontWeight: 900, color: "#fb923c" }}>{hud.score}</div>
           <div style={{ display: "flex", justifyContent: "center", gap: 22, color: "#d6d3d1", fontSize: 14.5, flexWrap: "wrap" }}>
