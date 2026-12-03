@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { setSfxEnabled, sfx } from "../../lib/sfx";
+import { SITE_URL } from "@/lib/site";
 import SeedSettingSheet from "./SeedSetting";
 import AdSlot from "@/components/AdSlot";
 
@@ -755,7 +756,7 @@ export default function HashDiceGame({ onBalance }: { onBalance: (n: number) => 
               </div>
             </div>
             <div style={{ color: "#a8a29e", fontSize: 12, fontWeight: 800, margin: "16px 0 8px" }}>MORE</div>
-            <a href="https://wa.me/?text=I%27m%20playing%20Hash%20Dice%20on%20Blaze%20%E2%80%94%20pick%20a%20payout%2C%20choose%20Low%20or%20High%2C%20spin%20the%20reels.%20Join%3A%20https%3A%2F%2Fblaze-tau.vercel.app%2Fgames%2Fhash-dice" target="_blank" rel="noreferrer" style={{ display: "flex", justifyContent: "space-between", background: "#0c0a09", borderRadius: 12, padding: "14px", fontWeight: 800, color: "#fafaf9", textDecoration: "none" }}>
+            <a href={`https://wa.me/?text=${encodeURIComponent(`I'm playing Hash Dice on Blaze — pick a payout, choose Low or High, spin the five reels. Join: ${SITE_URL}/games/hash-dice`)}`} target="_blank" rel="noreferrer" style={{ display: "flex", justifyContent: "space-between", background: "#0c0a09", borderRadius: 12, padding: "14px", fontWeight: 800, color: "#fafaf9", textDecoration: "none" }}>
               <span>💬 Share on WhatsApp</span><span aria-hidden="true">›</span>
             </a>
           </div>
