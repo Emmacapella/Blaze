@@ -6,7 +6,7 @@ type Row = { rank: number; displayName: string; country: string | null; totalSco
 type You = { rank: number; totalScore: number; gamesPlayed: number; displayName: string; country: string | null } | null;
 type PastWinner = { rank: number; displayName: string; country: string | null; totalScore: number; gamesPlayed: number; prizeUsdt: number | null };
 type PastWeek = { weekStart: string; weekEnd: string; poolUsdt: number | null; winners: PastWinner[] };
-type Data = { weekStart: string; weekEnd: string; leaderboard: Row[]; you: You; signedIn: boolean; pastWeek?: PastWeek };
+type Data = { weekStart: string; weekEnd: string; poolUsdt?: number | null; leaderboard: Row[]; you: You; signedIn: boolean; pastWeek?: PastWeek };
 
 // Prototype prize split — % of the weekly pool, top 20 only. Sums to 100%.
 const SPLIT = [22, 14, 11, 9, 7, 6, 5, 4, 3.5, 3, 2.5, 2.2, 2, 1.8, 1.6, 1.4, 1.2, 1.1, 0.9, 0.8];
@@ -109,6 +109,11 @@ export default function TournamentPage() {
           Open to all players. Every validated score from Stroop Rush, Pattern Recall and Perfect Timing counts. Top 20 share the weekly pool in USDT.
         </p>
         {weekLabel && <p style={{ color: "#fecdd3", fontSize: 12.5, fontWeight: 700, margin: "10px 0 0" }}>This week: {weekLabel}</p>}
+        {data?.poolUsdt ? (
+          <p style={{ margin: "10px 0 0", display: "inline-block", background: "rgba(0,0,0,.38)", border: "1px solid rgba(255,255,255,.22)", borderRadius: 10, padding: "7px 12px", fontWeight: 900, fontSize: 15 }}>
+            💰 Prize pool: <span style={{ color: "#fbbf24" }}>{data.poolUsdt.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT</span>
+          </p>
+        ) : null}
         <div role="timer" aria-label={`Time left in this week's tournament: ${cd.days} days, ${cd.hours} hours, ${cd.mins} minutes, ${cd.secs} seconds`} style={{ display: "flex", gap: 8, marginTop: 14 }}>
           {[[cd.days, "DAYS"], [cd.hours, "HRS"], [cd.mins, "MIN"], [cd.secs, "SEC"]].map(([v, l]) => (
             <div key={l as string} style={{ background: "rgba(0,0,0,.38)", border: "1px solid rgba(255,255,255,.22)", borderRadius: 12, padding: "8px 0", minWidth: 62, textAlign: "center" }}>
@@ -306,7 +311,7 @@ export default function TournamentPage() {
       {/* Prize split */}
       <div style={{ marginTop: 16, background: "#1c1917", border: "1px solid #292524", borderRadius: 16, padding: "16px" }}>
         <h2 style={{ fontSize: 17, margin: "0 0 4px" }}>Prize split — top 20</h2>
-        <p style={{ color: "#a8a29e", fontSize: 13, margin: "0 0 10px" }}>Each rank takes this share of the weekly prize pool. The pool amount is set weekly — percentages are fixed.</p>
+        <p style={{ color: "#a8a29e", fontSize: 13, margin: "0 0 10px" }}>Each rank takes this share of the weekly prize pool. The pool is paid from the tournament fund and is fixed at the start of the week — percentages never change.{data?.poolUsdt ? <> This week's pool: <b style={{ color: "#fb923c" }}>{data.poolUsdt.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT</b>.</> : null}</p>
         <div className="prize-grid" role="table" aria-label="Prize split by rank, percent of the weekly pool">
           <div role="row" className="sr-only">
             <span role="columnheader">Rank</span>
@@ -315,7 +320,7 @@ export default function TournamentPage() {
           {SPLIT.map((pct, i) => (
             <div key={i} role="row" style={{ display: "flex", justifyContent: "space-between", padding: "7px 4px", borderTop: "1px solid #292524", fontSize: 14 }}>
               <span role="cell" style={{ fontWeight: 800 }}>#{i + 1}{i === 0 ? " 🥇" : i === 1 ? " 🥈" : i === 2 ? " 🥉" : ""}</span>
-              <span role="cell" style={{ color: "#fb923c", fontWeight: 900 }}>{pct}%</span>
+              <span role="cell" style={{ color: "#fb923c", fontWeight: 900 }}>{pct}%{data?.poolUsdt ? <span style={{ color: "#4ade80", fontWeight: 800 }}> · {((data.poolUsdt * pct) / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT</span> : null}</span>
             </div>
           ))}
         </div>
