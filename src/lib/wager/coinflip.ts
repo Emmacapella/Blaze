@@ -69,6 +69,14 @@ export type CoinFlipLive = {
   multiplierCents: number;
   cashoutPoints: number;
   flips: FlipRecord[];
+  /**
+   * Optimistic-concurrency version of the stored live state (Security &
+   * Correctness Review M2): absent on legacy rows (reads as 0), incremented
+   * on every placed-state write, and the write only lands where the stored
+   * version still equals the version that was read — parallel steps can no
+   * longer overwrite each other. Step games mirror this pattern (Hi-Lo: C2).
+   */
+  v?: number;
 };
 
 /** The live state stored in bets.result while a series is still placed. */
