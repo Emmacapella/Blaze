@@ -49,7 +49,7 @@ export async function GET(req: Request) {
     }, {}),
   };
 
-  const { data: revenue } = await svc.from("revenue_records").select("estimated_usd, settled_usd");
+  const { data: revenue } = await svc.from("revenue_records").select("estimated_usd, settled_usd, user_id");
   const revenueTotals = {
     estimatedUsd: (revenue ?? []).reduce((s, r) => s + Number(r.estimated_usd || 0), 0),
     settledUsd: (revenue ?? []).reduce((s, r) => s + Number(r.settled_usd || 0), 0),
@@ -111,14 +111,20 @@ export async function GET(req: Request) {
   // into the revenue totals above or the tournament fund (the 45/10/45
   // split applies to ad revenue only).
   //
-  // BOOTSTRAP ATTRIBUTION QUERY — Part 8's final design (merged PR #111,
-  // migration-018): pool draws live ONLY in the dedicated table
-  // bootstrap_pool_ledger (amount_usd per draw), NEVER in revenue_records,
-  // so every revenue figure above stays purely ad revenue. "Attributed"
-  // below is the sum of all draw amounts. Until Emmanuel runs
-  // migration-018 the table does not exist; the query then errors, data
-  // is null and attributed reads 0 — the same graceful degradation
-  // Part 8's settlement uses.
+  // BOOTSTRAP POOL — FLOAT MODE (Emmanuel's ruling, Part 8 PR #112,
+  // migrations 018 + 019): the pool is a REVOLVING ADVANCE against revenue
+  // a player generated but which is not yet recorded — recorded revenue
+  // REPAYS a user's advance first. Draws live ONLY in
+  // bootstrap_pool_ledger (amount_usd per draw), never in revenue_records.
+  //
+  // OUTSTANDING — the exact netting rule from migration-019's draw
+  // function, as handed over by the Supervisor (3 Dec):
+  //   per user:  outstanding = max(0, Σ ledger.amount_usd − Σ revenue_records.settled_usd)
+  //   card:      OUTSTANDING = Σ of that across all users
+  //              REMAINING   = total_usd − OUTSTANDING
+  // Until migration-018 runs the ledger table does not exist; the query
+  // then errors, data is null and outstanding reads 0 — the same graceful
+  // degradation Part 8's settlement uses.
   const { data: poolRow } = await svc
     .from("admin_settings")
     .select("value")
@@ -129,12 +135,27 @@ export async function GET(req: Request) {
   const poolActive = typeof poolRaw.active === "boolean" ? poolRaw.active : true;
   const { data: bootstrapRows } = await svc
     .from("bootstrap_pool_ledger")
-    .select("amount_usd");
-  const poolAttributedUsd = (bootstrapRows ?? []).reduce((s, r) => s + Number(r.amount_usd || 0), 0);
+    .select("user_id, amount_usd");
+  const drawnByUser = new Map<string, number>();
+  let poolDrawnUsd = 0;
+  for (const r of bootstrapRows ?? []) {
+    const amt = Number(r.amount_usd || 0);
+    poolDrawnUsd += amt;
+    if (r.user_id) drawnByUser.set(r.user_id, (drawnByUser.get(r.user_id) ?? 0) + amt);
+  }
+  const recordedByUser = new Map<string, number>();
+  for (const r of revenue ?? []) {
+    if (r.user_id) recordedByUser.set(r.user_id, (recordedByUser.get(r.user_id) ?? 0) + Number(r.settled_usd || 0));
+  }
+  let poolOutstandingUsd = 0;
+  for (const [userId, drawn] of drawnByUser) {
+    poolOutstandingUsd += Math.max(0, drawn - (recordedByUser.get(userId) ?? 0));
+  }
   const bootstrapPool = {
     totalUsd: poolTotalUsd,
-    attributedUsd: poolAttributedUsd,
-    remainingUsd: Math.max(0, poolTotalUsd - poolAttributedUsd),
+    drawnUsd: poolDrawnUsd,
+    outstandingUsd: poolOutstandingUsd,
+    remainingUsd: Math.max(0, poolTotalUsd - poolOutstandingUsd),
     active: poolActive,
     configured: poolRow != null,
   };

@@ -23,7 +23,7 @@ type Overview = {
     balanceUsd: number; weekPoolUsd: number; weekPoolSource: string;
     weekStart: string; weekEnd: string;
   };
-  bootstrapPool: { totalUsd: number; attributedUsd: number; remainingUsd: number; active: boolean; configured: boolean };
+  bootstrapPool: { totalUsd: number; drawnUsd: number; outstandingUsd: number; remainingUsd: number; active: boolean; configured: boolean };
 };
 type Payout = {
   id: string; userId: string;
@@ -260,10 +260,10 @@ export default function AdminPage() {
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 12, marginTop: 10 }}>
                 <div><div style={label}>Pool total</div><div style={bigNum}>${overview.bootstrapPool.totalUsd.toFixed(2)}</div></div>
-                <div><div style={label}>Attributed to players</div><div style={bigNum}>${overview.bootstrapPool.attributedUsd.toFixed(2)}</div><div style={{ fontSize: 13, color: "#9A3412" }}>Drawn from the pool so far (bootstrap_pool_ledger)</div></div>
-                <div><div style={label}>Remaining</div><div style={bigNum}>${overview.bootstrapPool.remainingUsd.toFixed(2)}</div><div style={{ fontSize: 13, color: "#9A3412" }}>When this reaches zero, only real revenue remains</div></div>
+                <div><div style={label}>Outstanding advances</div><div style={bigNum}>${overview.bootstrapPool.outstandingUsd.toFixed(2)}</div><div style={{ fontSize: 13, color: "#9A3412" }}>Drawn ${overview.bootstrapPool.drawnUsd.toFixed(2)} all-time, repaid per user as their recorded revenue lands</div></div>
+                <div><div style={label}>Remaining</div><div style={bigNum}>${overview.bootstrapPool.remainingUsd.toFixed(2)}</div><div style={{ fontSize: 13, color: "#9A3412" }}>Pool total minus outstanding advances</div></div>
               </div>
-              <div style={{ fontSize: 13, color: "#7C2D12", marginTop: 8 }}>Launch seed money, kept strictly separate: it is NOT ad revenue, so the 45/10/45 split and the tournament fund never touch it. Top up or pause it in Settings.</div>
+              <div style={{ fontSize: 13, color: "#7C2D12", marginTop: 8 }}>A revolving float: it advances players revenue they've generated before it's recorded, and recorded revenue repays the advance first. Kept strictly separate from ad-revenue accounting — the 45/10/45 split and the tournament fund never touch it. Top up or pause it in Settings.</div>
             </div>
           </section>
         )}
@@ -467,7 +467,7 @@ export default function AdminPage() {
                   </select>
                 </label>
               </div>
-              <div style={{ fontSize: 12, color: "#9A3412", marginTop: 4 }}>Raising the total is a top-up — deliberate only, the pool never refills itself. Pausing stops new draws; money already attributed stays attributed.</div>
+              <div style={{ fontSize: 12, color: "#9A3412", marginTop: 4 }}>Raising the total is a top-up — deliberate only, the pool never refills itself. Pausing stops new advances; advances already made stay outstanding until repaid by recorded revenue.</div>
             </div>
             <div>
               <div style={label}>Data bundles (JSON — network, gb, points, validity)</div>
