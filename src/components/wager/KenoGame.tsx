@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { setSfxEnabled, sfx } from "../../lib/sfx";
+import { SITE_URL } from "../../lib/site";
 import SeedSettingSheet from "./SeedSetting";
 import AdSlot from "../AdSlot";
 
@@ -806,7 +807,7 @@ export default function KenoGame({ onBalance }: { onBalance: (n: number) => void
               </div>
             </div>
             <div style={{ color: "#a8a29e", fontSize: 12, fontWeight: 800, margin: "16px 0 8px" }}>MORE</div>
-            <a href="https://wa.me/?text=I%27m%20playing%20Keno%20on%20Blaze%20%E2%80%94%20pick%20your%20numbers%2C%20match%20the%20draw%2C%20win%20points.%20Join%3A%20https%3A%2F%2Fblaze-tau.vercel.app%2Fgames%2Fkeno" target="_blank" rel="noreferrer" style={{ display: "flex", justifyContent: "space-between", background: "#0c0a09", borderRadius: 12, padding: "14px", fontWeight: 800, color: "#fafaf9", textDecoration: "none" }}>
+            <a href={`https://wa.me/?text=${encodeURIComponent(`I'm playing Keno on Blaze — pick your numbers, match the draw, win points. Join: ${SITE_URL}/games/keno`)}`} target="_blank" rel="noreferrer" style={{ display: "flex", justifyContent: "space-between", background: "#0c0a09", borderRadius: 12, padding: "14px", fontWeight: 800, color: "#fafaf9", textDecoration: "none" }}>
               <span>💬 Share on WhatsApp</span><span aria-hidden="true">›</span>
             </a>
           </div>
