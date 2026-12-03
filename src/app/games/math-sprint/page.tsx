@@ -165,6 +165,10 @@ export default function MathSprintPage() {
   const [balance, setBalance] = useState<number | null>(null);
   const [best, setBest] = useState(0);
   const [mounted, setMounted] = useState(false);
+  // Bumped when a round finishes so the leaderboard remounts and
+  // refetches — the player sees their new score on the board without
+  // reloading the page.
+  const [boardKey, setBoardKey] = useState(0);
   const submitted = useRef(false);
 
   const G = useRef({
@@ -262,6 +266,7 @@ export default function MathSprintPage() {
   async function finish() {
     const g = G.current;
     setPhase("done");
+    setBoardKey((k) => k + 1);
     if (g.score > best) {
       setBest(g.score);
       localStorage.setItem("blaze_best_math_sprint", String(g.score));
@@ -288,7 +293,18 @@ export default function MathSprintPage() {
       setSave({ status: "saved", tokens: d.tokensAwarded ?? d.pointsAwarded });
       if (d.totals) setBalance(d.totals.available + d.totals.pending);
     } catch (e) {
-      setSave({ status: "error", message: e instanceof Error ? e.message : "Could not save" });
+      // Human messages only — never show the player a raw browser or
+      // parser error ("Failed to fetch", "Unexpected token…"). Server
+      // errors from submit-score are already written for players.
+      const message =
+        e instanceof TypeError
+          ? "no connection — check your internet and play again"
+          : e instanceof SyntaxError
+            ? "something went wrong on our side — play again in a moment"
+            : e instanceof Error
+              ? e.message
+              : "please play again in a moment";
+      setSave({ status: "error", message });
     }
   }
 
@@ -302,7 +318,7 @@ export default function MathSprintPage() {
       <style>{`
         .shell{width:min(480px,94vw);margin:0 auto;padding:24px 0 48px}
         @media (min-width:900px){ .shell{width:min(720px,94vw)} }
-        .ans-btn{border:none;border-radius:16px;padding:20px 0;font-size:22px;font-weight:900;color:#0c0a09;cursor:pointer;width:100%}
+        .ans-btn{border:none;border-radius:16px;padding:20px 0;min-height:68px;font-size:22px;font-weight:900;color:#0c0a09;cursor:pointer;width:100%;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
         .ans-btn:active{transform:scale(.97)}
         button:focus-visible, a:focus-visible{outline:3px solid #facc15;outline-offset:2px;border-radius:8px}
       `}</style>
@@ -338,19 +354,19 @@ export default function MathSprintPage() {
           </p>
           {best > 0 && <div style={{ color: "#facc15", fontWeight: 800, marginBottom: 12 }}>Your best: {best}</div>}
           <button onClick={start} aria-label="Start round" style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, fontSize: 18, padding: "14px 42px", borderRadius: 12, cursor: "pointer" }}>▶ Start round</button>
-          {!signedIn && <p style={{ color: "#a8a29e", fontSize: 13.5, marginBottom: 0 }}>Playing as guest — <a href="/account" style={{ color: "#fb923c", fontWeight: 800 }}>sign in</a> to bank points from your scores.</p>}
+          {!signedIn && <p style={{ color: "#a8a29e", fontSize: 13.5, marginBottom: 0 }}>Playing as guest — <a href="/account" style={{ color: "#fb923c", fontWeight: 800 }}>sign in</a> to bank tokens from your scores.</p>}
         </div>
       )}
 
       {mounted && phase === "playing" && q && (
         <div style={{ marginTop: 20 }}>
           <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 800, fontSize: 15 }}>
-            <span>⏱ {timeLeft.toFixed(0)}s</span>
+            <span style={{ color: timeLeft <= 10 ? "#f87171" : undefined }}>⏱ {timeLeft.toFixed(0)}s</span>
             <span style={{ color: g.score < 0 ? "#f87171" : "#fb923c" }}>Score {g.score}</span>
             <span>{g.streak >= 2 ? `🔥×${g.streak}` : `Streak ${g.streak}`}</span>
           </div>
           <div style={{ height: 8, background: "#292524", borderRadius: 99, marginTop: 8, overflow: "hidden" }}>
-            <div style={{ height: "100%", width: `${(timeLeft / ROUND_SECONDS) * 100}%`, background: "#f97316", transition: "width .1s linear" }} />
+            <div style={{ height: "100%", width: `${(timeLeft / ROUND_SECONDS) * 100}%`, background: timeLeft <= 10 ? "#ef4444" : "#f97316", transition: "width .1s linear" }} />
           </div>
 
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 14, color: "#a8a29e", fontSize: 13, fontWeight: 700 }}>
@@ -359,7 +375,7 @@ export default function MathSprintPage() {
           </div>
 
           <div style={{ background: g.flash === "good" ? "#14532d" : g.flash === "bad" ? "#450a0a" : "#1c1917", border: "1px solid #292524", borderRadius: 20, padding: "34px 10px 26px", textAlign: "center", marginTop: 10, transition: "background .15s" }}>
-            <div style={{ fontSize: 52, fontWeight: 900, letterSpacing: 1, color: "#fafaf9" }}>
+            <div style={{ fontSize: "clamp(36px, 11vw, 52px)", fontWeight: 900, letterSpacing: 1, color: "#fafaf9", whiteSpace: "nowrap" }}>
               {q.text}
             </div>
             {/* Correct/wrong feedback is NOT colour alone: a ✓/✗ glyph backs up the green/red flash. Fixed height — no layout shift. */}
@@ -390,7 +406,7 @@ export default function MathSprintPage() {
           <div style={{ marginTop: 16, fontSize: 15.5 }}>
             {save.status === "saving" && <span style={{ color: "#a8a29e" }}>Saving your score…</span>}
             {save.status === "saved" && <><span style={{ color: "#4ade80", fontWeight: 800 }}>✓ +{save.tokens} tokens earned</span><div style={{ color: "#a8a29e", fontSize: 13.5, marginTop: 6 }}>Tokens convert to points automatically once approved</div></>}
-            {save.status === "guest" && <span style={{ color: "#facc15" }}>You played as a guest, so this score wasn&apos;t banked. <a href="/account" style={{ color: "#fb923c", fontWeight: 800 }}>Sign in</a> to earn points.</span>}
+            {save.status === "guest" && <span style={{ color: "#facc15" }}>You played as a guest, so this score wasn&apos;t banked. <a href="/account" style={{ color: "#fb923c", fontWeight: 800 }}>Sign in</a> to earn tokens.</span>}
             {save.status === "error" && <span style={{ color: "#f87171" }}>Score couldn&apos;t be saved: {save.message}</span>}
           </div>
           <div style={{ display: "flex", gap: 10, justifyContent: "center", alignItems: "center", flexWrap: "wrap", marginTop: 18 }}>
@@ -403,7 +419,7 @@ export default function MathSprintPage() {
 
       {/* Ad counts (Emmanuel, 3 Dec 2026): 14 at ALL times — top 2 + bottom 6 fixed; the two mid seams carry a constant 3 each (below the game panel + below the leaderboard). */}
       <AdSlot placement="mid" count={3} />
-      <GameLeaderboard game="math_sprint" />
+      <GameLeaderboard key={boardKey} game="math_sprint" />
       <AdSlot placement="mid" count={3} />
 
       <AdSlot placement="bottom" />
