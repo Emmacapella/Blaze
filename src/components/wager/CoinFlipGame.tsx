@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { setSfxEnabled, sfx } from "@/lib/sfx";
 import SeedSettingSheet from "@/components/wager/SeedSetting";
+import AdSlot from "@/components/AdSlot";
 
 // Coin Flip screen — SERIES staking game (BC.Game CoinFlip model). DISPLAY
 // ONLY: every flip is resolved on the server from the bet's stored seed +
@@ -274,6 +275,8 @@ export default function CoinFlipGame({ onBalance }: { onBalance: (n: number) => 
         @keyframes cfspin { 0% { transform: rotateY(0deg) } 100% { transform: rotateY(1080deg) } }
         .cf-coin { transition: transform .2s }
         .cf-spinning { animation: cfspin .58s ease-out }
+        @keyframes cfpulse { 0%,100% { opacity:1 } 50% { opacity:.35 } }
+        .cf-inst-pulse { animation: cfpulse .45s ease-in-out infinite }
         @keyframes cfmoon { 0%,100% { opacity:.85 } 50% { opacity:1 } }
       `}</style>
 
@@ -284,7 +287,7 @@ export default function CoinFlipGame({ onBalance }: { onBalance: (n: number) => 
         <div aria-hidden="true" style={{ position: "absolute", top: 64, left: 64, color: "#a8a29e", fontSize: 9 }}>✦</div>
         <div aria-hidden="true" style={{ position: "absolute", top: 22, left: "42%", color: "#a8a29e", fontSize: 9 }}>✦</div>
 
-        <div className={`cf-coin ${flipping ? "cf-spinning" : ""}`} aria-label={coinSide === "heads" ? "Coin showing heads" : "Coin showing tails"}
+        <div className={`cf-coin ${flipping ? "cf-spinning" : ""} ${instantOn && busy ? "cf-inst-pulse" : ""}`} aria-label={coinSide === "heads" ? "Coin showing heads" : "Coin showing tails"}
           style={{ width: 128, height: 128, margin: "8px auto 4px", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 52, fontWeight: 900,
             background: coinSide === "heads" ? "radial-gradient(circle at 35% 30%, #fef08a, #eab308 70%)" : "radial-gradient(circle at 35% 30%, #f5f5f4, #a8a29e 70%)",
             color: coinSide === "heads" ? "#713f12" : "#44403c", border: "5px solid rgba(0,0,0,.25)", boxShadow: "0 14px 30px rgba(0,0,0,.5)" }}>
@@ -417,7 +420,12 @@ export default function CoinFlipGame({ onBalance }: { onBalance: (n: number) => 
           🌱 Seed Setting
         </button>
       </div>
-      <SeedSettingSheet token={token} open={seedOpen} onClose={() => setSeedOpen(false)} onRotated={() => { void loadAll(); }} />
+      <SeedSettingSheet token={token} game="coin_flip" gameLabel="Coin Flip" open={seedOpen} onClose={() => setSeedOpen(false)} onRotated={() => { void loadAll(); }} />
+
+      {/* Mid ads (Emmanuel, 3 Dec 2026): 3 units ABOVE My bets — the page
+          totals 14 ads at all times (2 top + 3 here + 3 shell mid + 6
+          bottom). Mounted at this seam only, never inside gameplay. */}
+      <AdSlot placement="mid" count={3} />
 
       {/* ----- my bets ----- */}
       <div style={{ background: "#1c1917", border: "1px solid #292524", borderRadius: 18, padding: 18, marginTop: 14 }}>
@@ -527,7 +535,7 @@ export default function CoinFlipGame({ onBalance }: { onBalance: (n: number) => 
                   <span>⚡ Instant Bet</span>
                   <span style={{ background: instantOn ? "#22c55e" : "#44403c", color: "#fff", borderRadius: 999, padding: "3px 12px", fontSize: 12.5 }}>{instantOn ? "On" : "Off"}</span>
                 </button>
-                <p style={{ color: "#a8a29e", fontSize: 12.5, lineHeight: 1.6, margin: "0 0 10px" }}>On: flips settle the moment the server answers — no coin animation. Off: the coin flip animation plays as usual. The result itself is decided on the server either way.</p>
+                <p style={{ color: "#a8a29e", fontSize: 12.5, lineHeight: 1.6, margin: "0 0 10px" }}>On: flips settle the moment the server answers — no coin animation, just a pulse while the bet is in flight. Off: the coin flip animation plays as usual. The result itself is decided on the server either way.</p>
               </div>
             </div>
             <div style={{ color: "#a8a29e", fontSize: 12, fontWeight: 800, margin: "16px 0 8px" }}>MORE</div>
