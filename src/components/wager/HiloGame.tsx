@@ -133,11 +133,25 @@ export default function HiloGame({ onBalance }: { onBalance: (n: number | null) 
   const [verifyOut, setVerifyOut] = useState<Record<string, string>>({});
   const [sfxOn, setSfxOn] = useState(() => { try { return localStorage.getItem("blaze-sfx") !== "off"; } catch { return true; } });
   const [hotkeysOn, setHotkeysOn] = useState(() => { try { return localStorage.getItem("blaze-hotkeys") === "on"; } catch { return false; } });
+  // Instant Bet (Emmanuel, 3 Dec 2026; shared key with Limbo): ON skips
+  // ONLY the client card-flip — each guess settles the moment the server
+  // answers, with a subtle pulse on the card while the answer is in
+  // flight. OFF plays the normal flip. Outcomes are always computed
+  // server-side; instant changes nothing but the animation.
+  const [instantOn, setInstantOn] = useState(() => { try { return localStorage.getItem("blaze-instant") === "on"; } catch { return false; } });
+  // The bet a step just produced, held back for one flip (Instant OFF
+  // only) before it is committed to state; the stage renders from it
+  // while it is set, so the new card is seen flipping in.
+  const [pending, setPending] = useState<Bet | null>(null);
+  const [dealFlip, setDealFlip] = useState(false);
+  const flipTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const idem = useRef<string | null>(null);
 
   useEffect(() => { setToken(localStorage.getItem("blaze_token")); }, []);
   useEffect(() => { setSfxEnabled(sfxOn); try { localStorage.setItem("blaze-sfx", sfxOn ? "on" : "off"); } catch { /* private mode */ } }, [sfxOn]);
   useEffect(() => { try { localStorage.setItem("blaze-hotkeys", hotkeysOn ? "on" : "off"); } catch { /* private mode */ } }, [hotkeysOn]);
+  useEffect(() => { try { localStorage.setItem("blaze-instant", instantOn ? "on" : "off"); } catch { /* private mode */ } }, [instantOn]);
+  useEffect(() => () => { if (flipTimer.current) clearTimeout(flipTimer.current); }, []);
 
   const api = useCallback(async (path: string, init?: RequestInit) => {
     const res = await fetch(path, { ...init, cache: "no-store", headers: { ...(init?.headers ?? {}), Authorization: `Bearer ${token}`, "Content-Type": "application/json" } });
@@ -179,7 +193,13 @@ export default function HiloGame({ onBalance }: { onBalance: (n: number | null) 
   const live = bet && bet.state === "placed" ? bet : null;
   const result = live?.hilo ?? null;
   const current = result && result.cards.length ? result.cards[result.cards.length - 1] : null;
-  const pastCards = result ? result.cards.slice(0, -1) : [];
+  // Stage display values: while a flip is pending (Instant OFF) the stage
+  // already shows the incoming bet's cards; everything else (panel maths,
+  // cash-out value) stays on the committed bet until the flip lands.
+  const stageBet = pending ?? live;
+  const stageResult = stageBet?.hilo ?? null;
+  const stageCurrent = stageResult && stageResult.cards.length ? stageResult.cards[stageResult.cards.length - 1] : null;
+  const stagePast = stageResult ? stageResult.cards.slice(0, -1) : [];
   const canCashOut = !!live && !!result && result.correctGuesses >= 1;
   const cashOutValue = live && result ? payoutAt(live.stake, result.multiplierCents, limits.maxPayout) : 0;
 
@@ -213,17 +233,24 @@ export default function HiloGame({ onBalance }: { onBalance: (n: number | null) 
     idem.current = null;
     setBet(data.bet as Bet);
     sfx.click();
-  }, [api, busy, live, stakeOk, stakeNum, applyBalance]);
+    if (!instantOn) { setDealFlip(true); flipTimer.current = setTimeout(() => setDealFlip(false), 300); }
+  }, [api, busy, live, stakeOk, stakeNum, applyBalance, instantOn]);
 
   const step = useCallback(async (action: "higher" | "lower" | "skip") => {
     if (busy || !live) return;
     setBusy(true); setError("");
     const { res, data } = await api("/api/wager/step", { method: "POST", body: JSON.stringify({ betId: live.id, params: { action } }) });
-    setBusy(false);
     applyBalance(data.balance);
-    if (!res.ok) { setError(data.error ?? "That step could not be taken"); return; }
-    finishIfSettled(data.bet as Bet);
-  }, [api, busy, live, applyBalance, finishIfSettled]);
+    if (!res.ok) { setBusy(false); setError(data.error ?? "That step could not be taken"); return; }
+    const b = data.bet as Bet;
+    // Instant ON: zero added waits — commit the moment the answer lands.
+    if (instantOn) { setBusy(false); finishIfSettled(b); return; }
+    // Instant OFF: the new card flips in on the stage first (300ms), then
+    // the bet commits. Busy stays on through the flip, so no second step
+    // can slip in mid-animation.
+    setPending(b);
+    flipTimer.current = setTimeout(() => { setPending(null); finishIfSettled(b); setBusy(false); }, 300);
+  }, [api, busy, live, applyBalance, finishIfSettled, instantOn]);
 
   const cashOut = useCallback(async () => {
     if (busy || !live || !canCashOut) return;
@@ -307,6 +334,9 @@ export default function HiloGame({ onBalance }: { onBalance: (n: number | null) 
         <span>🛡️ Fairness — is this game fair?</span><span aria-hidden="true">{showFair ? "▾" : "▸"}</span>
       </button>
       {showFair && <FairnessContent />}
+      <div style={{ marginTop: 10 }}>
+        <a href="/verify" style={{ color: "#93c5fd", fontWeight: 800, fontSize: 13.5, textDecoration: "none" }}>🔍 Verify your bet →</a>
+      </div>
     </div>
   );
 
@@ -339,7 +369,7 @@ export default function HiloGame({ onBalance }: { onBalance: (n: number | null) 
 
   return (
     <div style={{ marginTop: 20, display: "grid", gap: 16 }}>
-      <style>{`.hilo-grid{display:grid;gap:16px}@media(min-width:900px){.hilo-grid{grid-template-columns:320px 1fr}}`}</style>
+      <style>{`.hilo-grid{display:grid;gap:16px}@media(min-width:900px){.hilo-grid{grid-template-columns:320px 1fr}}@keyframes hiloFlipIn{0%{transform:rotateY(88deg);opacity:.35}100%{transform:rotateY(0deg);opacity:1}}.hilo-flip{animation:hiloFlipIn .28s ease-out}@keyframes hiloInstPulse{0%,100%{opacity:1}50%{opacity:.35}}.hilo-inst-pulse{animation:hiloInstPulse .45s ease-in-out infinite}`}</style>
 
       {lastSettled && (
         <div role="status" style={{ ...card, textAlign: "center", borderColor: lastSettled.state === "cashed_out" ? "#22c55e" : "#ef4444" }}>
@@ -401,6 +431,10 @@ export default function HiloGame({ onBalance }: { onBalance: (n: number | null) 
             <button type="button" onClick={() => setSheet(true)} style={{ flex: 1, background: "#292524", color: "#fafaf9", border: 0, borderRadius: 12, padding: 13, fontSize: 15, fontWeight: 900, cursor: "pointer" }}>⚙️ Settings</button>
             <button type="button" onClick={() => setStatsOpen(true)} style={{ flex: 1, background: "#292524", color: "#fafaf9", border: 0, borderRadius: 12, padding: 13, fontSize: 15, fontWeight: 900, cursor: "pointer" }}>📊 Live Stats</button>
           </div>
+          <button type="button" onClick={() => setInstantOn(!instantOn)} aria-pressed={instantOn} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", boxSizing: "border-box", background: "#292524", color: "#fafaf9", border: 0, borderRadius: 12, padding: "11px 13px", marginTop: 8, fontSize: 14.5, fontWeight: 900, cursor: "pointer", fontFamily: "inherit" }}>
+            <span>⚡ Instant Bet</span>
+            <span style={{ background: instantOn ? "#22c55e" : "#44403c", color: "#fff", borderRadius: 999, padding: "3px 12px", fontSize: 12.5 }}>{instantOn ? "On" : "Off"}</span>
+          </button>
         </div>
 
         {/* ----- stage ----- */}
@@ -411,7 +445,7 @@ export default function HiloGame({ onBalance }: { onBalance: (n: number | null) 
               <div style={{ width: 0, height: 0, borderLeft: "34px solid transparent", borderRight: "34px solid transparent", borderBottom: "58px solid #22c55e" }} />
               <div style={{ color: "#4ade80", fontWeight: 900, marginTop: 6, fontSize: 13 }}>HI</div>
             </button>
-            {current ? <PlayingCard c={current} big /> : (
+            {stageCurrent ? <div className={pending || dealFlip ? "hilo-flip" : instantOn && busy ? "hilo-inst-pulse" : undefined}><PlayingCard c={stageCurrent} big /></div> : (
               <div style={{ width: 150, height: 210, borderRadius: 18, border: "2px dashed #44403c", display: "flex", alignItems: "center", justifyContent: "center", color: "#a8a29e", fontWeight: 800, padding: 12, boxSizing: "border-box" }}>Your first card is dealt when you bet</div>
             )}
             <button type="button" disabled={busy || !live} onClick={() => void step("lower")} aria-label="LO — lower or same"
@@ -420,23 +454,23 @@ export default function HiloGame({ onBalance }: { onBalance: (n: number | null) 
               <div style={{ color: "#60a5fa", fontWeight: 900, marginTop: 6, fontSize: 13 }}>LO</div>
             </button>
           </div>
-          {live && (
+          {stageBet && (
             <button type="button" disabled={busy} onClick={() => void step("skip")}
               style={{ marginTop: 10, background: "#292524", color: "#fafaf9", border: "1px solid #44403c", borderRadius: 999, padding: "7px 22px", fontWeight: 900, cursor: busy ? "not-allowed" : "pointer" }}>
               ⏭ Skip
             </button>
           )}
           <div style={{ minHeight: 26, fontWeight: 800, marginTop: 12 }} aria-live="polite">
-            {!live && !lastSettled && "Place a bet — your first card is dealt face-up."}
-            {live && result && (result.correctGuesses === 0 && result.skips === 0 ? "Higher or lower than this card? Or skip it." : result.correctGuesses === 0 ? "Card skipped — fresh card, same multiplier." : `✓ ${result.correctGuesses} correct — cash out, or push your luck.`)}
+            {!stageBet && !lastSettled && "Place a bet — your first card is dealt face-up."}
+            {stageBet && stageResult && (stageResult.correctGuesses === 0 && stageResult.skips === 0 ? "Higher or lower than this card? Or skip it." : stageResult.correctGuesses === 0 ? "Card skipped — fresh card, same multiplier." : `✓ ${stageResult.correctGuesses} correct — cash out, or push your luck.`)}
           </div>
 
           {/* past-cards strip */}
           <div style={{ background: "#0c0a09", borderRadius: 12, padding: "10px 12px", marginTop: 8 }}>
-            <div style={{ color: "#a8a29e", fontSize: 12, fontWeight: 800, textAlign: "left", marginBottom: pastCards.length ? 8 : 0 }}>Past cards</div>
-            {pastCards.length ? (
+            <div style={{ color: "#a8a29e", fontSize: 12, fontWeight: 800, textAlign: "left", marginBottom: stagePast.length ? 8 : 0 }}>Past cards</div>
+            {stagePast.length ? (
               <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 2 }}>
-                {pastCards.map((c, i) => <PlayingCard key={i} c={c} />)}
+                {stagePast.map((c, i) => <PlayingCard key={i} c={c} />)}
               </div>
             ) : <div style={{ color: "#78716c", fontSize: 12.5, textAlign: "left" }}>Cards you move past will appear here.</div>}
           </div>
