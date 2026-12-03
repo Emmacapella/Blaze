@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { setSfxEnabled, sfx } from "@/lib/sfx";
 import SeedSettingSheet from "@/components/wager/SeedSetting";
+import AdSlot from "@/components/AdSlot";
 
 // Coin Flip screen — SERIES staking game (BC.Game CoinFlip model). DISPLAY
 // ONLY: every flip is resolved on the server from the bet's stored seed +
@@ -412,6 +413,11 @@ export default function CoinFlipGame({ onBalance }: { onBalance: (n: number) => 
         </button>
       </div>
       <SeedSettingSheet token={token} game="coin_flip" gameLabel="Coin Flip" open={seedOpen} onClose={() => setSeedOpen(false)} onRotated={() => { void loadAll(); }} />
+
+      {/* Mid ads (Emmanuel, 3 Dec 2026): 3 units ABOVE My bets — the page
+          totals 14 ads at all times (2 top + 3 here + 3 shell mid + 6
+          bottom). Mounted at this seam only, never inside gameplay. */}
+      <AdSlot placement="mid" count={3} />
 
       {/* ----- my bets ----- */}
       <div style={{ background: "#1c1917", border: "1px solid #292524", borderRadius: 18, padding: 18, marginTop: 14 }}>
