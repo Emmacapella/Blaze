@@ -26,7 +26,7 @@ export async function POST(req: Request) {
   const { data: profile } = await svc
     .from("profiles").select("flagged").eq("id", user.id).maybeSingle();
   if (!profile) return NextResponse.json({ error: "Profile not found" }, { status: 404 });
-  if (profile.flagged) return NextResponse.json({ error: "Account flagged for review" }, { status: 403 });
+  if (profile.flagged) return NextResponse.json({ error: "This account has been suspended." }, { status: 403 });
 
   let body: { type?: string; id?: string };
   try { body = await req.json(); } catch { return NextResponse.json({ error: "Invalid request" }, { status: 400 }); }

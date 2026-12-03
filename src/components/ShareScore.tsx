@@ -1,5 +1,7 @@
 "use client";
 
+import { SITE_URL } from "@/lib/site";
+
 // ShareScore — a WhatsApp share button for game result screens.
 // Built by the Supervisor as a shared component (like AdSlot): game
 // pages render <ShareScore game="Stroop Rush" score={5500} /> next to
@@ -7,7 +9,7 @@
 // is the player's own brag, prefilled for them to send or edit.
 export default function ShareScore({ game, score }: { game: string; score: number }) {
   const text = encodeURIComponent(
-    `I just scored ${score.toLocaleString()} on ${game} at Blaze 🔥 Play free, earn tokens and convert them to mobile data or USDT: https://blaze-tau.vercel.app`
+    `I just scored ${score.toLocaleString()} on ${game} at Blaze 🔥 Play free, earn tokens and convert them to mobile data or USDT: ${SITE_URL}`
   );
   return (
     <a
