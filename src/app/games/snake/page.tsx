@@ -221,12 +221,28 @@ export default function SnakePage() {
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({ game: "snake", score: g.score }),
       });
-      const d = await r.json();
-      if (!r.ok) throw new Error(d.error ?? "Could not save");
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        // Human copy only — never surface raw server error strings.
+        const friendly =
+          r.status === 429
+            ? "That round came a little too soon after your last one to count. Wait a few seconds, play another round, and it will bank as normal."
+            : r.status === 401
+              ? "Your sign-in has expired. Sign in again, then play a round to bank your score."
+              : r.status === 403
+                ? "This account can't bank scores right now. If you think that's a mistake, get in touch via the Contact page."
+                : "We couldn't save that score. Check your connection and play again — your next round will try again.";
+        throw new Error(friendly);
+      }
       setSave({ status: "saved", tokens: d.tokensAwarded ?? d.pointsAwarded });
       if (d.totals) setBalance(d.totals.available + d.totals.pending);
     } catch (e) {
-      setSave({ status: "error", message: e instanceof Error ? e.message : "Could not save" });
+      setSave({
+        status: "error",
+        message: e instanceof Error && e.message.length > 0 && !e.message.includes("fetch")
+          ? e.message
+          : "We couldn't save that score. Check your connection and play again — your next round will try again.",
+      });
     }
   }
 
@@ -447,6 +463,20 @@ export default function SnakePage() {
     const t = e.touches[0];
     touchStart.current = { x: t.clientX, y: t.clientY };
   }
+  function onTouchMove(e: React.TouchEvent) {
+    // Steer mid-swipe: as soon as the finger crosses the threshold, turn
+    // and re-anchor — players don't have to lift their finger (and lose a
+    // beat) for every direction change.
+    const startPos = touchStart.current;
+    if (!startPos) return;
+    const t = e.touches[0];
+    const dx = t.clientX - startPos.x;
+    const dy = t.clientY - startPos.y;
+    if (Math.abs(dx) < 24 && Math.abs(dy) < 24) return;
+    const dir: DirName = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up");
+    queueDir(dir);
+    touchStart.current = { x: t.clientX, y: t.clientY };
+  }
   function onTouchEnd(e: React.TouchEvent) {
     const startPos = touchStart.current;
     touchStart.current = null;
@@ -529,6 +559,7 @@ export default function SnakePage() {
         ref={boardRef}
         style={{ marginTop: 14, position: "relative", maxWidth: 480, marginLeft: "auto", marginRight: "auto" }}
         onTouchStart={onTouchStart}
+        onTouchMove={onTouchMove}
         onTouchEnd={onTouchEnd}
       >
         <canvas ref={canvasRef} width={W} height={H} className="snake-canvas" role="img" aria-label="Snake game board: steer the snake to eat apples and grow, without hitting a wall or yourself. Steer with swipe, arrow keys, WASD, or the direction buttons below." />
@@ -539,7 +570,7 @@ export default function SnakePage() {
         )}
       </div>
 
-      {mounted && (phase === "playing" || phase === "paused") && (
+      {mounted && phase === "playing" && (
         <div role="group" aria-label="Direction controls" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8, maxWidth: 240, margin: "14px auto 0" }}>
           <span />
           <button type="button" className="dpad-btn" aria-label="Up" onPointerDown={() => onDPad("up")}>↑</button>
@@ -576,7 +607,7 @@ export default function SnakePage() {
 
       {/* Ad counts (Emmanuel, 3 Dec 2026): 14 at ALL times — top 2 + bottom 6 fixed; the two mid seams carry a constant 3 each (below the game panel + below the leaderboard). */}
       <AdSlot placement="mid" count={3} />
-      {mounted && <GameLeaderboard game="snake" />}
+      <GameLeaderboard game="snake" />
       <AdSlot placement="mid" count={3} />
 
       <AdSlot placement="bottom" />
