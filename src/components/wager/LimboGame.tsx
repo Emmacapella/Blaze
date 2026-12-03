@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { setSfxEnabled, sfx } from "../../lib/sfx";
 import SeedSettingSheet from "./SeedSetting";
 import AdSlot from "../AdSlot";
+import { SITE_URL } from "../../lib/site";
 
 // Limbo screen (Part 25) — BC.Game layout, Blaze maths (3% edge).
 // DISPLAY ONLY: every roll is drawn and settled on the server inside
@@ -802,7 +803,7 @@ export default function LimboGame({ onBalance }: { onBalance: (n: number) => voi
               </div>
             </div>
             <div style={{ color: "#a8a29e", fontSize: 12, fontWeight: 800, margin: "16px 0 8px" }}>MORE</div>
-            <a href="https://wa.me/?text=I%27m%20playing%20Limbo%20on%20Blaze%20%E2%80%94%20name%20your%20multiplier%2C%20stake%20your%20points%2C%20beat%20the%20rocket.%20Join%3A%20https%3A%2F%2Fblaze-tau.vercel.app%2Fgames%2Flimbo" target="_blank" rel="noreferrer" style={{ display: "flex", justifyContent: "space-between", background: "#0c0a09", borderRadius: 12, padding: "14px", fontWeight: 800, color: "#fafaf9", textDecoration: "none" }}>
+            <a href={`https://wa.me/?text=${encodeURIComponent(`I'm playing Limbo on Blaze — name your multiplier, stake your points, beat the rocket. Join: ${SITE_URL}/games/limbo`)}`} target="_blank" rel="noreferrer" style={{ display: "flex", justifyContent: "space-between", background: "#0c0a09", borderRadius: 12, padding: "14px", fontWeight: 800, color: "#fafaf9", textDecoration: "none" }}>
               <span>🔗 Share</span><span aria-hidden="true">›</span>
             </a>
           </div>
