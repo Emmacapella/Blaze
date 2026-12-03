@@ -4,13 +4,13 @@ import {
   type BetRow,
 } from "@/lib/wager/server";
 import { DOUBLE_SEGMENTS, colorOfValue } from "@/lib/wager/double";
-import { testUserIds } from "@/lib/test-accounts";
 
 export const dynamic = "force-dynamic";
 
 // GET /api/wager/double-state — the SHARED Double round view: the round
 // now betting / spinning / rolled (hash commitment only; the result
-// segment is included only from started_at, once betting has closed),
+// segment is included only from started_at + 2s — M1 skew margin, see
+// doubleRoundView in src/lib/wager/server.ts),
 // the open round's public bet feed grouped by colour with per-colour
 // totals, previous results, the caller's bet on the live round, balance
 // and limits. Touching this endpoint lazily settles every due Double bet.
@@ -41,16 +41,11 @@ export async function GET(req: Request) {
     .order("round_number", { ascending: false }).limit(20);
 
   const { data: feedRows } = await svc.from("bets")
-    .select("user_id, stake_points, payout_points, state, params, profiles(display_name)")
+    .select("stake_points, payout_points, state, params, profiles(display_name)")
     .eq("game", "double").eq("double_round_id", cur.round_number)
     .order("created_at", { ascending: false }).limit(100);
-  type FeedRow = { user_id: string; stake_points: number; payout_points: number; state: string; params: { color?: string } | null; profiles: { display_name: string } | null };
-  // The public feed hides internal/test accounts (migration-020) at read
-  // time — their stakes also leave the public per-colour totals below,
-  // which are computed from this filtered feed. The caller's own bet
-  // (myBet) is never filtered.
-  const testIds = await testUserIds(svc);
-  const feed = ((feedRows ?? []) as unknown as FeedRow[]).filter((f) => !testIds.has(f.user_id)).map((f) => ({
+  type FeedRow = { stake_points: number; payout_points: number; state: string; params: { color?: string } | null; profiles: { display_name: string } | null };
+  const feed = ((feedRows ?? []) as unknown as FeedRow[]).map((f) => ({
     name: f.profiles?.display_name ?? "Player",
     stake: f.stake_points, payout: f.payout_points, state: f.state,
     color: f.params?.color ?? null,

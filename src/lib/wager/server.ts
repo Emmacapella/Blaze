@@ -932,13 +932,18 @@ export type DoubleRoundView = {
   number: number; phase: "betting" | "spinning" | "rolled";
   bettingOpensAt: string; startedAt: string; rolledAt: string;
   serverSeedHash: string;
-  /** Result segment — included ONLY once betting has closed (now >=
-   *  started_at), when no bet can still be placed on the round. */
+  /** Result segment — included ONLY once betting has closed AND a 2s
+   *  skew margin has passed (now >= started_at + 2s, app clock).
+   *  Security review M1 (3 Dec 2026): this view reveals on the APP
+   *  server's clock while place_double_bet cuts bets off on the
+   *  DATABASE clock (at started_at - 1s, migration-024) — the two
+   *  margins together guarantee no clock skew between the servers can
+   *  open a window where the result is visible but a bet still lands. */
   resultIndex: number | null; resultValue: number | null;
 };
 
 export function doubleRoundView(round: DoubleRound, nowMs: number): DoubleRoundView {
-  const revealed = nowMs >= Date.parse(round.started_at);
+  const revealed = nowMs >= Date.parse(round.started_at) + 2000;
   return {
     number: round.round_number, phase: doublePhaseAt(round, nowMs),
     bettingOpensAt: round.betting_opens_at, startedAt: round.started_at, rolledAt: round.rolled_at,
