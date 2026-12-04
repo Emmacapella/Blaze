@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createServiceSupabase } from "@/lib/supabase";
 import { pointsSummary, settleTokens, userFromToken } from "@/lib/accounts";
+import { rateLimit } from "@/lib/rateLimit";
 
 export const dynamic = "force-dynamic";
 
@@ -271,6 +272,20 @@ export async function POST(req: Request) {
     return NextResponse.json(
       { error: `Not enough Available points — you have ${available.toLocaleString()} and this request needs ${points.toLocaleString()}. Pending points and tokens can't be converted.` },
       { status: 400 },
+    );
+  }
+
+  // Per-user brake (Review N6): at most 5 payout requests per hour per
+  // account, counted only once a request has passed every validation
+  // above and is about to become a real payout — invalid-input probing
+  // doesn't burn the quota, and a burst of real requests can't flood the
+  // manual admin queue. Postgres-backed limiter (migration-023) with an
+  // in-memory fallback if that path is unavailable.
+  const brake = await rateLimit(`payout-request:user:${user.id}`, 5, 60 * 60 * 1000);
+  if (!brake.ok) {
+    return NextResponse.json(
+      { error: "Too many payout requests — please wait a while before requesting another.", retryAfterSeconds: brake.retryAfterSec },
+      { status: 429 },
     );
   }
 
