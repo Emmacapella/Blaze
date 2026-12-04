@@ -148,7 +148,35 @@ export default function OddOneOutPage() {
     flashAt: 0,
     grid: null as GridSpec | null,
     wrongIndex: -1,
+    // Game session (Security Review C4): one session per round, started
+    // when the round begins, consumed by the round's single submit.
+    sessionId: null as string | null,
+    sessionPromise: null as Promise<string | null> | null,
   });
+
+  // Ask the server to open a session for this round. Any failure —
+  // including SESSION_OVERLAP (a previous session is still open) —
+  // resolves to null: the round is played without an id and the NEXT
+  // round starts clean. Never throws, never blocks gameplay.
+  async function startSession(): Promise<string | null> {
+    const token = localStorage.getItem("blaze_token");
+    if (!token) return null;
+    try {
+      const r = await fetch("/api/games/start", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ game: "odd_one_out" }),
+      });
+      if (!r.ok) return null;
+      const d = await r.json();
+      return typeof d.sessionId === "string" ? d.sessionId : null;
+    } catch {
+      return null;
+    }
+  }
 
   useEffect(() => {
     setMounted(true);
@@ -177,6 +205,14 @@ export default function OddOneOutPage() {
     g.endsAt = Date.now() + ROUND_SECONDS * 1000;
     g.now = Date.now();
     g.grid = makeGrid(0);
+    // Open this round's session as the round actually begins (previous
+    // round's submit has already happened — sessions never overlap).
+    g.sessionId = null;
+    const p = startSession();
+    g.sessionPromise = p;
+    void p.then((id) => {
+      if (G.current.sessionPromise === p) G.current.sessionId = id;
+    });
     submitted.current = false;
     setSave({ status: "idle" });
     setPhase("playing");
@@ -243,6 +279,25 @@ export default function OddOneOutPage() {
       return;
     }
     setSave({ status: "saving" });
+    // Resolve this round's session id (the start request was fired when
+    // the round began; await it here so the submit always carries the
+    // id when one was issued). The FIRST well-formed submit consumes
+    // the session, accepted or not — this id is never submitted twice:
+    // it is discarded below whatever the outcome, and the next round
+    // always opens a fresh session.
+    const sessionPromise = g.sessionPromise;
+    let sessionId: string | null = g.sessionId;
+    if (!sessionId && sessionPromise) {
+      try {
+        sessionId = await sessionPromise;
+      } catch {
+        sessionId = null;
+      }
+    }
+    if (g.sessionPromise === sessionPromise) {
+      g.sessionPromise = null;
+      g.sessionId = null;
+    }
     try {
       const r = await fetch("/api/games/submit-score", {
         method: "POST",
@@ -253,17 +308,31 @@ export default function OddOneOutPage() {
         body: JSON.stringify({
           game: "odd_one_out",
           score: Math.max(0, g.score),
+          ...(sessionId ? { sessionId } : {}),
         }),
       });
       const d = await r.json();
-      if (!r.ok) throw new Error(d.error ?? "Could not save");
+      if (!r.ok) throw new Error(d.code ?? d.error ?? "Could not save");
       setSave({ status: "saved", tokens: d.tokensAwarded ?? d.pointsAwarded });
       if (d.totals) setBalance(d.totals.available + d.totals.pending);
     } catch (e) {
-      setSave({
-        status: "error",
-        message: e instanceof Error ? e.message : "Could not save",
-      });
+      // Human copy only — never show the player a raw server message
+      // or a raw session code. Session errors (SESSION_REQUIRED /
+      // SESSION_INVALID / SESSION_OVERLAP / SESSION_EXPIRED): the id
+      // was already discarded above, so the next round starts clean.
+      const raw = e instanceof Error ? e.message : "";
+      const message = /SESSION_EXPIRED/.test(raw)
+        ? "That round's save window closed, so it wasn't banked. Play again — a fresh round will count."
+        : /SESSION_/.test(raw)
+          ? "We couldn't verify that round, so it wasn't banked. Play again — the next round will count."
+          : /too fast/i.test(raw)
+        ? "You're playing faster than we can save! Wait a few seconds, then play again — this score wasn't banked."
+        : /not signed in/i.test(raw)
+          ? "Your sign-in has expired, so this score wasn't banked. Sign in again, then play to earn."
+          : /flagged/i.test(raw)
+            ? "This account is under review, so this score couldn't be banked."
+            : "We couldn't save that score — check your connection and play again. Nothing was taken from your balance.";
+      setSave({ status: "error", message });
     }
   }
 
@@ -346,7 +415,7 @@ export default function OddOneOutPage() {
         >
           <p style={{ color: "#d6d3d1", lineHeight: 1.55, marginTop: 0 }}>
             Every grid hides <b style={{ color: "#fafaf9" }}>one different tile</b> — a
-            different size, a hollow twin, a brighter shade, or a turned shape.
+            different size, a hollow twin, a brighter or dimmer shade, or a turned shape.
             Correct tap: <b style={{ color: "#fafaf9" }}>+100</b>. Wrong tap:{" "}
             <b style={{ color: "#fafaf9" }}>−50</b> — finish below zero and the round
             earns nothing. The grid grows from 3×3 to 6×6 and the odd one gets
@@ -386,7 +455,7 @@ export default function OddOneOutPage() {
       )}
 
       {mounted && phase === "playing" && grid && (
-        <div style={{ marginTop: 20 }}>
+        <div style={{ marginTop: 20, maxWidth: 520, marginLeft: "auto", marginRight: "auto" }}>
           <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 800, fontSize: 15 }}>
             <span>⏱ {timeLeft.toFixed(0)}s</span>
             <span style={{ color: g.score < 0 ? "#f87171" : "#fb923c" }}>Score {g.score}</span>
@@ -437,7 +506,7 @@ export default function OddOneOutPage() {
                 color: g.flash === "good" ? "#4ade80" : g.flash === "bad" ? "#f87171" : "transparent",
               }}
             >
-              {g.flash === "good" ? "✓ Found it +100" : g.flash === "bad" ? "✗ Not that one −50" : "·"}
+              {g.flash === "good" ? "✓ Found it +100" : g.flash === "bad" ? "✗ Not that one −50" : ""}
             </span>
           </div>
 
@@ -557,7 +626,7 @@ export default function OddOneOutPage() {
               </span>
             )}
             {save.status === "error" && (
-              <span style={{ color: "#f87171" }}>Score couldn&apos;t be saved: {save.message}</span>
+              <span style={{ color: "#f87171" }}>{save.message}</span>
             )}
           </div>
           <div style={{ display: "flex", gap: 10, justifyContent: "center", marginTop: 18, flexWrap: "wrap", alignItems: "center" }}>
