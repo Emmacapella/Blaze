@@ -115,6 +115,10 @@ export default function MazeChasePage() {
   const [hud, setHud] = useState({ score: 0, lives: 3, level: 1, pellets: 0 });
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const submitted = useRef(false);
+  // Game session (Security Review C4): one session per round, opened when
+  // the round begins, consumed by the round's single submit — never reused.
+  const sessionId = useRef<string | null>(null);
+  const sessionPromise = useRef<Promise<void> | null>(null);
   const phaseRef = useRef<Phase>("intro");
   phaseRef.current = phase;
   const touchStart = useRef<{ x: number; y: number } | null>(null);
@@ -180,8 +184,34 @@ export default function MazeChasePage() {
     g.chain = 0;
   }
 
+  // Open this round's play session (signed-in players only — guests never
+  // submit). Fire-and-forget: the round starts immediately and finish()
+  // awaits this promise before submitting. ANY failure (including
+  // SESSION_OVERLAP from an abandoned earlier round) leaves the round
+  // session-less rather than blocking play; the next round starts clean.
+  function beginSession() {
+    // Sessions never overlap: if one is already open for this round (e.g.
+    // a double-fired start), keep it — a second start would be rejected.
+    if (sessionPromise.current) return;
+    sessionId.current = null;
+    const token = localStorage.getItem("blaze_token");
+    if (!token) { sessionPromise.current = null; return; }
+    sessionPromise.current = (async () => {
+      try {
+        const r = await fetch("/api/games/start", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ game: "maze_chase" }),
+        });
+        const d = await r.json().catch(() => null);
+        if (r.ok && d && typeof d.sessionId === "string") sessionId.current = d.sessionId;
+      } catch { /* session-less round — never block the game on this */ }
+    })();
+  }
+
   function start() {
     const g = G.current;
+    beginSession();
     buildPellets();
     g.pelletsEaten = 0;
     g.score = 0;
@@ -731,19 +761,40 @@ export default function MazeChasePage() {
     const token = localStorage.getItem("blaze_token");
     if (!token) { setSave({ status: "guest" }); return; }
     setSave({ status: "saving" });
+    // Settle the session opened when this round began (normally resolved
+    // long before game over), then take the id for THIS submit only: the
+    // first well-formed submit consumes the session, accepted or not, so
+    // the id is cleared here and never retried or reused — the next round
+    // opens a fresh one in start().
+    if (sessionPromise.current) { try { await sessionPromise.current; } catch { /* handled below */ } }
+    const sid = sessionId.current;
+    sessionId.current = null;
+    sessionPromise.current = null;
     try {
       const r = await fetch("/api/games/submit-score", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ game: "maze_chase", score: g.score }),
+        body: JSON.stringify({ game: "maze_chase", score: g.score, ...(sid ? { sessionId: sid } : {}) }),
       });
       const d = await r.json();
-      if (!r.ok) throw new Error(d.error ?? "save_failed");
+      if (!r.ok) {
+        const code = typeof d?.error === "string" ? d.error : (typeof d?.code === "string" ? d.code : "");
+        if (code === "SESSION_REQUIRED" || code === "SESSION_INVALID" || code === "SESSION_OVERLAP" || code === "SESSION_EXPIRED") {
+          throw new Error("session_expired");
+        }
+        throw new Error("save_failed");
+      }
       setSave({ status: "saved", tokens: d.tokensAwarded ?? d.pointsAwarded });
       if (d.totals) setBalance(d.totals.available + d.totals.pending);
-    } catch {
-      // Human copy only — never surface raw server/network error text.
-      setSave({ status: "error", message: "Your score couldn't be saved. Check your connection and play again to retry." });
+    } catch (e) {
+      // Human copy only — never surface raw server/network error text or
+      // session codes. A session failure just means this round can't be
+      // banked; the id is already discarded and the next round starts clean.
+      if (e instanceof Error && e.message === "session_expired") {
+        setSave({ status: "error", message: "This round's play session expired, so the score couldn't be banked. Your next round starts fresh." });
+      } else {
+        setSave({ status: "error", message: "Your score couldn't be saved. Check your connection and play again to retry." });
+      }
     }
   }
 
