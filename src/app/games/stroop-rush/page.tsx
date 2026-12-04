@@ -34,6 +34,11 @@ export default function StroopRushPage() {
   const [best, setBest] = useState(0);
   const [mounted, setMounted] = useState(false);
   const submitted = useRef(false);
+  // Game sessions (Security Review C4): each round gets a server session
+  // from POST /api/games/start; its id rides the submit-score call and is
+  // consumed by that first submit — never reused, never retried.
+  const sessionStart = useRef<Promise<string | null> | null>(null);
+  const pendingSubmit = useRef<Promise<void> | null>(null);
 
   const G = useRef({
     score: 0, streak: 0, bestStreak: 0, correct: 0, answered: 0,
@@ -75,6 +80,27 @@ export default function StroopRushPage() {
     g.now = Date.now();
     submitted.current = false;
     setSave({ status: "idle" });
+    // Start this round's server session (signed-in players only — guests
+    // never submit). Sequenced AFTER any previous round's submit settles,
+    // so a player's sessions never overlap.
+    const token = localStorage.getItem("blaze_token");
+    sessionStart.current = token
+      ? (async () => {
+          try {
+            if (pendingSubmit.current) {
+              try { await pendingSubmit.current; } catch { /* previous save already reported its own outcome */ }
+            }
+            const r = await fetch("/api/games/start", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+              body: JSON.stringify({ game: "stroop_rush" }),
+            });
+            if (!r.ok) return null;
+            const d = await r.json();
+            return typeof d.sessionId === "string" ? d.sessionId : null;
+          } catch { return null; }
+        })()
+      : null;
     nextWord();
     setPhase("playing");
   }
@@ -86,7 +112,7 @@ export default function StroopRushPage() {
       g.now = Date.now();
       if (g.now >= g.endsAt) {
         clearInterval(t);
-        finish();
+        pendingSubmit.current = finish();
         return;
       }
       if (g.now - g.wordStart > g.limit * 1000) {
@@ -135,6 +161,10 @@ export default function StroopRushPage() {
     const token = localStorage.getItem("blaze_token");
     if (!token) { setSave({ status: "guest" }); return; }
     setSave({ status: "saving" });
+    // This round's session id (C4): the FIRST well-formed submit consumes
+    // it, accepted or not — so resolve it, clear it, and send it once.
+    const sid = sessionStart.current ? await sessionStart.current : null;
+    sessionStart.current = null;
     try {
       const r = await fetch("/api/games/submit-score", {
         method: "POST",
@@ -142,10 +172,10 @@ export default function StroopRushPage() {
         // Option A: a round can never reduce a player's balance — the
         // submitted score is floored at 0 even when the displayed
         // in-round score went negative. A negative round earns 0 tokens.
-        body: JSON.stringify({ game: "stroop_rush", score: Math.max(0, g.score) }),
+        body: JSON.stringify({ game: "stroop_rush", score: Math.max(0, g.score), ...(sid ? { sessionId: sid } : {}) }),
       });
       const d = await r.json();
-      if (!r.ok) throw new Error(d.error ?? "Could not save");
+      if (!r.ok) throw new Error(d.code ?? d.error ?? "Could not save");
       setSave({ status: "saved", tokens: d.tokensAwarded ?? d.pointsAwarded });
       if (d.totals) setBalance(d.totals.available + d.totals.pending);
     } catch (e) {
@@ -153,7 +183,9 @@ export default function StroopRushPage() {
       // network string to the player. Account-standing messages
       // (suspended / flagged) pass through — the player needs those.
       const raw = e instanceof Error ? e.message : "";
-      const message = /suspend|flag/i.test(raw)
+      const message = /SESSION_/.test(raw)
+        ? "That round couldn't be saved — its session had closed. Play again and it will save as normal."
+        : /suspend|flag/i.test(raw)
         ? raw
         : /fetch|network|load failed|offline/i.test(raw)
           ? "Couldn't save your score — no connection. Check your internet; your next round will save as normal."
