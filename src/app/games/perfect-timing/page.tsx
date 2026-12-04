@@ -34,6 +34,10 @@ export default function PerfectTimingPage() {
   const [best, setBest] = useState(0); // session best, as in the prototype
   const [isNewBest, setIsNewBest] = useState(false);
   const submitted = useRef(false);
+  // Game-session contract (Security Review C4): one session per play,
+  // started when the play begins, consumed by the first submit.
+  const sessionIdRef = useRef<string | null>(null);
+  const sessionPromiseRef = useRef<Promise<void> | null>(null);
   const rafId = useRef<number>(0);
   const lastTs = useRef(0);
   const timeoutId = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -98,7 +102,32 @@ export default function PerfectTimingPage() {
     force();
   }
 
+  // Open a fresh server session for this play. Any previous id is discarded
+  // first (sessions never overlap); failures leave the id null and the play
+  // proceeds — the submit path reports a friendly message if the server
+  // requires a session we don't hold.
+  function beginSession() {
+    sessionIdRef.current = null;
+    const token = localStorage.getItem("blaze_token");
+    if (!token) { sessionPromiseRef.current = null; return; }
+    sessionPromiseRef.current = (async () => {
+      try {
+        const r = await fetch("/api/games/start", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ game: "perfect_timing" }),
+        });
+        const d = await r.json().catch(() => ({}));
+        if (r.ok && d.sessionId) sessionIdRef.current = d.sessionId;
+        else sessionIdRef.current = null; // includes SESSION_OVERLAP — start clean next play
+      } catch {
+        sessionIdRef.current = null;
+      }
+    })();
+  }
+
   function start() {
+    beginSession();
     const g = G.current;
     g.round = 1; g.score = 0; g.perfects = 0; g.streak = 0; g.bestStreak = 0;
     g.pos = 0; g.dir = 1; g.center = 50; g.running = false; g.locked = false;
@@ -185,13 +214,29 @@ export default function PerfectTimingPage() {
     if (!token) { setSave({ status: "guest" }); return; }
     setSave({ status: "saving" });
     try {
+      // Make sure the session opened at play start has landed before we
+      // submit against it, then send its id. The first well-formed submit
+      // consumes the session, so the id is discarded whatever happens next
+      // and is never retried.
+      if (sessionPromiseRef.current) { try { await sessionPromiseRef.current; } catch { /* handled below via missing id */ } }
+      const sessionId = sessionIdRef.current;
+      sessionIdRef.current = null;
+      sessionPromiseRef.current = null;
       const r = await fetch("/api/games/submit-score", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ game: "perfect_timing", score: g.score }),
+        body: JSON.stringify({ game: "perfect_timing", score: g.score, ...(sessionId ? { sessionId } : {}) }),
       });
       const d = await r.json();
-      if (!r.ok) throw new Error(d.error ?? "please check your connection and try again");
+      if (!r.ok) {
+        const code = String(d.code ?? d.error ?? "");
+        if (code.startsWith("SESSION_")) {
+          // Session missing / invalid / overlapping / expired — the id is
+          // already discarded; the next play starts a clean session.
+          throw new Error("your play session had expired. Play again and your score will bank as normal");
+        }
+        throw new Error(d.error ?? "please check your connection and try again");
+      }
       // Token model: the server credits TOKENS (pointsAwarded is a legacy
       // alias for the same number). Prefer tokensAwarded when present.
       setSave({ status: "saved", tokens: d.tokensAwarded ?? d.pointsAwarded });
