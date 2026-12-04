@@ -54,6 +54,13 @@ export default function SnakePage() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const boardRef = useRef<HTMLDivElement | null>(null);
   const submitted = useRef(false);
+  // Game session (Security Review C4): a round's score only banks against
+  // a server-issued play session. The id is created when the round starts,
+  // sent once with the submit (the first well-formed submit consumes it,
+  // accepted or not — it is never retried or reused), and discarded on any
+  // session error so the next round always starts clean.
+  const sessionRef = useRef<{ id: string | null; promise: Promise<string | null> | null }>({ id: null, promise: null });
+  const sessionGen = useRef(0);
   const phaseRef = useRef<Phase>("intro");
   phaseRef.current = phase;
   const touchStart = useRef<{ x: number; y: number } | null>(null);
@@ -101,6 +108,30 @@ export default function SnakePage() {
     );
   }
 
+  function beginSession(token: string) {
+    // Always discard any previous round's id first — sessions never overlap.
+    const gen = ++sessionGen.current;
+    sessionRef.current = { id: null, promise: null };
+    const p = (async (): Promise<string | null> => {
+      try {
+        const r = await fetch("/api/games/start", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ game: "snake" }),
+        });
+        if (!r.ok) return null; // e.g. SESSION_OVERLAP — discard; this round just doesn't bank, the next starts clean.
+        const d = await r.json().catch(() => ({}));
+        const id = typeof d.sessionId === "string" ? d.sessionId : null;
+        // Only store the id if no newer round has superseded this request.
+        if (sessionGen.current === gen) sessionRef.current.id = id;
+        return id;
+      } catch {
+        return null;
+      }
+    })();
+    sessionRef.current.promise = p;
+  }
+
   function start() {
     const g = G.current;
     g.snake = [
@@ -122,6 +153,11 @@ export default function SnakePage() {
     setSave({ status: "idle" });
     syncHud();
     setPhase("playing");
+    // Open this round's play session (signed-in players only — guests
+    // never submit a score, so they never need one).
+    const token = typeof window !== "undefined" ? localStorage.getItem("blaze_token") : null;
+    if (token) beginSession(token);
+    else sessionRef.current = { id: null, promise: null };
   }
 
   function pauseGame() {
@@ -215,17 +251,28 @@ export default function SnakePage() {
     const token = typeof window !== "undefined" ? localStorage.getItem("blaze_token") : null;
     if (!token) { setSave({ status: "guest" }); return; }
     setSave({ status: "saving" });
+    // The round can end before the start-of-round session request returns
+    // (a very fast wall hit) — wait for it so this submit carries the id.
+    let sid = sessionRef.current.id;
+    if (sessionRef.current.promise) {
+      sid = await sessionRef.current.promise;
+    }
+    // This submit consumes the session whatever happens next — clear the
+    // id now so it can never be retried or reused by a later round.
+    sessionRef.current = { id: null, promise: null };
     try {
       const r = await fetch("/api/games/submit-score", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ game: "snake", score: g.score }),
+        body: JSON.stringify({ game: "snake", score: g.score, ...(sid ? { sessionId: sid } : {}) }),
       });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) {
-        // Human copy only — never surface raw server error strings.
-        const friendly =
-          r.status === 429
+        // Human copy only — never surface raw server error strings/codes.
+        const code = typeof d.error === "string" ? d.error : typeof d.code === "string" ? d.code : "";
+        const friendly = code.includes("SESSION_")
+          ? "That round couldn't be banked — its play session wasn't valid any more. Your next round starts fresh and will count as normal."
+          : r.status === 429
             ? "That round came a little too soon after your last one to count. Wait a few seconds, play another round, and it will bank as normal."
             : r.status === 401
               ? "Your sign-in has expired. Sign in again, then play a round to bank your score."
