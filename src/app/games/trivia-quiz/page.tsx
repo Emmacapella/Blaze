@@ -219,6 +219,8 @@ export default function TriviaQuizPage() {
   const [best, setBest] = useState(0);
   const [mounted, setMounted] = useState(false);
   const submitted = useRef(false);
+  const sessionIdRef = useRef<string | null>(null);
+  const sessionPromiseRef = useRef<Promise<void> | null>(null);
   const advanceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scoreRef = useRef(0);
   const correctRef = useRef(0);
@@ -237,7 +239,34 @@ export default function TriviaQuizPage() {
     return () => { if (advanceTimer.current) clearTimeout(advanceTimer.current); };
   }, []);
 
+  // Open a fresh server session for this round (Security Review C4).
+  // Any previous id is discarded first — sessions never overlap. Guests
+  // never bank scores, so they need no session. The round plays
+  // immediately; the id is awaited at submit time. A failed start
+  // (including SESSION_OVERLAP) leaves the id null and the submit path
+  // reports a friendly message if the server requires a session.
+  function beginSession() {
+    sessionIdRef.current = null;
+    const token = localStorage.getItem("blaze_token");
+    if (!token) { sessionPromiseRef.current = null; return; }
+    sessionPromiseRef.current = (async () => {
+      try {
+        const r = await fetch("/api/games/start", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ game: "trivia_quiz" }),
+        });
+        const d = await r.json().catch(() => ({}));
+        if (r.ok && d.sessionId) sessionIdRef.current = d.sessionId;
+        else sessionIdRef.current = null;
+      } catch {
+        sessionIdRef.current = null;
+      }
+    })();
+  }
+
   function start() {
+    beginSession();
     if (advanceTimer.current) clearTimeout(advanceTimer.current);
     setRound(buildRound());
     setIdx(0); setScore(0); setCorrect(0);
@@ -287,21 +316,41 @@ export default function TriviaQuizPage() {
     const token = localStorage.getItem("blaze_token");
     if (!token) { setSave({ status: "guest" }); return; }
     setSave({ status: "saving" });
+    // Resolve this round's session id, then clear it BEFORE sending: the
+    // first well-formed submit consumes the session, accepted or not, and
+    // a submit is never retried with the same id.
+    let sessionId: string | null = sessionIdRef.current;
+    if (!sessionId && sessionPromiseRef.current) {
+      await sessionPromiseRef.current;
+      sessionId = sessionIdRef.current;
+    }
+    sessionIdRef.current = null;
+    sessionPromiseRef.current = null;
     try {
       const r = await fetch("/api/games/submit-score", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ game: "trivia_quiz", score: Math.max(0, finalScore) }),
+        body: JSON.stringify({ game: "trivia_quiz", score: Math.max(0, finalScore), ...(sessionId ? { sessionId } : {}) }),
       });
-      const d = await r.json();
-      if (!r.ok) throw new Error(d.error ?? "Could not save");
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        const raw = String(d?.error ?? d?.code ?? "");
+        // Session problems get a friendly line, never a raw code; the id
+        // is already discarded, so the next round starts clean.
+        if (raw.includes("SESSION_REQUIRED") || raw.includes("SESSION_INVALID") || raw.includes("SESSION_OVERLAP") || raw.includes("SESSION_EXPIRED")) {
+          throw new Error("We couldn't verify that round, so it wasn't counted. Your next round will start fresh.");
+        }
+        throw new Error(raw || "Could not save");
+      }
       setSave({ status: "saved", tokens: d.tokensAwarded ?? d.pointsAwarded });
       if (d.totals) setBalance(d.totals.available + d.totals.pending);
     } catch (e) {
       // Human copy only — never echo raw server text (it can carry
       // internal mechanics) to the player.
       const raw = e instanceof Error ? e.message : "";
-      const friendly = /wait|soon|seconds|too fast/i.test(raw)
+      const friendly = raw.includes("couldn't verify that round")
+        ? raw
+        : /wait|soon|seconds|too fast/i.test(raw)
         ? "You're starting rounds a little too quickly — wait a moment, then play again."
         : /suspend|flag/i.test(raw)
           ? "This account can't earn tokens right now. Please contact support if you think this is a mistake."
