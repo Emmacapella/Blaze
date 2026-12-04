@@ -46,7 +46,9 @@ export async function POST(req: Request) {
   // Coarse per-IP brake on session creation itself (Postgres-backed,
   // migration-023) — the caps below are the real control.
   const ip = clientIp(req);
-  const brake = await rateLimit(`games:start:ip:${ip}`, 60, 60_000);
+  // Recheck N2: fail closed — session creation is a named sensitive
+  // surface; if the Postgres limiter errors, it pauses too.
+  const brake = await rateLimit(`games:start:ip:${ip}`, 60, 60_000, { failClosed: true });
   if (!brake.ok) {
     return NextResponse.json(
       { error: "Too many sessions — slow down", code: "SESSION_CAP", scope: "ip_burst", retryAfterSeconds: brake.retryAfterSec },

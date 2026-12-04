@@ -3,6 +3,7 @@ import { createAnonSupabase, createServiceSupabase } from "@/lib/supabase";
 import { deviceConflict, deviceUserByCookie, flagForReview, pointsSummary, recordDevice } from "@/lib/accounts";
 import { DEVICE_COOKIE, deviceCookieOptions, hashDeviceCookie, newDeviceCookieValue, readDeviceCookie } from "@/lib/deviceCookie";
 import { clientIp, rateLimit } from "@/lib/rateLimit";
+import { normalizeEmail } from "@/lib/email";
 
 export const dynamic = "force-dynamic";
 
@@ -40,9 +41,16 @@ export async function POST(req: Request) {
   // account identifier. The 429 reveals nothing about the account;
   // it is keyed by the attempt, and honest users under these
   // ceilings never see it.
+  // Recheck N2: the per-account key uses Part 2's normalizeEmail —
+  // the same normaliser sign-up keys accounts by — so "+tag" and
+  // Gmail dot variants of one mailbox share ONE bucket instead of
+  // each getting a fresh allowance. (The sign-in itself still uses
+  // the address as typed; only the limiter key is normalised.)
+  // Both hits fail CLOSED: if the Postgres limiter errors, sign-in
+  // attempts pause rather than run unbraked.
   const ip = clientIp(req);
-  const ipHit = await rateLimit(`login:ip:${ip}`, 30, 900_000);
-  const emailHit = await rateLimit(`login:email:${email}`, 20, 3_600_000);
+  const ipHit = await rateLimit(`login:ip:${ip}`, 30, 900_000, { failClosed: true });
+  const emailHit = await rateLimit(`login:email:${normalizeEmail(email)}`, 20, 3_600_000, { failClosed: true });
   if (!ipHit.ok || !emailHit.ok) {
     return NextResponse.json(
       { error: "Too many sign-in attempts. Please wait a few minutes and try again.", retryAfterSec: Math.max(ipHit.retryAfterSec, emailHit.retryAfterSec) },
