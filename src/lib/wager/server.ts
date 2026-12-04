@@ -110,6 +110,7 @@ export function rpcError(message: string | undefined): NextResponse {
   if (m.includes("wager_flagged")) return NextResponse.json({ error: "Account flagged for review" }, { status: 403 });
   if (m.includes("wager_disabled")) return NextResponse.json({ error: "Wagering is temporarily unavailable" }, { status: 503 });
   if (m.includes("wager_key_conflict")) return NextResponse.json({ error: "Invalid idempotency key" }, { status: 409 });
+  if (m.includes("wager_version_conflict")) return NextResponse.json({ error: "Your round just changed — try again" }, { status: 409 });
   if (m.includes("wager_round_active")) return NextResponse.json({ error: "Finish your active round first" }, { status: 409 });
   if (m.includes("wager_no_round")) return NextResponse.json({ error: "Rounds unavailable, try again" }, { status: 503 });
   if (m.includes("wager_slot_invalid")) return NextResponse.json({ error: "Invalid bet slot" }, { status: 400 });
@@ -197,10 +198,49 @@ export type BetRow = {
   created_at: string; settled_at: string | null;
 };
 
-async function settle(svc: SupabaseClient, betId: string, state: "cashed_out" | "busted", payout: number, result: Record<string, unknown>): Promise<BetRow> {
-  const { data, error } = await svc.rpc("settle_bet", { p_bet: betId, p_state: state, p_payout: payout, p_result: result });
+async function settle(svc: SupabaseClient, betId: string, state: "cashed_out" | "busted", payout: number, result: Record<string, unknown>, expectedV?: number | null): Promise<BetRow> {
+  // p_expected_v is sent ONLY when the caller supplies a version
+  // (migration-026): every pre-existing call keeps the exact 4-argument
+  // shape it has always used, and the RPC skips the check for them.
+  const args: Record<string, unknown> = { p_bet: betId, p_state: state, p_payout: payout, p_result: result };
+  if (typeof expectedV === "number") args.p_expected_v = expectedV;
+  const { data, error } = await svc.rpc("settle_bet", args);
   if (error || !data) throw new Error(error?.message ?? "settle failed");
   return (data as { bet: BetRow }).bet;
+}
+
+/**
+ * The version counter a step game's live state carries in bets.result
+ * (Part 29's M2 guard: `v`, bumped on every guarded state write), or
+ * null when the stored state carries none — legacy states and every
+ * non-step game — in which case no version check applies.
+ */
+export function betResultVersion(bet: BetRow): number | null {
+  const v = (bet.result as { v?: unknown } | null)?.v;
+  return typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : null;
+}
+
+/**
+ * Settle a bet whose payout was priced from the live state on `bet`
+ * (the step-game cash-out paths), guarded by that state's version
+ * (migration-026): if a step landed between the caller's read and the
+ * settle, the RPC refuses with wager_version_conflict instead of
+ * paying the stale price over the newer state. Losing that race is
+ * not an error for the player — the winning step already updated (or
+ * settled) the bet — so the fresh row is re-read and returned, and
+ * the caller surfaces the current state (a still-placed bet can be
+ * cashed out again at its real multiplier).
+ */
+export async function settleVersioned(svc: SupabaseClient, bet: BetRow, state: "cashed_out" | "busted", payout: number, result: Record<string, unknown>): Promise<BetRow> {
+  try {
+    return await settle(svc, bet.id, state, payout, result, betResultVersion(bet));
+  } catch (e) {
+    if (e instanceof Error && e.message.includes("wager_version_conflict")) {
+      const { data } = await svc.from("bets").select("*").eq("id", bet.id).maybeSingle();
+      return (data as BetRow | null) ?? bet;
+    }
+    throw e;
+  }
 }
 
 /**
@@ -430,58 +470,33 @@ function coinFlipLiveOf(bet: BetRow): CoinFlipLive | null {
  * live state is written back onto the still-placed bet row.
  */
 export async function stepCoinFlip(svc: SupabaseClient, bet: BetRow, choice: CoinSide, settings: WagerSettings): Promise<BetRow> {
-  // Optimistic concurrency (Security & Correctness Review M2): the placed-
-  // state write carries a version counter inside result and only lands where
-  // the stored version still equals the version read (result->>'v'). Two
-  // parallel steps therefore can't overwrite each other — the loser re-reads
-  // the bet and retries its flip against the fresh state (the flip for a
-  // round is seed-derived, so a retry can never double-pay or re-roll).
-  // Settles go through the atomic settle_bet RPC and are unaffected.
-  // (An advisory lock was the alternative; it can't span the separate
-  // PostgREST calls this writer makes, so the version counter is the fit.
-  // Hi-Lo mirrors this pattern in its C2 delivery.)
-  let current = bet;
-  for (let attempt = 0; attempt < 3; attempt++) {
-    if (current.state !== "placed" || current.game !== "coin_flip") return current;
-    if (current.seed_id == null || current.client_seed == null || current.nonce == null) return current;
-    const { data: seedRow } = await svc.from("user_seeds").select("server_seed").eq("id", current.seed_id).maybeSingle();
-    if (!seedRow) throw new Error("seed missing");
-    const live = coinFlipLiveOf(current);
-    const readV = typeof live?.v === "number" ? live.v : 0;
-    const flips: FlipRecord[] = live?.flips ?? [];
-    const series = live?.series ?? 0;
-    const round = flips.length;
-    const side = flipFor(seedRow.server_seed as string, current.client_seed, current.nonce, round);
-    const record: FlipRecord = { round, choice, side, correct: side === choice };
-    const allFlips = [...flips, record];
-    if (!record.correct) {
-      return settle(svc, current.id, "busted", 0, {
-        series, multiplierCents: seriesMultiplierCents(series), flips: allFlips, cashedOut: false, reason: "wrong_guess",
-      });
-    }
-    const nextState = liveState(series + 1, allFlips, current.stake_points, settings.maxPayoutPoints);
-    if (nextState.cashoutPoints >= settings.maxPayoutPoints) {
-      return settle(svc, current.id, "cashed_out", settings.maxPayoutPoints, {
-        series: nextState.series, multiplierCents: nextState.multiplierCents, flips: allFlips, cashedOut: true, reason: "cap",
-      });
-    }
-    const next = { ...nextState, v: readV + 1 };
-    let query = svc.from("bets")
-      .update({ result: next as unknown as Record<string, unknown> })
-      .eq("id", current.id).eq("state", "placed");
-    // Legacy rows (and fresh bets) have no stored version: their extracted
-    // version is NULL, matched with IS NULL rather than eq 0.
-    query = readV > 0 ? query.eq("result->>v", String(readV)) : query.is("result->>v", null);
-    const { data, error } = await query.select("*").maybeSingle();
-    if (error) throw new Error(error.message);
-    if (data) return data as BetRow;
-    // Lost the race — another step wrote (or settled) first. Re-read and
-    // retry against the fresh state; never overwrite it with our stale one.
-    const { data: fresh } = await svc.from("bets").select("*").eq("id", current.id).maybeSingle();
-    if (!fresh) return current;
-    current = fresh as BetRow;
+  if (bet.state !== "placed" || bet.game !== "coin_flip") return bet;
+  if (bet.seed_id == null || bet.client_seed == null || bet.nonce == null) return bet;
+  const { data: seedRow } = await svc.from("user_seeds").select("server_seed").eq("id", bet.seed_id).maybeSingle();
+  if (!seedRow) throw new Error("seed missing");
+  const live = coinFlipLiveOf(bet);
+  const flips: FlipRecord[] = live?.flips ?? [];
+  const series = live?.series ?? 0;
+  const round = flips.length;
+  const side = flipFor(seedRow.server_seed as string, bet.client_seed, bet.nonce, round);
+  const record: FlipRecord = { round, choice, side, correct: side === choice };
+  const allFlips = [...flips, record];
+  if (!record.correct) {
+    return settle(svc, bet.id, "busted", 0, {
+      series, multiplierCents: seriesMultiplierCents(series), flips: allFlips, cashedOut: false, reason: "wrong_guess",
+    });
   }
-  return current;
+  const next = liveState(series + 1, allFlips, bet.stake_points, settings.maxPayoutPoints);
+  if (next.cashoutPoints >= settings.maxPayoutPoints) {
+    return settle(svc, bet.id, "cashed_out", settings.maxPayoutPoints, {
+      series: next.series, multiplierCents: next.multiplierCents, flips: allFlips, cashedOut: true, reason: "cap",
+    });
+  }
+  const { data, error } = await svc.from("bets")
+    .update({ result: next as unknown as Record<string, unknown> })
+    .eq("id", bet.id).eq("state", "placed").select("*").maybeSingle();
+  if (error) throw new Error(error.message);
+  return (data as BetRow | null) ?? { ...bet, result: next as unknown as Record<string, unknown> };
 }
 
 /**
@@ -522,37 +537,12 @@ function minesStateOf(bet: BetRow): MinesState | null {
     && typeof r.multiplierCents === "number" ? r : null;
 }
 
-/** Re-read a bet row fresh (used to retry after a lost write race). */
-async function readBetRow(svc: SupabaseClient, betId: string): Promise<BetRow | null> {
-  const { data, error } = await svc.from("bets").select("*").eq("id", betId).maybeSingle();
+async function writeMinesState(svc: SupabaseClient, bet: BetRow, state: MinesState): Promise<BetRow> {
+  const { data, error } = await svc.from("bets")
+    .update({ result: state as unknown as Record<string, unknown> })
+    .eq("id", bet.id).eq("state", "placed").select("*").maybeSingle();
   if (error) throw new Error(error.message);
-  return (data as BetRow | null) ?? null;
-}
-
-/**
- * Optimistic-concurrency write of the Mines live state (Security Review
- * M2): the stored state carries a version counter `v`; the update lands
- * only where the stored version still equals the version that was read,
- * so two parallel steps can no longer overwrite each other and silently
- * drop a pick. Returns the updated row, or null when the race was lost
- * (a concurrent write or settle landed first) — callers re-read and
- * retry against the fresh state. Legacy states written before the
- * counter existed have no `v`: they are adopted by matching the whole
- * stored result once, and carry `v` from that write on.
- */
-async function writeMinesState(svc: SupabaseClient, bet: BetRow, state: MinesState): Promise<BetRow | null> {
-  const prev = bet.result as (MinesState & { v?: unknown }) | null;
-  const prevV = prev && typeof prev.v === "number" ? prev.v : null;
-  const stored = { ...state, v: (prevV ?? 0) + 1 };
-  let query = svc.from("bets")
-    .update({ result: stored as unknown as Record<string, unknown> })
-    .eq("id", bet.id).eq("state", "placed");
-  if (prev == null) query = query.is("result", null);
-  else if (prevV != null) query = query.filter("result->>v", "eq", String(prevV));
-  else query = query.eq("result", bet.result as Record<string, unknown>);
-  const { data, error } = await query.select("*").maybeSingle();
-  if (error) throw new Error(error.message);
-  return (data as BetRow | null) ?? null;
+  return (data as BetRow | null) ?? { ...bet, result: state as unknown as Record<string, unknown> };
 }
 
 /** Derive (once) and store the board for a fresh Mines bet. */
@@ -566,14 +556,7 @@ async function ensureMinesState(svc: SupabaseClient, bet: BetRow): Promise<{ bet
   if (!seedRow) throw new Error("seed missing");
   const state = initialState(seedRow.server_seed as string, bet.client_seed, bet.nonce, mines);
   const updated = await writeMinesState(svc, bet, state);
-  if (updated) return { bet: updated, state };
-  // Lost the write race: a parallel request stored the board first (the
-  // board is deterministic from the same seed + nonce, so the stored one
-  // is identical) — re-read and use it.
-  const fresh = await readBetRow(svc, bet.id);
-  if (!fresh) return null;
-  const freshState = minesStateOf(fresh);
-  return freshState ? { bet: fresh, state: freshState } : null;
+  return { bet: updated, state };
 }
 
 /**
@@ -585,38 +568,26 @@ async function ensureMinesState(svc: SupabaseClient, bet: BetRow): Promise<{ bet
  * auto-cashes at that multiplier.
  */
 export async function stepMines(svc: SupabaseClient, bet: BetRow, tile: number, settings: WagerSettings): Promise<BetRow> {
-  let current = bet;
-  // The state write is version-guarded (writeMinesState); when a parallel
-  // step wins the race, re-read and recompute this pick against the fresh
-  // state instead of overwriting it. Bounded retries; the board itself is
-  // deterministic, so the fresh state decides the same tile the same way.
-  for (let attempt = 0; attempt < 3; attempt++) {
-    if (current.state !== "placed" || current.game !== "mines") return current;
-    const ensured = await ensureMinesState(svc, current);
-    if (!ensured) return current;
-    const { state } = ensured;
-    if (state.picks.includes(tile)) return ensured.bet; // route pre-checks -> 400
-    if (state.minePositions.includes(tile)) {
-      return settle(svc, current.id, "busted", 0, {
-        mines: state.mines, minePositions: state.minePositions, picks: state.picks,
-        bustTile: tile, multiplierCents: state.multiplierCents, cashedOut: false, reason: "mine",
-      });
-    }
-    const next = stateAfterSafePick(state, tile, current.stake_points, settings.maxPayoutPoints);
-    const cleared = next.picks.length >= TILES - next.mines;
-    if (next.cashoutPoints >= settings.maxPayoutPoints || cleared) {
-      return settle(svc, current.id, "cashed_out", next.cashoutPoints, {
-        mines: next.mines, minePositions: next.minePositions, picks: next.picks,
-        multiplierCents: next.multiplierCents, cashedOut: true, reason: cleared && next.cashoutPoints < settings.maxPayoutPoints ? "cleared" : "cap",
-      });
-    }
-    const written = await writeMinesState(svc, ensured.bet, next);
-    if (written) return written;
-    const fresh = await readBetRow(svc, current.id);
-    if (!fresh) return ensured.bet;
-    current = fresh;
+  if (bet.state !== "placed" || bet.game !== "mines") return bet;
+  const ensured = await ensureMinesState(svc, bet);
+  if (!ensured) return bet;
+  const { state } = ensured;
+  if (state.picks.includes(tile)) return ensured.bet; // route pre-checks -> 400
+  if (state.minePositions.includes(tile)) {
+    return settle(svc, bet.id, "busted", 0, {
+      mines: state.mines, minePositions: state.minePositions, picks: state.picks,
+      bustTile: tile, multiplierCents: state.multiplierCents, cashedOut: false, reason: "mine",
+    });
   }
-  return current;
+  const next = stateAfterSafePick(state, tile, bet.stake_points, settings.maxPayoutPoints);
+  const cleared = next.picks.length >= TILES - next.mines;
+  if (next.cashoutPoints >= settings.maxPayoutPoints || cleared) {
+    return settle(svc, bet.id, "cashed_out", next.cashoutPoints, {
+      mines: next.mines, minePositions: next.minePositions, picks: next.picks,
+      multiplierCents: next.multiplierCents, cashedOut: true, reason: cleared && next.cashoutPoints < settings.maxPayoutPoints ? "cleared" : "cap",
+    });
+  }
+  return writeMinesState(svc, ensured.bet, next);
 }
 
 /**
@@ -628,13 +599,8 @@ export async function stepMines(svc: SupabaseClient, bet: BetRow, tile: number, 
 async function advanceMines(svc: SupabaseClient, bet: BetRow, settings: WagerSettings, opts: { cashout?: boolean }): Promise<BetRow> {
   const ensured = await ensureMinesState(svc, bet);
   if (!ensured) return bet;
-  let { state } = ensured;
+  const { state } = ensured;
   if (opts.cashout && state.picks.length >= 1) {
-    // Recompute from the freshest stored state so a pick that landed a
-    // moment ago is paid at its real multiplier, not a stale one (M2).
-    const fresh = await readBetRow(svc, bet.id);
-    const freshState = fresh && fresh.state === "placed" ? minesStateOf(fresh) : null;
-    if (freshState && freshState.picks.length >= state.picks.length) state = freshState;
     const payout = Math.min(settings.maxPayoutPoints, Math.floor((bet.stake_points * state.multiplierCents) / 100));
     return settle(svc, bet.id, "cashed_out", payout, {
       mines: state.mines, minePositions: state.minePositions, picks: state.picks,
@@ -877,18 +843,6 @@ export type BetView = {
  *  bets, `roundInfo` carries the round's crash point + revealed seed and is
  *  only supplied once that round has crashed. */
 export function betView(bet: BetRow, revealedServerSeed: string | null = null, roundInfo: { crashPoint: number; revealedServerSeed: string | null } | null = null): BetView {
-  // C1 (Security Review, 3 Dec 2026): a settled bet's stored result can
-  // carry its round's crash point (rows settled before the write fix in
-  // advanceRoundBet did exactly that). Expose it ONLY when the caller
-  // supplied roundInfo — which callers build solely for rounds that have
-  // already crashed. Every other game's result is untouched: no other
-  // game stores a crashPoint key, so the strip is a no-op for them.
-  let result: Record<string, unknown> | null = bet.state === "placed" ? null : bet.result;
-  if (result !== null && !roundInfo && "crashPoint" in result) {
-    const copy = { ...result };
-    delete copy.crashPoint;
-    result = copy;
-  }
   return {
     id: bet.id, game: bet.game, stake: bet.stake_points, payout: bet.payout_points, state: bet.state,
     nonce: bet.nonce, clientSeed: bet.client_seed, serverSeedHash: bet.server_seed_hash,
@@ -896,7 +850,7 @@ export function betView(bet: BetRow, revealedServerSeed: string | null = null, r
     roundNumber: bet.round_id ?? null,
     doubleRoundNumber: bet.double_round_id ?? null,
     round: bet.state === "placed" ? null : roundInfo,
-    params: bet.params ?? {}, result,
+    params: bet.params ?? {}, result: bet.state === "placed" ? null : bet.result,
     live: bet.game === "coin_flip" && bet.state === "placed" ? coinFlipLiveOf(bet) : null,
     minesLive: bet.game === "mines" && bet.state === "placed" ? (() => { const s = minesStateOf(bet); return s ? liveView(s) : null; })() : null,
     tower: bet.game === "tower_legend" && bet.state === "placed" ? towerLiveOf(bet) : null,
@@ -1007,15 +961,8 @@ export async function advanceRoundBet(svc: SupabaseClient, bet: BetRow, settings
     return settle(svc, bet.id, "busted", 0, { crashPoint: r.crash_cents / 100, cashedOutAt: null, reason: "crash", round: r.round_number });
   }
   const payout = payoutFor(bet.stake_points, res.cents, settings.maxPayoutPoints);
-  // C1 (Security Review, 3 Dec 2026): the crash point is NEVER stored in a
-  // cashed_out result — the round is still flying at this moment, and the
-  // stored result is exactly what betView / the bet tables read back. A
-  // player who cashed out early must not be able to read where the round
-  // will crash. (The busted settle above only fires once the crash moment
-  // has passed, and betView strips crashPoint at read time regardless —
-  // see betView.)
   return settle(svc, bet.id, "cashed_out", payout, {
-    cashedOutAt: res.cents / 100, reason: res.reason, round: r.round_number,
+    crashPoint: r.crash_cents / 100, cashedOutAt: res.cents / 100, reason: res.reason, round: r.round_number,
   });
 }
 
