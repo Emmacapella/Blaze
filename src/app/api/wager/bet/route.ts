@@ -25,7 +25,7 @@ export async function POST(req: Request) {
   if (!guard.ok) return guard.res;
   const { svc, user, settings } = guard.g;
 
-  const rl = rateLimit(`wager:bet:${user.id}`, 20, 10_000);
+  const rl = await rateLimit(`wager:bet:${user.id}`, 20, 10_000);
   if (!rl.ok) return NextResponse.json({ error: "Too many requests", retryAfterSeconds: rl.retryAfterSec }, { status: 429 });
 
   const body = await readJson(req);

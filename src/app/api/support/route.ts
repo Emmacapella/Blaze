@@ -31,7 +31,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Your message is too large." }, { status: 413 });
   }
 
-  const rl = rateLimit(`support:${clientIp(req)}`, LIMIT, WINDOW_MS);
+  const rl = await rateLimit(`support:${clientIp(req)}`, LIMIT, WINDOW_MS);
   if (!rl.ok) {
     return NextResponse.json(
       { error: "You're sending messages too quickly. Please wait a few minutes and try again." },

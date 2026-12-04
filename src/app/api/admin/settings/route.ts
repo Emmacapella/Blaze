@@ -32,6 +32,7 @@ const SETTINGS_WHITELIST = [
   "tournament_fund",
   "circuit_breaker",
   "bootstrap_pool",
+  "earn_caps",
 ] as const;
 
 type WhitelistKey = (typeof SETTINGS_WHITELIST)[number];
@@ -95,6 +96,18 @@ function validateValue(key: WhitelistKey, v: unknown): string | null {
       if (typeof b.active !== "boolean") return "bootstrap_pool.active must be a boolean";
       if (b.fallback_usd_per_token !== undefined && (!isNum(b.fallback_usd_per_token) || b.fallback_usd_per_token < 0)) return "bootstrap_pool.fallback_usd_per_token must be a number >= 0";
       if (b.estimate_haircut !== undefined && (!isNum(b.estimate_haircut) || b.estimate_haircut < 0 || b.estimate_haircut > 1)) return "bootstrap_pool.estimate_haircut must be a number 0-1";
+      return null;
+    }
+    case "earn_caps": {
+      // Earn-platform caps (Security Review C4, migration-023): daily
+      // earn-token ceiling per user + hourly session-creation caps.
+      // Every field is optional in storage (code defaults apply) but
+      // any field present must be an integer >= 0.
+      if (!v || typeof v !== "object" || Array.isArray(v)) return "earn_caps must be an object";
+      const c = v as Record<string, unknown>;
+      for (const k of ["daily_tokens_per_user", "sessions_per_user_per_hour", "sessions_per_ip_per_hour", "sessions_per_device_per_hour"] as const) {
+        if (c[k] !== undefined && !isPosInt(c[k])) return `earn_caps.${k} must be an integer >= 0`;
+      }
       return null;
     }
     case "circuit_breaker": {
