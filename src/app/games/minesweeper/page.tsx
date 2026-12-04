@@ -83,8 +83,14 @@ function generateBoard(firstIdx: number): Cell[] {
 }
 
 // Server save errors are written for logs, not players — translate the
-// known ones into plain, human copy for the result screen.
-function friendlySaveError(raw: string): string {
+// known ones into plain, human copy for the result screen. Session errors
+// (Security Review C4) are matched by their code first: the player just
+// needs to know the round didn't bank and the next one starts clean.
+function friendlySaveError(raw: string, code?: string): string {
+  const key = (code ?? "").toUpperCase();
+  if (key.startsWith("SESSION_")) return "That round couldn't be verified, so this score couldn't be banked. Your next round starts fresh and will count as normal.";
+  if (key === "SCORE_TOO_FAST") return "That round was too quick to count — play a full round and your score will bank as normal.";
+  if (key === "SCORE_IMPLAUSIBLE") return "That score couldn't be verified — play again and the next one will count.";
   if (/too fast/i.test(raw)) return "That round was too quick to count — play a full round and your score will bank as normal.";
   if (/not signed in/i.test(raw)) return "You're not signed in, so this score couldn't be banked.";
   if (/out of range/i.test(raw)) return "That score couldn't be verified — play again and the next one will count.";
@@ -121,6 +127,11 @@ export default function MinesweeperPage() {
   const revealedRef = useRef(0);
   const phaseRef = useRef<Phase>("intro");
   const submitted = useRef(false);
+  // Game session (Security Review C4): one session per round, opened when
+  // the round starts, consumed by the round's single submit — never reused.
+  const sessionIdRef = useRef<string | null>(null);
+  const sessionPromiseRef = useRef<Promise<void> | null>(null);
+  const submitPromiseRef = useRef<Promise<void> | null>(null);
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressed = useRef(false);
 
@@ -156,7 +167,31 @@ export default function MinesweeperPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
 
+  // Open this round's game session (signed-in players only — guests never
+  // submit). Sessions must not overlap: wait for any in-flight submit from
+  // the previous round to settle before asking for a new session.
+  async function beginSession() {
+    const token = localStorage.getItem("blaze_token");
+    if (!token) { sessionIdRef.current = null; return; }
+    if (submitPromiseRef.current) {
+      try { await submitPromiseRef.current; } catch { /* settled either way */ }
+    }
+    try {
+      const r = await fetch("/api/games/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ game: "minesweeper" }),
+      });
+      const d = await r.json().catch(() => ({}));
+      sessionIdRef.current = r.ok && d.sessionId ? String(d.sessionId) : null;
+    } catch {
+      sessionIdRef.current = null;
+    }
+  }
+
   function start() {
+    sessionIdRef.current = null;
+    sessionPromiseRef.current = beginSession();
     setBoard(emptyBoard());
     boardRef.current = emptyBoard();
     setMode("reveal");
@@ -284,19 +319,36 @@ export default function MinesweeperPage() {
     const token = localStorage.getItem("blaze_token");
     if (!token) { setSave({ status: "guest" }); return; }
     setSave({ status: "saving" });
-    try {
-      const r = await fetch("/api/games/submit-score", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ game: "minesweeper", score: finalScore }),
-      });
-      const d = await r.json();
-      if (!r.ok) throw new Error(d.error ?? "Could not save");
-      setSave({ status: "saved", tokens: d.tokensAwarded ?? d.pointsAwarded });
-      if (d.totals) setBalance(d.totals.available + d.totals.pending);
-    } catch (e) {
-      setSave({ status: "error", message: friendlySaveError(e instanceof Error ? e.message : "") });
-    }
+    // The submit carries this round's sessionId. The FIRST well-formed
+    // submit consumes the session, accepted or not — so the id is cleared
+    // before the request fires and is never retried or reused.
+    const run = (async () => {
+      try {
+        if (sessionPromiseRef.current) {
+          try { await sessionPromiseRef.current; } catch { /* settled either way */ }
+        }
+        const sid = sessionIdRef.current;
+        sessionIdRef.current = null;
+        sessionPromiseRef.current = null;
+        const r = await fetch("/api/games/submit-score", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ game: "minesweeper", score: finalScore, ...(sid ? { sessionId: sid } : {}) }),
+        });
+        const d = await r.json();
+        if (!r.ok) {
+          const err = new Error(d.error ?? "Could not save") as Error & { code?: string };
+          err.code = typeof d.code === "string" ? d.code : undefined;
+          throw err;
+        }
+        setSave({ status: "saved", tokens: d.tokensAwarded ?? d.pointsAwarded });
+        if (d.totals) setBalance(d.totals.available + d.totals.pending);
+      } catch (e) {
+        const code = (e as { code?: string })?.code;
+        setSave({ status: "error", message: friendlySaveError(e instanceof Error ? e.message : "", code) });
+      }
+    })();
+    submitPromiseRef.current = run;
   }
 
   function onPointerDown(idx: number, e: React.PointerEvent) {
