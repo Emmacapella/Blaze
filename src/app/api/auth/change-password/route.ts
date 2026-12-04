@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createAnonSupabase, createServiceSupabase } from "@/lib/supabase";
 import { userFromToken } from "@/lib/accounts";
+import { passwordIssue } from "@/lib/password";
 
 export const dynamic = "force-dynamic";
 
@@ -8,6 +9,8 @@ export const dynamic = "force-dynamic";
 // verified Bearer access token. The current password is verified
 // server-side by re-authenticating against Supabase Auth before the
 // admin update is applied — a stolen token alone is not enough.
+// After a successful change, ALL sessions are revoked globally
+// (Security Review, 3 Dec 2026 — H2), including this one.
 export async function POST(req: Request) {
   const auth = req.headers.get("authorization") ?? "";
   const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
@@ -26,8 +29,9 @@ export async function POST(req: Request) {
   if (!currentPassword) {
     return NextResponse.json({ error: "Enter your current password." }, { status: 400 });
   }
-  if (newPassword.length < 8) {
-    return NextResponse.json({ error: "New password must be at least 8 characters." }, { status: 400 });
+  const pwIssue = passwordIssue(newPassword, user.email ?? "");
+  if (pwIssue) {
+    return NextResponse.json({ error: pwIssue }, { status: 400 });
   }
   if (newPassword === currentPassword) {
     return NextResponse.json({ error: "New password must be different from your current password." }, { status: 400 });
@@ -44,5 +48,7 @@ export async function POST(req: Request) {
   if (updateError) {
     return NextResponse.json({ error: "Could not change your password. Please try again." }, { status: 500 });
   }
-  return NextResponse.json({ ok: true });
+  const { error: soErr } = await svc.auth.admin.signOut(token, "global");
+  if (soErr) console.error("change-password global sign-out failed:", (soErr as { code?: string }).code ?? "unknown");
+  return NextResponse.json({ ok: true, sessionsRevoked: true });
 }

@@ -13,6 +13,8 @@ const btn: React.CSSProperties = {
 export default function ResetPasswordPage() {
   const [checking, setChecking] = useState(true);
   const [accessToken, setAccessToken] = useState("");
+  const [tokenHash, setTokenHash] = useState("");
+  const [linkEmail, setLinkEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
@@ -23,8 +25,16 @@ export default function ResetPasswordPage() {
     // Supabase's verify redirect lands here with the recovery session in
     // the URL hash: #access_token=...&type=recovery
     const hash = window.location.hash.startsWith("#") ? window.location.hash.slice(1) : "";
-    const token = new URLSearchParams(hash).get("access_token") ?? "";
+    const hp = new URLSearchParams(hash);
+    const qp = new URLSearchParams(window.location.search);
+    const token = hp.get("access_token") ?? "";
     setAccessToken(token);
+    // Preferred recovery proof (Security Review H2): when the
+    // recovery email template links straight here, the URL carries
+    // token_hash + email and the server verifies the grant itself
+    // instead of trusting a session token.
+    setTokenHash(qp.get("token_hash") ?? hp.get("token_hash") ?? "");
+    setLinkEmail(qp.get("email") ?? hp.get("email") ?? "");
     setChecking(false);
   }, []);
 
@@ -34,7 +44,7 @@ export default function ResetPasswordPage() {
     const r = await fetch("/api/auth/reset-password", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ accessToken, password, confirm }),
+      body: JSON.stringify({ accessToken, tokenHash, email: linkEmail, password, confirm }),
     }).catch(() => null);
     const d = r ? await r.json().catch(() => ({})) : {};
     setBusy(false);
@@ -65,7 +75,7 @@ export default function ResetPasswordPage() {
         </div>
       )}
 
-      {!checking && !accessToken && !done && (
+      {!checking && !accessToken && !tokenHash && !done && (
         <div style={{ background: "rgba(219,39,119,.35)", border: "1px solid rgba(255,255,255,.45)", borderRadius: 12, padding: "16px" }}>
           <div style={{ fontWeight: 800, marginBottom: 6 }}>⏰ This link is invalid or has expired</div>
           <p style={{ color: "#FCE7F3", fontSize: 14, margin: 0 }}>
@@ -77,7 +87,7 @@ export default function ResetPasswordPage() {
         </div>
       )}
 
-      {!checking && accessToken && !done && (
+      {!checking && (accessToken || tokenHash) && !done && (
         <>
           <p style={{ color: "#EDE9FE", marginTop: 0 }}>Choose a new password for your Blaze account — at least 8 characters.</p>
           {msg && <div style={{ background: "rgba(219,39,119,.35)", border: "1px solid rgba(255,255,255,.45)", borderRadius: 10, padding: "10px 14px", margin: "14px 0" }}>{msg}</div>}

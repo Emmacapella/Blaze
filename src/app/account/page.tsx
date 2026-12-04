@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import AdSlot from "@/components/AdSlot";
 import VerifyEmailBanner from "@/components/VerifyEmailBanner";
 import DailyRewards from "@/components/DailyRewards";
@@ -48,6 +48,33 @@ const tabBtn = (active: boolean): React.CSSProperties => ({
   color: active ? "#1c0a00" : "#ffffff",
 });
 
+// Cloudflare Turnstile (Security Review H1 integration point):
+// renders only when NEXT_PUBLIC_TURNSTILE_SITE_KEY is set; until
+// Emmanuel adds the keys this is inert and sign-up works as before.
+// The register route verifies the token server-side once
+// TURNSTILE_SECRET_KEY is configured.
+function TurnstileWidget({ onToken }: { onToken: (t: string) => void }) {
+  const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? "";
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!siteKey || !ref.current) return;
+    let cancelled = false;
+    const render = () => {
+      const w = window as unknown as { turnstile?: { render: (el: HTMLElement, opts: Record<string, unknown>) => void } };
+      if (!cancelled && w.turnstile && ref.current) w.turnstile.render(ref.current, { sitekey: siteKey, callback: onToken });
+    };
+    if ((window as unknown as { turnstile?: unknown }).turnstile) { render(); return; }
+    const script = document.createElement("script");
+    script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js";
+    script.async = true;
+    script.onload = render;
+    document.head.appendChild(script);
+    return () => { cancelled = true; };
+  }, [siteKey, onToken]);
+  if (!siteKey) return null;
+  return <div ref={ref} style={{ marginBottom: 12 }} />;
+}
+
 export default function AccountPage() {
   const [user, setUser] = useState<BlazeUser | null>(null);
   const [points, setPoints] = useState<Points>({ pending: 0, available: 0 });
@@ -63,6 +90,7 @@ export default function AccountPage() {
   const [checking, setChecking] = useState(true);
   const [chip, setChip] = useState("All games");
   const [verifyEmail, setVerifyEmail] = useState("");
+  const [tsToken, setTsToken] = useState("");
   const [resendState, setResendState] = useState<"idle" | "sending" | "sent" | "wait">("idle");
 
   useEffect(() => {
@@ -97,7 +125,7 @@ export default function AccountPage() {
     setBusy(true); setMsg(""); setVerifyEmail(""); setResendState("idle");
     const path = mode === "signup" ? "/api/auth/register" : "/api/auth/login";
     const payload: Record<string, string> = { email, password, fingerprint: fp, userAgent: navigator.userAgent };
-    if (mode === "signup") { payload.displayName = displayName; payload.country = country; }
+    if (mode === "signup") { payload.displayName = displayName; payload.country = country; if (tsToken) payload.turnstileToken = tsToken; }
     const r = await fetch(path, {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
@@ -106,7 +134,6 @@ export default function AccountPage() {
     setBusy(false);
     if (!r.ok) {
       setMsg(d.error ?? "Something went wrong.");
-      if (d.code === "email_not_confirmed") setVerifyEmail(email);
       return;
     }
     if (d.verificationRequired && !d.accessToken) {
@@ -228,15 +255,24 @@ export default function AccountPage() {
             </>
           )}
           <input style={input} placeholder="Email address" aria-label="Email address" autoComplete="email" type="email" value={email} onChange={e => setEmail(e.target.value)} />
-          <input style={input} placeholder={mode === "signup" ? "Create a password (6+ characters)" : "Your password"} aria-label="Password" autoComplete={mode === "signup" ? "new-password" : "current-password"} type="password" value={password} onChange={e => setPassword(e.target.value)} />
+          <input style={input} placeholder={mode === "signup" ? "Create a password (8+ characters)" : "Your password"} aria-label="Password" autoComplete={mode === "signup" ? "new-password" : "current-password"} type="password" value={password} onChange={e => setPassword(e.target.value)} />
           {mode === "login" && (
-            <div style={{ textAlign: "right", margin: "-4px 0 12px" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, margin: "-4px 0 12px", flexWrap: "wrap" }}>
+              <button type="button" onClick={() => { if (email) { setVerifyEmail(email); setMsg(""); } else { setMsg("Enter your email above first, then resend the confirmation link."); } }} style={{ background: "none", border: "none", padding: 0, color: "#FDE68A", fontWeight: 700, fontSize: 13.5, cursor: "pointer", fontFamily: "inherit", textDecoration: "underline" }}>
+                Resend confirmation email
+              </button>
               <a href="/forgot-password" style={{ color: "#FDE68A", fontWeight: 700, fontSize: 13.5, textDecoration: "none" }}>Forgot password?</a>
             </div>
           )}
-          <button style={btn} disabled={busy || !email || password.length < 6} onClick={submit}>
+          {mode === "signup" && <TurnstileWidget onToken={setTsToken} />}
+          <button style={btn} disabled={busy || !email || (mode === "signup" ? password.length < 8 : password.length < 1)} onClick={submit}>
             {busy ? "Please wait…" : mode === "signup" ? "Create my account" : "Log in"}
           </button>
+          {mode === "login" && (
+            <p style={{ color: "#DDD6FE", fontSize: 13 }}>
+              Just signed up? You must click the confirmation link in your email before your first log in — the link signs you in.
+            </p>
+          )}
           <p style={{ color: "#DDD6FE", fontSize: 13 }}>
             One account per person and per device. Fair-play checks keep Blaze honest for everyone.
           </p>

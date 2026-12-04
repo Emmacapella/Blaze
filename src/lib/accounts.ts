@@ -28,12 +28,37 @@ export async function deviceConflict(svc: SupabaseClient, fingerprint: string, u
   return data && data.user_id !== userId ? data.user_id : null;
 }
 
-export async function recordDevice(svc: SupabaseClient, userId: string, fingerprint: string, userAgent: string) {
+export async function recordDevice(svc: SupabaseClient, userId: string, fingerprint: string, userAgent: string, cookieHash?: string | null) {
   if (!fingerprint) return;
-  await svc.from("devices").upsert(
-    { user_id: userId, fingerprint_hash: fingerprint, user_agent: userAgent.slice(0, 300), last_seen_at: new Date().toISOString() },
-    { onConflict: "fingerprint_hash" },
-  );
+  const row: Record<string, unknown> = {
+    user_id: userId, fingerprint_hash: fingerprint, user_agent: userAgent.slice(0, 300), last_seen_at: new Date().toISOString(),
+  };
+  // Server-issued device cookie binding (migration-027). Only set
+  // when the caller has a hash that belongs to this user — a hash
+  // bound to someone else must never be overwritten by a login.
+  if (cookieHash) row.cookie_hash = cookieHash;
+  await svc.from("devices").upsert(row, { onConflict: "fingerprint_hash" });
+}
+
+/** Which account, if any, a server-issued device cookie belongs to. */
+export async function deviceUserByCookie(svc: SupabaseClient, cookieHash: string) {
+  if (!cookieHash) return null;
+  const { data } = await svc.from("devices").select("user_id").eq("cookie_hash", cookieHash).maybeSingle();
+  return data?.user_id ?? null;
+}
+
+/**
+ * Record a NON-suspending review flag for admin (Security Review,
+ * 3 Dec 2026 — H1): the account keeps playing; a human reviews.
+ * The first reason sticks (later signals don't overwrite it).
+ * No-ops silently until migration-027 adds the columns.
+ */
+export async function flagForReview(svc: SupabaseClient, userId: string, reason: string) {
+  await svc
+    .from("profiles")
+    .update({ review_flag: true, review_reason: reason })
+    .eq("id", userId)
+    .eq("review_flag", false);
 }
 
 /** Resolve the user from a Supabase access token — the ONLY trusted identity source. */
