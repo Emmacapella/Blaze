@@ -13,6 +13,13 @@ import GameLeaderboard from "@/components/GameLeaderboard";
 // row pushes in every 15 seconds. Game ends on time out or when the
 // stack crosses the danger line. The page sends ONLY the final score;
 // the server decides the tokens (10 score = 1 token).
+//
+// Game sessions (Security Review C4): when a signed-in round starts, the
+// page POSTs /api/games/start and keeps the returned sessionId for that
+// round only; the submit-score call carries it. The first submit consumes
+// the session — it is never retried or reused; every new round starts a
+// fresh session, and only after the previous round's submit has settled,
+// so sessions never overlap.
 
 const W = 400;
 const H = 600;
@@ -38,6 +45,12 @@ const BUBBLE_COLORS = [
 ];
 
 const BEST_KEY = "blaze_best_bubble";
+
+// Session errors come back from /api/games/start and /api/games/submit-score
+// once enforcement is on. Players never see the raw codes — any of them
+// means the round simply couldn't be banked and the next round starts clean.
+const SESSION_ERROR_CODES = new Set(["SESSION_REQUIRED", "SESSION_INVALID", "SESSION_OVERLAP", "SESSION_EXPIRED"]);
+const SESSION_ERROR_MESSAGE = "This round couldn't be banked — its play session wasn't valid any more. Your next round will start fresh.";
 
 type Phase = "intro" | "playing" | "done";
 
@@ -80,8 +93,11 @@ export default function BubbleShooterPage() {
   const [balance, setBalance] = useState<number | null>(null);
   const [best, setBest] = useState(0);
   const [mounted, setMounted] = useState(false);
+  const [starting, setStarting] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const submitted = useRef(false);
+  const sessionIdRef = useRef<string | null>(null);
+  const submitInFlightRef = useRef<Promise<void> | null>(null);
   const rafId = useRef(0);
   const lastTs = useRef(0);
   const phaseRef = useRef<Phase>("intro");
@@ -129,7 +145,35 @@ export default function BubbleShooterPage() {
   }
 
   /* ---------- game flow ---------- */
-  function start() {
+  async function start() {
+    if (starting) return;
+    // Signed-in rounds run under a server game session: create it before
+    // the round (and its timer) actually begins. If the previous round's
+    // submit is still settling, wait for it first so sessions never
+    // overlap. Guests hold no token and never submit, so they skip this.
+    const token = typeof window !== "undefined" ? localStorage.getItem("blaze_token") : null;
+    sessionIdRef.current = null;
+    if (token) {
+      setStarting(true);
+      try {
+        if (submitInFlightRef.current) await submitInFlightRef.current;
+        const r = await fetch("/api/games/start", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ game: "bubble_shooter" }),
+        });
+        const d = await r.json().catch(() => ({}));
+        // Any failure (incl. SESSION_OVERLAP from a stuck earlier session)
+        // leaves the round session-less rather than blocking play: the id
+        // is discarded and the submit surfaces a friendly message if the
+        // server won't bank the round.
+        sessionIdRef.current = r.ok && typeof d.sessionId === "string" ? d.sessionId : null;
+      } catch {
+        sessionIdRef.current = null;
+      } finally {
+        setStarting(false);
+      }
+    }
     const g = G.current;
     g.grid = [];
     for (let r = 0; r < START_ROWS; r++) {
@@ -325,21 +369,34 @@ export default function BubbleShooterPage() {
     if (submitted.current) return;
     submitted.current = true;
     const token = localStorage.getItem("blaze_token");
-    if (!token) { setSave({ status: "guest" }); return; }
+    if (!token) { sessionIdRef.current = null; setSave({ status: "guest" }); return; }
+    // The first submit consumes the session, accepted or not — take the id
+    // and clear it immediately so it can never be retried or reused.
+    const sessionId = sessionIdRef.current;
+    sessionIdRef.current = null;
     setSave({ status: "saving" });
-    try {
-      const r = await fetch("/api/games/submit-score", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ game: "bubble_shooter", score: g.score }),
-      });
-      const d = await r.json();
-      if (!r.ok) throw new Error(d.error ?? "Could not save your score");
-      setSave({ status: "saved", tokens: d.tokensAwarded ?? d.pointsAwarded });
-      if (d.totals) setBalance(d.totals.available + d.totals.pending);
-    } catch (e) {
-      setSave({ status: "error", message: e instanceof Error ? e.message : "Could not save your score — please check your connection" });
-    }
+    const submit = (async () => {
+      try {
+        const r = await fetch("/api/games/submit-score", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ game: "bubble_shooter", score: g.score, ...(sessionId ? { sessionId } : {}) }),
+        });
+        const d = await r.json();
+        if (!r.ok) {
+          const code = typeof d.code === "string" ? d.code : typeof d.error === "string" ? d.error : d.error && typeof d.error.code === "string" ? d.error.code : "";
+          if (SESSION_ERROR_CODES.has(code)) throw new Error(SESSION_ERROR_MESSAGE);
+          throw new Error(typeof d.error === "string" && d.error ? d.error : "Could not save your score");
+        }
+        setSave({ status: "saved", tokens: d.tokensAwarded ?? d.pointsAwarded });
+        if (d.totals) setBalance(d.totals.available + d.totals.pending);
+      } catch (e) {
+        setSave({ status: "error", message: e instanceof Error ? e.message : "Could not save your score — please check your connection" });
+      }
+    })();
+    submitInFlightRef.current = submit;
+    await submit;
+    if (submitInFlightRef.current === submit) submitInFlightRef.current = null;
   }
 
   /* ---------- lifecycle ---------- */
@@ -629,7 +686,7 @@ export default function BubbleShooterPage() {
             ))}
           </div>
           {best > 0 && <div style={{ color: "#facc15", fontWeight: 800, marginBottom: 12 }}>Your best: {best}</div>}
-          <button type="button" onClick={start} aria-label="Start Bubble Shooter round" style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, fontSize: 18, padding: "14px 42px", borderRadius: 12, cursor: "pointer" }}>▶ Start round</button>
+          <button type="button" onClick={start} disabled={starting} aria-label="Start Bubble Shooter round" style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, fontSize: 18, padding: "14px 42px", borderRadius: 12, cursor: starting ? "wait" : "pointer", opacity: starting ? 0.6 : 1 }}>{starting ? "Starting…" : "▶ Start round"}</button>
           {!signedIn && <p style={{ color: "#a8a29e", fontSize: 13.5, marginBottom: 0 }}>Playing as guest — <a href="/account" aria-label="Sign in to bank tokens from your scores" style={{ color: "#fb923c", fontWeight: 800 }}>sign in</a> to bank tokens from your scores.</p>}
         </div>
       )}
@@ -694,7 +751,7 @@ export default function BubbleShooterPage() {
             {save.status === "error" && <span style={{ color: "#f87171" }}>Score couldn&apos;t be saved: {save.message}</span>}
           </div>
           <div style={{ display: "flex", gap: 10, justifyContent: "center", marginTop: 18, flexWrap: "wrap", alignItems: "center" }}>
-            <button type="button" onClick={start} aria-label="Play Bubble Shooter again" style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, padding: "12px 26px", borderRadius: 11, cursor: "pointer" }}>Play again</button>
+            <button type="button" onClick={start} disabled={starting} aria-label="Play Bubble Shooter again" style={{ background: "#f97316", color: "#1c0a00", border: "none", fontWeight: 900, padding: "12px 26px", borderRadius: 11, cursor: starting ? "wait" : "pointer", opacity: starting ? 0.6 : 1 }}>{starting ? "Starting…" : "Play again"}</button>
             <a href="/tournament" aria-label="Go to tournament" style={{ background: "#292524", color: "#fafaf9", fontWeight: 800, padding: "12px 22px", borderRadius: 11, textDecoration: "none" }}>Tournament</a>
             <ShareScore game="Bubble Shooter" score={g.score} />
           </div>
