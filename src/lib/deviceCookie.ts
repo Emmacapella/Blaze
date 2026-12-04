@@ -29,7 +29,16 @@ export function readDeviceCookie(req: Request): string | null {
     if (eq < 0) continue;
     if (part.slice(0, eq).trim() === DEVICE_COOKIE) {
       const v = part.slice(eq + 1).trim();
-      return v ? decodeURIComponent(v) : null;
+      if (!v) return null;
+      try {
+        return decodeURIComponent(v);
+      } catch {
+        // Malformed percent-encoding (recheck N4): a junk cookie
+        // must never throw into an auth call — treat it as no
+        // cookie and let sign-up/sign-in proceed without the
+        // device signal.
+        return null;
+      }
     }
   }
   return null;
