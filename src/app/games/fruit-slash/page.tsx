@@ -158,6 +158,9 @@ export default function FruitSlashPage() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const submitted = useRef(false);
+  // Game session (Security Review C4): one server session per round, opened
+  // when the round starts and consumed by the round's single submit.
+  const sessionRef = useRef<{ id: string | null; promise: Promise<string | null> | null; seq: number }>({ id: null, promise: null, seq: 0 });
   const phaseRef = useRef<Phase>("intro");
   const pausedRef = useRef(false);
 
@@ -281,14 +284,30 @@ export default function FruitSlashPage() {
     const token = localStorage.getItem("blaze_token");
     if (!token) { setSave({ status: "guest" }); return; }
     setSave({ status: "saving" });
+    // Resolve this round's session id, then clear it BEFORE sending: the
+    // first well-formed submit consumes the session, accepted or not, and a
+    // submit is never retried with the same id.
+    let sessionId: string | null = sessionRef.current.id;
+    if (!sessionId && sessionRef.current.promise) {
+      sessionId = await sessionRef.current.promise;
+    }
+    sessionRef.current = { id: null, promise: null, seq: sessionRef.current.seq };
     try {
       const r = await fetch("/api/games/submit-score", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ game: "fruit_slash", score: g.score }),
+        body: JSON.stringify({ game: "fruit_slash", score: g.score, ...(sessionId ? { sessionId } : {}) }),
       });
-      const d = await r.json();
-      if (!r.ok) throw new Error(d.error ?? "Could not save");
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        const raw = String(d?.error ?? d?.code ?? "");
+        // Session problems get a friendly line, never a raw code; the id is
+        // already discarded, so the next round starts clean.
+        if (raw.includes("SESSION_REQUIRED") || raw.includes("SESSION_INVALID") || raw.includes("SESSION_OVERLAP") || raw.includes("SESSION_EXPIRED")) {
+          throw new Error("We couldn't verify that round, so it wasn't counted. Your next round will start fresh.");
+        }
+        throw new Error(raw || "Could not save");
+      }
       setSave({ status: "saved", tokens: d.tokensAwarded ?? d.pointsAwarded });
       if (d.totals) setBalance(d.totals.available + d.totals.pending);
     } catch (e) {
@@ -305,6 +324,32 @@ export default function FruitSlashPage() {
     submitted.current = false;
     pausedRef.current = false; setPaused(false);
     setSave({ status: "idle" });
+    // Open this round's game session (signed-in players only; guests never
+    // bank scores). The round plays immediately — the session id is awaited
+    // at submit time. A failed start leaves no id, and the submit surfaces a
+    // friendly message instead of a raw code.
+    const seq = sessionRef.current.seq + 1;
+    sessionRef.current = { id: null, promise: null, seq };
+    const token = localStorage.getItem("blaze_token");
+    if (token) {
+      sessionRef.current.promise = fetch("/api/games/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ game: "fruit_slash" }),
+      })
+        .then(async (r) => {
+          if (!r.ok) return null;
+          const j = await r.json().catch(() => null);
+          return typeof j?.sessionId === "string" ? j.sessionId : null;
+        })
+        .catch(() => null)
+        .then((id) => {
+          // Only the current round may claim the id — a stale start from an
+          // earlier round must never leak into a later round's submit.
+          if (sessionRef.current.seq === seq) sessionRef.current.id = id;
+          return id;
+        });
+    }
     phaseRef.current = "playing";
     setPhase("playing");
   }
