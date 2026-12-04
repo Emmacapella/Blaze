@@ -71,6 +71,17 @@ begin
   return next;
 end;
 $$;
+-- Safety-pack rule 11: a SECURITY DEFINER function is EXECUTE-able by
+-- PUBLIC by default, so without this anyone (anon / authenticated)
+-- could call rate_limit_hit through PostgREST RPC and inflate
+-- arbitrary rate-limit keys (lock a user out of wager routes, burn
+-- resend/support quotas). Only the service role — the app's server
+-- code — may call it. (Self-audit fix, 4 Dec 2026; fold into 023
+-- before it is run, so no second migration is needed.)
+revoke execute on function public.rate_limit_hit(text, integer, integer)
+  from public, anon, authenticated;
+grant execute on function public.rate_limit_hit(text, integer, integer)
+  to service_role;
 
 -- ===== CHUNK 4 — earn_caps defaults (admin-tunable, read live) =====
 insert into public.admin_settings (key, value) values
