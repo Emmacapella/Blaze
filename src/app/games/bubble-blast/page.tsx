@@ -182,6 +182,11 @@ export default function BubbleBlastPage() {
   const [hud, setHud] = useState({ score: 0, level: 1, remaining: 0, seconds: 0, current: 0, next: 1, popped: 0 });
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const submitted = useRef(false);
+  // Game-session wiring (Security Review C4): every round gets a fresh
+  // server session from POST /api/games/start; its id rides along on
+  // the single submit-score call, which consumes it. Never reused.
+  const sessionRef = useRef<string | null>(null);
+  const sessionSeq = useRef(0);
   const phaseRef = useRef<Phase>("intro");
   phaseRef.current = phase;
 
@@ -204,6 +209,63 @@ export default function BubbleBlastPage() {
     lastTs: 0,
     endReason: "",
   });
+
+  /** Player-friendly line for a session error code — raw codes and
+   *  server strings never reach the player. */
+  function sessionErrorMessage(code: string): string | null {
+    switch (code) {
+      case "SESSION_REQUIRED":
+        return "this round didn't start properly, so it couldn't be banked. Your next round will count as normal.";
+      case "SESSION_INVALID":
+        return "this round's session was no longer valid, so it couldn't be banked. Your next round will count as normal.";
+      case "SESSION_OVERLAP":
+        return "this round overlapped another one, so it couldn't be banked. Your next round will count as normal.";
+      case "SESSION_EXPIRED":
+        return "this round's session expired before it could be banked. Your next round will count as normal.";
+      default:
+        return null;
+    }
+  }
+
+  function sessionCodeOf(d: unknown): string {
+    if (!d || typeof d !== "object") return "";
+    const o = d as Record<string, unknown>;
+    for (const v of [o.code, o.error_code, o.errorCode, o.error]) {
+      if (typeof v === "string" && v.startsWith("SESSION_")) return v;
+    }
+    return "";
+  }
+
+  /** Open a fresh server session for the round that is starting.
+   *  Guests have no token and never submit, so they skip this. Any
+   *  failure (including SESSION_OVERLAP from an abandoned earlier
+   *  round) discards the id and play continues — the next round
+   *  starts clean. */
+  async function startSession() {
+    // Sequence guard: if a newer round has already started, this
+    // call's result is stale and must not overwrite its session.
+    const seq = ++sessionSeq.current;
+    sessionRef.current = null;
+    const token = typeof window !== "undefined" ? localStorage.getItem("blaze_token") : null;
+    if (!token) return;
+    try {
+      const r = await fetch("/api/games/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ game: "bubble_blast" }),
+      });
+      const d = await r.json().catch(() => null);
+      if (seq !== sessionSeq.current) return;
+      if (r.ok && d && typeof d.sessionId === "string") {
+        sessionRef.current = d.sessionId;
+      } else {
+        // Discard on any session error — never carry a stale id.
+        sessionRef.current = null;
+      }
+    } catch {
+      if (seq === sessionSeq.current) sessionRef.current = null;
+    }
+  }
 
   function randomShooterColour(): number {
     const g = G.current;
@@ -247,6 +309,10 @@ export default function BubbleBlastPage() {
     setEndReason("");
     startLevel(1);
     submitted.current = false;
+    // Fresh session for this round (fire-and-forget: a round lasts
+    // far longer than this request, and a failed start simply leaves
+    // no id — see startSession).
+    void startSession();
     setSave({ status: "idle" });
     syncHud();
     setPhase("playing");
@@ -350,14 +416,30 @@ export default function BubbleBlastPage() {
     const token = typeof window !== "undefined" ? localStorage.getItem("blaze_token") : null;
     if (!token) { setSave({ status: "guest" }); return; }
     setSave({ status: "saving" });
+    // Take this round's session id and discard it immediately: the
+    // first well-formed submit consumes it, accepted or not, and it
+    // must never be retried or reused by the next round. Bumping the
+    // sequence also voids any start request still in flight.
+    sessionSeq.current++;
+    const sessionId = sessionRef.current;
+    sessionRef.current = null;
     try {
       const r = await fetch("/api/games/submit-score", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ game: "bubble_blast", score: Math.max(0, Math.floor(g.score)) }),
+        body: JSON.stringify({
+          game: "bubble_blast",
+          score: Math.max(0, Math.floor(g.score)),
+          ...(sessionId ? { sessionId } : {}),
+        }),
       });
       const d = await r.json();
-      if (!r.ok) throw new Error(d.error ?? "Could not save");
+      if (!r.ok) {
+        // Session errors get a friendly player line, never a raw code.
+        const friendly = sessionErrorMessage(sessionCodeOf(d));
+        if (friendly) throw new Error(friendly);
+        throw new Error(d.error ?? "Could not save");
+      }
       setSave({ status: "saved", tokens: d.tokensAwarded ?? d.pointsAwarded });
       if (d.totals) setBalance(d.totals.available + d.totals.pending);
     } catch (e) {
