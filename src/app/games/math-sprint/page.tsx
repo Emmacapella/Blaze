@@ -170,6 +170,12 @@ export default function MathSprintPage() {
   // reloading the page.
   const [boardKey, setBoardKey] = useState(0);
   const submitted = useRef(false);
+  // Game-session contract (Security Review C4): one session per round,
+  // started when the round begins, consumed by the first submit. The
+  // promise resolves to the session id (or null) so finish() submits
+  // against its OWN round's session even if the next round has begun.
+  const sessionPromiseRef = useRef<Promise<string | null> | null>(null);
+  const submitPromiseRef = useRef<Promise<void> | null>(null);
 
   const G = useRef({
     score: 0,
@@ -205,7 +211,36 @@ export default function MathSprintPage() {
     g.question = generateQuestion(g.answered, elapsedRatio);
   }
 
+  // Open a fresh server session for this round (sessions never
+  // overlap — see the await of the previous submit below). Failures
+  // resolve to null and the round proceeds — the submit path reports
+  // a friendly message if the server requires a session we don't
+  // hold. Guests have no token and never bank, so they hold no
+  // session.
+  function beginSession() {
+    const token = localStorage.getItem("blaze_token");
+    if (!token) { sessionPromiseRef.current = null; return; }
+    sessionPromiseRef.current = (async () => {
+      // No overlap: if the previous round's submit is still in
+      // flight, let it consume its session before this one opens.
+      if (submitPromiseRef.current) { try { await submitPromiseRef.current; } catch { /* submit path reports its own errors */ } }
+      try {
+        const r = await fetch("/api/games/start", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ game: "math_sprint" }),
+        });
+        const d = await r.json().catch(() => ({}));
+        if (r.status === 201 && d.sessionId) return d.sessionId as string;
+        return null; // includes SESSION_OVERLAP — start clean next round
+      } catch {
+        return null;
+      }
+    })();
+  }
+
   function start() {
+    beginSession();
     const g = G.current;
     g.score = 0;
     g.streak = 0;
@@ -229,7 +264,7 @@ export default function MathSprintPage() {
       g.now = Date.now();
       if (g.now >= g.endsAt) {
         clearInterval(t);
-        finish();
+        submitPromiseRef.current = finish();
         return;
       }
       force();
@@ -275,21 +310,42 @@ export default function MathSprintPage() {
     submitted.current = true;
     const token = localStorage.getItem("blaze_token");
     if (!token) {
+      sessionPromiseRef.current = null;
       setSave({ status: "guest" });
       return;
     }
     setSave({ status: "saving" });
     try {
+      // Wait for the session opened at round start, then submit
+      // against THIS round's id. The first well-formed submit
+      // consumes the session, accepted or not, so the id is used
+      // exactly once and never retried — the next round always
+      // starts a fresh session. Only this round's promise ref is
+      // cleared, and only if a newer round hasn't replaced it.
+      const mySessionPromise = sessionPromiseRef.current;
+      const sessionId = mySessionPromise ? await mySessionPromise.catch(() => null) : null;
+      if (sessionPromiseRef.current === mySessionPromise) sessionPromiseRef.current = null;
       const r = await fetch("/api/games/submit-score", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         // Option A: a round can never reduce a player's balance — the
         // submitted score is floored at 0 even when the displayed
         // in-round score went negative. A negative round earns 0 tokens.
-        body: JSON.stringify({ game: "math_sprint", score: Math.max(0, g.score) }),
+        body: JSON.stringify({ game: "math_sprint", score: Math.max(0, g.score), ...(sessionId ? { sessionId } : {}) }),
       });
       const d = await r.json();
-      if (!r.ok) throw new Error(d.error ?? "Could not save");
+      if (!r.ok) {
+        const code = String(d.code ?? d.error ?? "");
+        if (code.startsWith("SESSION_")) {
+          // Session required / invalid / overlapped / expired — the id
+          // is already discarded; the next round starts a clean
+          // session. Friendly words only, never the raw code.
+          throw new Error(code === "SESSION_EXPIRED"
+            ? "this round's session expired — play again and your score will bank as normal"
+            : "this round couldn't be counted — play again and your score will bank as normal");
+        }
+        throw new Error(d.error ?? "Could not save");
+      }
       setSave({ status: "saved", tokens: d.tokensAwarded ?? d.pointsAwarded });
       if (d.totals) setBalance(d.totals.available + d.totals.pending);
     } catch (e) {
