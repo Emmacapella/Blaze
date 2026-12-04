@@ -12,7 +12,9 @@ import GameLeaderboard from "@/components/GameLeaderboard";
 // level L adds 10 × L score. The page sends ONLY that final score to the
 // server; the server decides the tokens (100 score = 1 token,
 // src/lib/games.ts tokenDivisor, capped per play server-side). Tokens
-// convert to points automatically once approved.
+// convert to points automatically once approved. Each run opens a server
+// game session (POST /api/games/start) and the run's single submit carries
+// its sessionId — proof-of-play wiring for Security Review fix C4.
 
 const PADS = [
   { name: "Orange", hex: "#ff6a00", shadow: "#9c3f00", freq: 329.63, glyph: "●" },
@@ -41,10 +43,14 @@ function scoreFromCompleted(n: number): number {
  *  written for players ("Too fast — finish a real round first", "Account
  *  flagged for review") pass through unchanged. */
 function humanSaveError(raw: string): string {
+  if (/SESSION_(REQUIRED|INVALID|OVERLAP|EXPIRED)/.test(raw)) return "This round couldn't be saved — please play again.";
   if (/failed to fetch|networkerror|load failed/i.test(raw)) return "No connection — this score wasn't saved. Check your internet and play again.";
   if (/not configured/i.test(raw)) return "Saving is unavailable right now — please try again later.";
   if (/not signed in/i.test(raw)) return "Your session has expired — sign in again to save your scores.";
   if (/could not save|could not credit|invalid request|unknown game|score out of range|profile not found/i.test(raw)) return "Something went wrong saving this score — please play again.";
+  if (/SCORE_IMPLAUSIBLE/.test(raw)) return "That score couldn't be verified for this round — please play again.";
+  if (/TOO_FAST|TOO_SOON|MIN_DURATION/.test(raw)) return "That round finished too quickly to count — please play again.";
+  if (/^[A-Z][A-Z0-9_]+$/.test(raw.trim())) return "Something went wrong saving this score — please play again."; // never show a raw error code
   return raw;
 }
 
@@ -58,6 +64,12 @@ export default function PatternRecallPage() {
   const [soundOn, setSoundOn] = useState(true);
   const [mounted, setMounted] = useState(false);
   const submitted = useRef(false);
+  // Game-session wiring (Security Review C4): one server session per run,
+  // started when the run begins and consumed by the run's single submit.
+  const sessionIdRef = useRef<string | null>(null);
+  const sessionPromiseRef = useRef<Promise<void> | null>(null);
+  const submitPromiseRef = useRef<Promise<void> | null>(null);
+  const sessionRunRef = useRef(0);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const audioCtx = useRef<AudioContext | null>(null);
   const soundOnRef = useRef(true);
@@ -176,6 +188,33 @@ export default function PatternRecallPage() {
     submitted.current = false;
     setSave({ status: "idle" });
     ensureAudio();
+    // Open this run's server session (C4). Sessions must not overlap, so the
+    // start request waits for any previous run's submit to finish first;
+    // gameplay itself never waits on the network. Any failure (including a
+    // session error) simply leaves this run sessionless — the id is only
+    // ever set from a 201 response for THIS run.
+    sessionIdRef.current = null;
+    const token = localStorage.getItem("blaze_token");
+    if (token) {
+      const myRun = ++sessionRunRef.current;
+      const prevSubmit = submitPromiseRef.current;
+      sessionPromiseRef.current = (async () => {
+        if (prevSubmit) { try { await prevSubmit; } catch { /* settled either way */ } }
+        try {
+          const r = await fetch("/api/games/start", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ game: "pattern_recall" }),
+          });
+          const d = await r.json().catch(() => null) as { sessionId?: string } | null;
+          if (r.ok && d?.sessionId && sessionRunRef.current === myRun) {
+            sessionIdRef.current = d.sessionId;
+          }
+        } catch { /* best-effort until enforcement switches on */ }
+      })();
+    } else {
+      sessionPromiseRef.current = null;
+    }
     nextLevel();
   }
 
@@ -258,19 +297,33 @@ export default function PatternRecallPage() {
     const token = localStorage.getItem("blaze_token");
     if (!token) { setSave({ status: "guest" }); return; }
     setSave({ status: "saving" });
-    try {
-      const r = await fetch("/api/games/submit-score", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ game: "pattern_recall", score: g.score }),
-      });
-      const d = await r.json();
-      if (!r.ok) throw new Error(d.error ?? "Could not save");
-      setSave({ status: "saved", tokens: d.tokensAwarded ?? d.pointsAwarded });
-      if (d.totals) setBalance(d.totals.available + d.totals.pending);
-    } catch (e) {
-      setSave({ status: "error", message: humanSaveError(e instanceof Error ? e.message : "Could not save") });
-    }
+    const finalScore = g.score;
+    // The submit is tracked so the NEXT run's session start can wait for it
+    // (sessions must not overlap). This run's session id is read once and
+    // cleared before the request — the first well-formed submit consumes
+    // the session, so it is never retried or reused.
+    const run = (async () => {
+      if (sessionPromiseRef.current) {
+        try { await sessionPromiseRef.current; } catch { /* settled either way */ }
+      }
+      const sid = sessionIdRef.current;
+      sessionIdRef.current = null;
+      try {
+        const r = await fetch("/api/games/submit-score", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ game: "pattern_recall", score: finalScore, ...(sid ? { sessionId: sid } : {}) }),
+        });
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.code ?? d.error ?? "Could not save");
+        setSave({ status: "saved", tokens: d.tokensAwarded ?? d.pointsAwarded });
+        if (d.totals) setBalance(d.totals.available + d.totals.pending);
+      } catch (e) {
+        setSave({ status: "error", message: humanSaveError(e instanceof Error ? e.message : "Could not save") });
+      }
+    })();
+    submitPromiseRef.current = run;
+    await run;
   }
 
   const g = G.current;
