@@ -33,7 +33,7 @@ export async function recordDevice(svc: SupabaseClient, userId: string, fingerpr
   const row: Record<string, unknown> = {
     user_id: userId, fingerprint_hash: fingerprint, user_agent: userAgent.slice(0, 300), last_seen_at: new Date().toISOString(),
   };
-  // Server-issued device cookie binding (migration-026). Only set
+  // Server-issued device cookie binding (migration-027). Only set
   // when the caller has a hash that belongs to this user — a hash
   // bound to someone else must never be overwritten by a login.
   if (cookieHash) row.cookie_hash = cookieHash;
@@ -51,7 +51,7 @@ export async function deviceUserByCookie(svc: SupabaseClient, cookieHash: string
  * Record a NON-suspending review flag for admin (Security Review,
  * 3 Dec 2026 — H1): the account keeps playing; a human reviews.
  * The first reason sticks (later signals don't overwrite it).
- * No-ops silently until migration-026 adds the columns.
+ * No-ops silently until migration-027 adds the columns.
  */
 export async function flagForReview(svc: SupabaseClient, userId: string, reason: string) {
   await svc

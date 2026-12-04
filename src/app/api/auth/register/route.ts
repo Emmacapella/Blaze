@@ -6,6 +6,7 @@ import { clientIp, rateLimit } from "@/lib/rateLimit";
 import { isDisposableEmail, normalizeEmail } from "@/lib/email";
 import { DEVICE_COOKIE, deviceCookieOptions, hashDeviceCookie, newDeviceCookieValue, readDeviceCookie } from "@/lib/deviceCookie";
 import { verifyTurnstile } from "@/lib/turnstile";
+import { passwordIssue } from "@/lib/password";
 
 export const dynamic = "force-dynamic";
 
@@ -45,12 +46,23 @@ export async function POST(req: Request) {
       { status: 400 },
     );
   }
-  if (password.length < 8) {
-    return NextResponse.json({ error: "Password must be at least 8 characters." }, { status: 400 });
+  const pwIssue = passwordIssue(password, email);
+  if (pwIssue) {
+    return NextResponse.json({ error: pwIssue }, { status: 400 });
+  }
+  // A01: the device binding is created here, so the fingerprint
+  // must be present and well-formed — a missing or malformed one
+  // never means "skip the check". The real client always sends
+  // fp_<hex> (see fingerprint() on /account).
+  if (!/^fp_[0-9a-f]{4,64}$/.test(fingerprint)) {
+    return NextResponse.json(
+      { error: "We couldn't identify this device. Please try signing up from a standard browser." },
+      { status: 400 },
+    );
   }
 
   const ip = clientIp(req);
-  const rl = rateLimit(`register:ip:${ip}`, 3, 3_600_000);
+  const rl = await rateLimit(`register:ip:${ip}`, 3, 3_600_000);
   if (!rl.ok) {
     return NextResponse.json(
       { error: "Too many sign-ups from this connection. Please wait a while and try again.", retryAfterSec: rl.retryAfterSec },
@@ -96,11 +108,9 @@ export async function POST(req: Request) {
   if (cookieHash && (await deviceUserByCookie(svc, cookieHash))) {
     return deviceBlock();
   }
-  if (fingerprint) {
-    const { data: boundDevice } = await svc
-      .from("devices").select("user_id").eq("fingerprint_hash", fingerprint).maybeSingle();
-    if (boundDevice) return deviceBlock();
-  }
+  const { data: boundDevice } = await svc
+    .from("devices").select("user_id").eq("fingerprint_hash", fingerprint).maybeSingle();
+  if (boundDevice) return deviceBlock();
 
   // Real sign-up: Supabase sends the confirmation email (when the
   // project's Confirm-email setting is on) and the user starts
@@ -115,7 +125,7 @@ export async function POST(req: Request) {
   });
   if (error || !data.user) {
     if (/already|registered|exists/i.test(error?.message ?? "")) return generic();
-    console.error("register signUp failed:", error?.message ?? "no user returned");
+    console.error("register signUp failed:", (error as { code?: string } | null)?.code ?? "no_user");
     return NextResponse.json({ error: "Could not create the account — please try again." }, { status: 400 });
   }
   const user = data.user;
@@ -125,7 +135,7 @@ export async function POST(req: Request) {
 
   const { error: upErr } = await svc.from("profiles").upsert({ id: user.id, email, display_name: displayName, country });
   if (upErr) {
-    console.error("register profile upsert failed:", upErr.message);
+    console.error("register profile upsert failed:", (upErr as { code?: string }).code ?? "unknown");
     return NextResponse.json({ error: "Could not create the account — please try again." }, { status: 500 });
   }
 

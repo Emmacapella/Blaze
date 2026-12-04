@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createAnonSupabase, createServiceSupabase } from "@/lib/supabase";
 import { userFromToken } from "@/lib/accounts";
+import { passwordIssue } from "@/lib/password";
 
 export const dynamic = "force-dynamic";
 
@@ -28,8 +29,9 @@ export async function POST(req: Request) {
   if (!currentPassword) {
     return NextResponse.json({ error: "Enter your current password." }, { status: 400 });
   }
-  if (newPassword.length < 8) {
-    return NextResponse.json({ error: "New password must be at least 8 characters." }, { status: 400 });
+  const pwIssue = passwordIssue(newPassword, user.email ?? "");
+  if (pwIssue) {
+    return NextResponse.json({ error: pwIssue }, { status: 400 });
   }
   if (newPassword === currentPassword) {
     return NextResponse.json({ error: "New password must be different from your current password." }, { status: 400 });
@@ -47,6 +49,6 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Could not change your password. Please try again." }, { status: 500 });
   }
   const { error: soErr } = await svc.auth.admin.signOut(token, "global");
-  if (soErr) console.error("change-password global sign-out failed:", soErr.message);
+  if (soErr) console.error("change-password global sign-out failed:", (soErr as { code?: string }).code ?? "unknown");
   return NextResponse.json({ ok: true, sessionsRevoked: true });
 }

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createServiceSupabase } from "@/lib/supabase";
 import { userFromToken } from "@/lib/accounts";
+import { passwordIssue } from "@/lib/password";
 
 export const dynamic = "force-dynamic";
 
@@ -43,8 +44,9 @@ export async function POST(req: Request) {
   const password = String(body.password ?? "");
   const confirm = String(body.confirm ?? "");
 
-  if (password.length < 8) {
-    return NextResponse.json({ error: "Password must be at least 8 characters." }, { status: 400 });
+  const pwIssue = passwordIssue(password);
+  if (pwIssue) {
+    return NextResponse.json({ error: pwIssue }, { status: 400 });
   }
   if (password !== confirm) {
     return NextResponse.json({ error: "Passwords do not match." }, { status: 400 });
@@ -65,16 +67,26 @@ export async function POST(req: Request) {
       token_hash: tokenHash,
       ...(email ? { email } : {}),
     } as { type: "recovery"; token_hash: string; email?: string });
-    if (error || !data.user) return invalid();
+    if (error || !data.user) { console.warn("reset rejected: recovery grant invalid"); return invalid(); }
     userId = data.user.id;
     sessionToken = data.session?.access_token ?? "";
   } else if (accessToken) {
     const user = await userFromToken(svc, accessToken);
     if (!user) return invalid();
+    // A04 escape hatch: the exact claim layout of a Supabase
+    // recovery session is UNVERIFIED against the live project, so
+    // the fallback window is an env knob — set
+    // RESET_SESSION_FALLBACK_MINUTES=0 to disable the session
+    // fallback entirely (token_hash grants only) if the claim
+    // check ever misbehaves in production.
+    const rawMinutes = Number(process.env.RESET_SESSION_FALLBACK_MINUTES ?? "15");
+    const fallbackMinutes = Number.isFinite(rawMinutes) ? Math.max(0, rawMinutes) : 15;
+    if (fallbackMinutes === 0) { console.warn("reset rejected: session fallback disabled by env"); return invalid(); }
     const claims = jwtClaims(accessToken);
     const viaEmailLink = !!claims?.amr?.some((a) => a?.method === "otp");
-    const fresh = !!claims?.iat && Date.now() / 1000 - claims.iat <= 15 * 60;
-    if (!viaEmailLink || !fresh) return invalid();
+    const fresh = !!claims?.iat && Date.now() / 1000 - claims.iat <= fallbackMinutes * 60;
+    if (!viaEmailLink) { console.warn("reset rejected: session is not from an email link"); return invalid(); }
+    if (!fresh) { console.warn("reset rejected: email-link session is stale"); return invalid(); }
     userId = user.id;
     sessionToken = accessToken;
   } else {
@@ -89,7 +101,7 @@ export async function POST(req: Request) {
 
   const { error } = await svc.auth.admin.updateUserById(userId, { password });
   if (error) {
-    console.error("reset-password update failed:", error.message);
+    console.error("reset-password update failed:", (error as { code?: string }).code ?? "unknown");
     return NextResponse.json({ error: "Could not set your new password. Please request a new reset link." }, { status: 500 });
   }
 
@@ -97,7 +109,7 @@ export async function POST(req: Request) {
   // session an attacker might be holding.
   if (sessionToken) {
     const { error: soErr } = await svc.auth.admin.signOut(sessionToken, "global");
-    if (soErr) console.error("reset-password global sign-out failed:", soErr.message);
+    if (soErr) console.error("reset-password global sign-out failed:", (soErr as { code?: string }).code ?? "unknown");
   }
   return NextResponse.json({ ok: true });
 }

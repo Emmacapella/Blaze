@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createAnonSupabase, createServiceSupabase } from "@/lib/supabase";
 import { deviceConflict, deviceUserByCookie, flagForReview, pointsSummary, recordDevice } from "@/lib/accounts";
 import { DEVICE_COOKIE, deviceCookieOptions, hashDeviceCookie, newDeviceCookieValue, readDeviceCookie } from "@/lib/deviceCookie";
+import { clientIp, rateLimit } from "@/lib/rateLimit";
 
 export const dynamic = "force-dynamic";
 
@@ -34,6 +35,20 @@ export async function POST(req: Request) {
   const anon = createAnonSupabase();
   const svc = createServiceSupabase();
   if (!anon || !svc) return NextResponse.json({ error: "Auth is not configured yet." }, { status: 503 });
+
+  // A03: brute-force / credential-stuffing brake — per IP and per
+  // account identifier. The 429 reveals nothing about the account;
+  // it is keyed by the attempt, and honest users under these
+  // ceilings never see it.
+  const ip = clientIp(req);
+  const ipHit = await rateLimit(`login:ip:${ip}`, 30, 900_000);
+  const emailHit = await rateLimit(`login:email:${email}`, 20, 3_600_000);
+  if (!ipHit.ok || !emailHit.ok) {
+    return NextResponse.json(
+      { error: "Too many sign-in attempts. Please wait a few minutes and try again.", retryAfterSec: Math.max(ipHit.retryAfterSec, emailHit.retryAfterSec) },
+      { status: 429 },
+    );
+  }
 
   const { data, error } = await anon.auth.signInWithPassword({ email, password });
   if (error || !data.user) {

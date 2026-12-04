@@ -5,7 +5,7 @@ import { createHash, randomBytes } from "crypto";
 // spoofable signal (and identical phone models collide), so the
 // server ALSO issues its own random device token in an HttpOnly
 // cookie at register/login. Only the SHA-256 hash is stored
-// (devices.cookie_hash, migration-026); the raw value never leaves
+// (devices.cookie_hash, migration-027); the raw value never leaves
 // the cookie. A cookie that maps to a different account is a much
 // stronger "same device" signal than the fingerprint — but under
 // the review's ruling it still never auto-suspends anyone: at login
