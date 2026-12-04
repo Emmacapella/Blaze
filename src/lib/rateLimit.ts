@@ -10,11 +10,21 @@
 // semantic shift: windows are aligned to the clock (bucket =
 // floor(now / window)) instead of starting at the first hit.
 //
-// FALLBACK: if the Postgres path is unavailable (migration-023 not run
-// yet, or Supabase unconfigured), the limiter degrades to the original
-// in-memory buckets for that call — a brake that exists beats a route
-// that errors, and the degradation is temporary by construction.
+// FALLBACK POLICY (Security Review recheck N2): if the Postgres path
+// is unavailable (RPC error, Supabase unconfigured), what happens is
+// the CALLER's choice, passed as { failClosed: true }:
+//   - Sensitive routes (login, register, session start, payout
+//     request) fail CLOSED: the hit is denied. A database hiccup must
+//     not silently lift the brake exactly when it is needed.
+//   - Low-risk routes keep the original in-memory degradation — a
+//     brake that exists beats a route that errors. Call sites that
+//     pass nothing get this default; the choice is deliberate per
+//     route, never accidental.
 import { createServiceSupabase } from "@/lib/supabase";
+
+/** Retry hint (seconds) returned when a fail-closed limiter denies a
+ *  hit because the Postgres path is unavailable. */
+const FAIL_CLOSED_RETRY_SEC = 60;
 
 type Bucket = { count: number; resetAt: number };
 const buckets = new Map<string, Bucket>();
@@ -51,9 +61,17 @@ function memoryRateLimit(key: string, limit: number, windowMs: number): { ok: bo
 /**
  * Count one hit for `key`. Returns ok=false once more than `limit` hits
  * land inside the window, plus how many seconds until the window
- * resets. Postgres-backed (migration-023); in-memory fallback.
+ * resets. Postgres-backed (migration-023). Pass { failClosed: true }
+ * on routes where the limiter is the primary brake (auth, sessions,
+ * payouts): if the Postgres path errors, the hit is DENIED instead of
+ * degrading to per-instance memory (recheck N2).
  */
-export async function rateLimit(key: string, limit: number, windowMs: number): Promise<{ ok: boolean; retryAfterSec: number }> {
+export async function rateLimit(
+  key: string,
+  limit: number,
+  windowMs: number,
+  opts?: { failClosed?: boolean },
+): Promise<{ ok: boolean; retryAfterSec: number }> {
   try {
     const svc = createServiceSupabase();
     if (svc) {
@@ -67,6 +85,7 @@ export async function rateLimit(key: string, limit: number, windowMs: number): P
         return { ok: row.allowed, retryAfterSec: Number(row.retry_after_seconds || 0) };
       }
     }
-  } catch { /* fall through to the in-memory brake */ }
+  } catch { /* handled by the fallback policy below */ }
+  if (opts?.failClosed) return { ok: false, retryAfterSec: FAIL_CLOSED_RETRY_SEC };
   return memoryRateLimit(key, limit, windowMs);
 }

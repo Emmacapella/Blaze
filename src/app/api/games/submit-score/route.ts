@@ -129,32 +129,13 @@ export async function POST(req: Request) {
   // Games earn TOKENS. Tokens convert into points automatically on
   // approval (see settleTokens in src/lib/accounts.ts).
   const earnedTokens = tokensForScore(game, score);
-
-  // Per-user daily earn cap (admin_settings "earn_caps"): the score
-  // still records (leaderboards and missions stay honest), but token
-  // credit stops at the day's allowance.
   const caps = await getEarnCaps(svc);
-  let tokens = earnedTokens;
-  let dailyCapReached = false;
-  if (earnedTokens > 0 && caps.dailyTokensPerUser >= 0) {
-    const dayStart = `${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`;
-    const { data: todayRows } = await svc
-      .from("tokens_ledger").select("amount")
-      .eq("user_id", user.id).eq("kind", "earn_game")
-      .gte("created_at", dayStart);
-    const todayTokens = (todayRows ?? []).reduce((s, r) => s + Number(r.amount || 0), 0);
-    const allowance = Math.max(0, caps.dailyTokensPerUser - todayTokens);
-    if (earnedTokens > allowance) { tokens = allowance; dailyCapReached = true; }
-  }
 
-  const { data: scoreRow, error: scoreErr } = await svc
-    .from("game_scores")
-    .insert({ user_id: user.id, game, score, points_awarded: tokens, validated: true })
-    .select("id").single();
-  if (scoreErr || !scoreRow) return NextResponse.json({ error: "Could not save score" }, { status: 500 });
-
+  // availableAt follows the settlement mode and does not depend on
+  // the cap, so it is computed up front and handed to the credit
+  // function, which writes the ledger row under the lock.
   let availableAt: string | null = null;
-  if (tokens > 0) {
+  if (earnedTokens > 0) {
     const { getTokenSettlement } = await import("@/lib/accounts");
     const settleCfg = await getTokenSettlement(svc);
     if (settleCfg.mode === "timed_auto") {
@@ -165,20 +146,71 @@ export async function POST(req: Request) {
       const holdDays = typeof holdSetting?.value === "number" ? holdSetting.value : 0;
       availableAt = new Date(Date.now() + holdDays * 86400_000).toISOString();
     }
-    const { error: ledgerErr } = await svc.from("tokens_ledger").insert({
-      user_id: user.id, kind: "earn_game", amount: tokens,
-      status: "pending", available_at: availableAt, source_ref: scoreRow.id,
+  }
+
+  // Per-user daily earn cap (admin_settings "earn_caps"): the score
+  // still records (leaderboards and missions stay honest), but token
+  // credit stops at the day's allowance.
+  //
+  // Recheck N3: the cap check, the score insert and the ledger insert
+  // run inside ONE SQL function (credit_earn_tokens, migration-028)
+  // under a per-user advisory lock. The previous shape — read today's
+  // total here, then insert — let parallel submits across different
+  // games all read the same pre-cap total and overshoot the day
+  // together. If the function is missing (migration-028 not run yet)
+  // the legacy path below runs unchanged; it is the only window in
+  // which the race survives, and it closes when 028 lands.
+  let tokens = earnedTokens;
+  let dailyCapReached = false;
+  let credited = false;
+  {
+    const { data: creditRows, error: creditErr } = await svc.rpc("credit_earn_tokens", {
+      p_user_id: user.id, p_game: game, p_score: score,
+      p_want_tokens: earnedTokens, p_daily_cap: caps.dailyTokensPerUser,
+      p_available_at: availableAt,
     });
-    if (ledgerErr) {
-      // Fallback while migration-004 (tokens_ledger) has not been run yet:
-      // credit as pending points exactly like before, so games never break.
-      const { error: fallbackErr } = await svc.from("points_ledger").insert({
+    const credit = Array.isArray(creditRows) ? creditRows[0] : creditRows;
+    if (!creditErr && credit && typeof credit.awarded === "number") {
+      tokens = credit.awarded;
+      dailyCapReached = !!credit.capped;
+      credited = true;
+    }
+  }
+  if (!credited) {
+    if (earnedTokens > 0 && caps.dailyTokensPerUser >= 0) {
+      const dayStart = `${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`;
+      const { data: todayRows } = await svc
+        .from("tokens_ledger").select("amount")
+        .eq("user_id", user.id).eq("kind", "earn_game")
+        .gte("created_at", dayStart);
+      const todayTokens = (todayRows ?? []).reduce((s, r) => s + Number(r.amount || 0), 0);
+      const allowance = Math.max(0, caps.dailyTokensPerUser - todayTokens);
+      if (earnedTokens > allowance) { tokens = allowance; dailyCapReached = true; }
+    }
+
+    const { data: scoreRow, error: scoreErr } = await svc
+      .from("game_scores")
+      .insert({ user_id: user.id, game, score, points_awarded: tokens, validated: true })
+      .select("id").single();
+    if (scoreErr || !scoreRow) return NextResponse.json({ error: "Could not save score" }, { status: 500 });
+
+    if (tokens > 0) {
+      const { error: ledgerErr } = await svc.from("tokens_ledger").insert({
         user_id: user.id, kind: "earn_game", amount: tokens,
         status: "pending", available_at: availableAt, source_ref: scoreRow.id,
       });
-      if (fallbackErr) return NextResponse.json({ error: "Could not credit tokens" }, { status: 500 });
+      if (ledgerErr) {
+        // Fallback while migration-004 (tokens_ledger) has not been run yet:
+        // credit as pending points exactly like before, so games never break.
+        const { error: fallbackErr } = await svc.from("points_ledger").insert({
+          user_id: user.id, kind: "earn_game", amount: tokens,
+          status: "pending", available_at: availableAt, source_ref: scoreRow.id,
+        });
+        if (fallbackErr) return NextResponse.json({ error: "Could not credit tokens" }, { status: 500 });
+      }
     }
   }
+  if (tokens === 0) availableAt = null;
 
   const { settleTokens, tokensSummary } = await import("@/lib/accounts");
   await settleTokens(svc, user.id);

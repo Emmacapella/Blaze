@@ -62,7 +62,9 @@ export async function POST(req: Request) {
   }
 
   const ip = clientIp(req);
-  const rl = await rateLimit(`register:ip:${ip}`, 3, 3_600_000);
+  // Recheck N2: fail closed — if the Postgres limiter errors,
+  // sign-ups pause rather than run unbraked.
+  const rl = await rateLimit(`register:ip:${ip}`, 3, 3_600_000, { failClosed: true });
   if (!rl.ok) {
     return NextResponse.json(
       { error: "Too many sign-ups from this connection. Please wait a while and try again.", retryAfterSec: rl.retryAfterSec },

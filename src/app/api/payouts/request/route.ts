@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createServiceSupabase } from "@/lib/supabase";
 import { pointsSummary, settleTokens, userFromToken } from "@/lib/accounts";
+import { rateLimit } from "@/lib/rateLimit";
 
 export const dynamic = "force-dynamic";
 
@@ -145,6 +146,17 @@ export async function POST(req: Request) {
   if (!profile) return NextResponse.json({ error: "We couldn't find your account profile — try signing out and back in." }, { status: 404 });
   if (profile.flagged) {
     return NextResponse.json({ error: "This account is flagged and cannot request payouts." }, { status: 403 });
+  }
+  // Recheck N6 + N2: this route had no rate limit of its own. A
+  // payout request is a money-out action, so the brake is per user
+  // (5/hour — far above honest use) and fails CLOSED: if the
+  // Postgres limiter errors, requests pause rather than run unbraked.
+  const payoutRl = await rateLimit(`payout:request:${user.id}`, 5, 3_600_000, { failClosed: true });
+  if (!payoutRl.ok) {
+    return NextResponse.json(
+      { error: "Too many payout requests — please wait a while and try again.", retryAfterSec: payoutRl.retryAfterSec },
+      { status: 429 },
+    );
   }
   // Email verification gate (Emmanuel, 3 Dec 2026): unverified
   // accounts can sign in and play, but cannot request payouts.
