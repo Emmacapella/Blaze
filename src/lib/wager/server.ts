@@ -626,7 +626,10 @@ export function towerLiveOf(bet: BetRow): TowerLive | null {
     return bet.game === "tower_legend" && isTowerDifficulty(d) ? towerLiveState(0, [], bet.stake_points, 0, d) : null;
   }
   const r = bet.result as unknown as TowerLive;
-  return typeof r.cleared === "number" && Array.isArray(r.picks) && isTowerDifficulty(r.difficulty) ? r : null;
+  if (typeof r.cleared !== "number" || !Array.isArray(r.picks) || !isTowerDifficulty(r.difficulty)) return null;
+  // Rows stored before the M2 version counter existed have no v — they
+  // read as version 0; the first guarded write stamps v = 1 on them.
+  return typeof r.v === "number" ? r : { ...r, v: 0 };
 }
 
 function towerDifficultyOf(bet: BetRow): TowerDifficulty {
@@ -678,7 +681,7 @@ export async function stepTower(svc: SupabaseClient, bet: BetRow, tile: number, 
     });
   }
   const cleared = floor + 1;
-  const next = towerLiveState(cleared, picks, placed.stake_points, settings.maxPayoutPoints, diff);
+  const next = towerLiveState(cleared, picks, placed.stake_points, settings.maxPayoutPoints, diff, live.v + 1);
   if (cleared >= TOWER_FLOORS) {
     return settle(svc, placed.id, "cashed_out", next.cashoutPoints, {
       difficulty: diff, cleared, multiplierCents: next.multiplierCents, picks,
@@ -691,10 +694,26 @@ export async function stepTower(svc: SupabaseClient, bet: BetRow, tile: number, 
       board: fullBoard(serverSeed, placed.client_seed!, placed.nonce!, diff), cashedOut: true, reason: "cap",
     });
   }
-  const { data, error } = await svc.from("bets").update({ result: next as unknown as Record<string, unknown> })
-    .eq("id", placed.id).eq("state", "placed").select("*").maybeSingle();
+  // M2 (Security & Correctness Review): optimistic concurrency. The write
+  // lands ONLY if the stored result still carries the version this step
+  // read (live.v) — a parallel step that landed first bumps the version,
+  // this update then matches zero rows, and instead of overwriting the
+  // winner's progress (or falling back to a stale local copy, the old
+  // behaviour) this step re-reads and returns the CURRENT stored bet: the
+  // losing step is simply not applied, and the client reconciles from the
+  // returned view. A fresh bet has no stored result yet, so its first step
+  // guards on result IS NULL instead. Legacy rows without a v read as 0
+  // (see towerLiveOf), so their guard accepts v IS NULL or v = 0.
+  let q = svc.from("bets").update({ result: next as unknown as Record<string, unknown> })
+    .eq("id", placed.id).eq("state", "placed");
+  if (placed.result == null) q = q.is("result", null);
+  else if (live.v === 0) q = q.or("result->>v.is.null,result->>v.eq.0");
+  else q = q.filter("result->>v", "eq", String(live.v));
+  const { data, error } = await q.select("*").maybeSingle();
   if (error) throw new Error(error.message);
-  return (data as BetRow | null) ?? { ...placed, result: next as unknown as Record<string, unknown> };
+  if (data) return data as BetRow;
+  const { data: current } = await svc.from("bets").select("*").eq("id", placed.id).maybeSingle();
+  return (current as BetRow | null) ?? placed;
 }
 
 /** Tower has no clock: advance only settles a cash-out (>= 1 cleared
