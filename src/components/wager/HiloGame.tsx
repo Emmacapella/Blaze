@@ -18,6 +18,10 @@ import AdSlot from "@/components/AdSlot";
 type CardT = { rank: number; suit: number };
 type HiloResult = {
   cards: CardT[]; multiplierCents: number; correctGuesses: number; skips: number;
+  /** Every card drawn in the round, in draw order (present on bets
+   *  settled after the Dec 2026 draw-counter fix) — verification
+   *  recomputes these at draw indices 0,1,2,… */
+  draws?: CardT[];
   cashedOut?: boolean; reason?: string;
 };
 type Bet = {
@@ -71,7 +75,7 @@ function FairnessContent() {
       </p>
       <ol style={{ margin: "0 0 10px", paddingLeft: 20, display: "grid", gap: 6 }}>
         <li>Your account holds a secret <b style={{ color: "#fafaf9" }}>server seed</b> — only its SHA-256 hash is shown while it is active — plus a <b style={{ color: "#fafaf9" }}>client seed</b> you can read and change, and a <b style={{ color: "#fafaf9" }}>nonce</b> that counts your bets.</li>
-        <li>Card number <i>round</i> of a bet (the first card is round 0) is drawn as: <code>digest = HMAC-SHA256(server seed, client seed + ":" + nonce + ":" + round)</code> — for round 0 the message is just <code>client seed + ":" + nonce</code>. Take the first 8 hex digits as a number ÷ 2<sup>32</sup> to get u: the rank is <code>floor(u × 13)</code> (A lowest … K highest). The next 8 hex digits give the suit the same way: <code>floor(u2 × 4)</code> — ♠ ♥ ♦ ♣. Suits are just for looks.</li>
+        <li>Draw number <i>round</i> of a bet (the dealt card is round 0) is drawn as: <code>digest = HMAC-SHA256(server seed, client seed + ":" + nonce + ":" + round)</code> — for round 0 the message is just <code>client seed + ":" + nonce</code>. Every step you take — a guess <b>or a skip</b> — consumes exactly one draw, in order, so the cards you see are draws 0, 1, 2, … Take the first 8 hex digits as a number ÷ 2<sup>32</sup> to get u: the rank is <code>floor(u × 13)</code> (A lowest … K highest). The next 8 hex digits give the suit the same way: <code>floor(u2 × 4)</code> — ♠ ♥ ♦ ♣. Suits are just for looks.</li>
         <li>When you rotate your seeds (Seed panel below), the old server seed is <b style={{ color: "#fafaf9" }}>revealed</b>. Check that SHA-256(revealed seed) equals the hash shown before, then recompute any card of any bet under that pair — the Verify button on a finished bet does exactly this in your browser.</li>
       </ol>
       <div style={{ background: "#0c0a09", borderRadius: 12, padding: 14, display: "grid", gap: 8, fontSize: 13, wordBreak: "break-all" }}>
@@ -312,11 +316,16 @@ export default function HiloGame({ onBalance }: { onBalance: (n: number | null) 
       return;
     }
     const hash = await sha256HexStr(b.revealedServerSeed);
+    // Post-fix bets store every draw (including cards a skip replaced):
+    // draw n is recomputed at round n and compared in draw order. Older
+    // bets have no draw record, so fall back to comparing the visible
+    // cards at rounds 0..n (exact for rounds without a skip).
+    const record = b.result.draws && b.result.draws.length ? b.result.draws : b.result.cards;
     const drawn: string[] = [];
-    for (let r = 0; r < b.result.cards.length; r++) drawn.push(await cardFromSeed(b.revealedServerSeed, b.clientSeed, b.nonce, r));
-    const stored = b.result.cards.map((c) => `${RANKS[c.rank]}${SUITS[c.suit]}`);
+    for (let r = 0; r < record.length; r++) drawn.push(await cardFromSeed(b.revealedServerSeed, b.clientSeed, b.nonce, r));
+    const stored = record.map((c) => `${RANKS[c.rank]}${SUITS[c.suit]}`);
     const ok = hash === b.serverSeedHash && drawn.join(",") === stored.join(",");
-    setVerifyOut((v) => ({ ...v, [b.id]: ok ? `✓ Verified — seed hashes to the value published before the bet, and every card recomputes exactly: ${drawn.join(" · ")}` : `✗ Mismatch — recomputed cards ${drawn.join(" · ")} vs stored ${stored.join(" · ")}; hash ${hash === b.serverSeedHash ? "matches" : "DIFFERS"}.` }));
+    setVerifyOut((v) => ({ ...v, [b.id]: ok ? `✓ Verified — seed hashes to the value published before the bet, and every drawn card recomputes exactly: ${drawn.join(" · ")}` : `✗ Mismatch — recomputed cards ${drawn.join(" · ")} vs stored ${stored.join(" · ")}; hash ${hash === b.serverSeedHash ? "matches" : "DIFFERS"}.` }));
   };
 
   // Live Stats (BC.Game): this session's Hi-Lo numbers from your bets.

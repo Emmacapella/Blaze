@@ -335,14 +335,19 @@ export async function verifyGame(game: VerifyGameId, inp: VerifyInputs): Promise
     const RANKS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"];
     const SUITS = ["♠", "♥", "♦", "♣"];
     const sequence: { label: string; value: string }[] = [];
-    for (let round = 0; round < 10; round++) {
+    for (let round = 0; round < 25; round++) {
       // hilo.ts drawCard(): hmacDigest(round) — round 0 has NO ":0" suffix.
+      // Rounds are DRAW indices: the deal is draw 0 and EVERY step the
+      // player takes (guess or skip) consumes exactly one more draw, so
+      // the n-th card the player ever saw in the round is draw n here.
       const digest = await hmac256(serverSeed, clientSeed, inp.nonce, round);
       const rank = Math.floor((parseInt(digest.slice(0, 8), 16) / TWO_32) * 13);
       const suit = Math.floor((parseInt(digest.slice(8, 16), 16) / TWO_32) * 4);
-      sequence.push({ label: `Card ${round + 1} (round ${round})`, value: `${RANKS[rank]}${SUITS[suit]}` });
+      sequence.push({ label: `Draw ${round + 1} (round ${round})`, value: `${RANKS[rank]}${SUITS[suit]}` });
     }
-    return { ...base, digest: null, headline: `First card: ${sequence[0].value}`, rows: [], sequence };
+    return { ...base, digest: null, headline: `First card: ${sequence[0].value}`,
+      rows: [{ label: "How draws map to play", value: "Draw 1 is the dealt card. Each guess reveals the next draw as the new card; each skip also consumes the next draw and replaces the current card with it. So the cards you saw, in order, are exactly draws 1, 2, 3, … below." }],
+      sequence };
   }
 
   if (game === "wheel") {

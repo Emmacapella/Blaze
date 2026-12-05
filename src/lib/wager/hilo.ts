@@ -28,9 +28,11 @@
 // FAIRNESS / CARD DRAW (published mapping)
 //   digest = HMAC_SHA256(key = server_seed,
 //                        message = client_seed + ":" + nonce + ":" + round)
-//   where round is the card's index in the round (0 = first card; for
-//   round 0 the message is just client_seed + ":" + nonce, matching
-//   fair.ts hmacDigest). Then:
+//   where round is the card's DRAW index in the round (0 = the dealt
+//   card; EVERY step — guess or skip — consumes exactly one draw, so
+//   the n-th card the player ever sees is draw n; for round 0 the
+//   message is just client_seed + ":" + nonce, matching fair.ts
+//   hmacDigest). Then:
 //     u  = int32(digest[0..8),  16) / 2^32  -> rank = floor(u  x 13)
 //     u2 = int32(digest[8..16), 16) / 2^32  -> suit = floor(u2 x 4)
 //   Suits are cosmetic: 0=♠ 1=♥ 2=♦ 3=♣.
@@ -66,6 +68,25 @@ export type HiloResult = {
   multiplierCents: number;
   correctGuesses: number;
   skips: number;
+  /** Draw counter (security fix, 3 Dec 2026 review C2): the fairness
+   *  round index the NEXT card will be drawn at. Starts at 1 (card 0 is
+   *  the deal) and increments on EVERY draw — guesses and skips alike.
+   *  A skip replaces the current card with the draw at nextIndex; it must
+   *  never leave the counter unchanged, or the following guess would
+   *  redraw the identical card (and equal rank wins on both sides, so
+   *  the guess could not lose). Optional in the type because results
+   *  stored before the fix have no counter; the server normalises those
+   *  on first touch. */
+  nextIndex?: number;
+  /** Every card drawn so far, in draw order (including cards a skip
+   *  replaced) — lets verification re-derive each card at its own round
+   *  index. Only already-dealt cards are ever in it; the next card is
+   *  drawn at step time and stored nowhere in advance. */
+  draws?: HiloCard[];
+  /** Optimistic-concurrency version (review M2): incremented on every
+   *  state write; the writer guards its update on the version it read,
+   *  so two parallel steps can never overwrite each other. */
+  v?: number;
   lastAction?: HiloAction;
   lastCorrect?: boolean;
   reason?: string;
@@ -115,5 +136,5 @@ export function cardLabel(card: HiloCard): string {
 }
 
 export function emptyResult(firstCard: HiloCard): HiloResult {
-  return { cards: [firstCard], multiplierCents: 100, correctGuesses: 0, skips: 0 };
+  return { cards: [firstCard], multiplierCents: 100, correctGuesses: 0, skips: 0, nextIndex: 1, draws: [firstCard], v: 0 };
 }

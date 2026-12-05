@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 //   tower_legend: params:{tile} — the tile within the CURRENT floor's row;
 //              that floor's traps are derived server-side (seed+nonce+floor).
 //   hi_lo:     params:{action} — "higher" | "lower" | "skip"; the next
-//              card is drawn server-side (seed+nonce+card index).
+//              card is drawn server-side (seed+nonce+draw counter).
 // The client sends only the bet id and its own input; every outcome is
 // derived server-side from the bet's stored seed + nonce / stored board.
 // The kill switch blocks steps (default guard) but never cash-outs.
@@ -71,6 +71,15 @@ export async function POST(req: Request) {
     const action = params.action;
     if (action !== "higher" && action !== "lower" && action !== "skip") {
       return NextResponse.json({ error: "Pick higher, lower or skip" }, { status: 400 });
+    }
+    // Skip cap (admin setting; stepHiLo enforces it server-side too —
+    // this pre-check is only the player-facing message, Mines pattern).
+    if (action === "skip") {
+      const live = bet.result as unknown as { skips?: unknown } | null;
+      const skips = typeof live?.skips === "number" ? live.skips : 0;
+      if (skips >= settings.hiloMaxSkips) {
+        return NextResponse.json({ error: `No skips left in this round (max ${settings.hiloMaxSkips}) — make a guess` }, { status: 400 });
+      }
     }
     const stepped = await stepHiLo(svc, bet, action, settings);
     return NextResponse.json({ bet: betView(stepped), balance: await availableBalance(svc, user.id), serverNow: Date.now() });
