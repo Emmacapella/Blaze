@@ -22,10 +22,12 @@ import { GAMES, type GameKey } from "@/lib/games";
 // so they flow through the normal settleTokens conversion gate and are
 // never points directly.
 //
-// Uniqueness: tokens_ledger has NO unique index on source_ref (only
-// points_ledger does), so a claim is check-then-insert inside the request:
-// the marker row is looked up first and a second claim for the same
-// day/mission is rejected before any insert happens.
+// Uniqueness (H5 fix, 3 Dec 2026): the claim functions check for the
+// marker first (fast path for ordinary repeats), but check-then-insert
+// alone races — two parallel claims could both pass the check. The real
+// guard is migration-022's UNIQUE partial index on tokens_ledger
+// (user_id, source_ref) for daily:/mission: markers: a racing insert
+// fails with Postgres 23505 and is answered as "already claimed".
 
 export const FALLBACK_DAILY_TABLE = [10, 15, 20, 25, 30, 40, 50];
 
@@ -338,17 +340,30 @@ async function rewardAvailableAt(svc: SupabaseClient): Promise<string> {
   return new Date(Date.now() + holdDays * 86400_000).toISOString();
 }
 
+type InsertOutcome = "ok" | "duplicate" | "error";
+
+/**
+ * Insert a reward token row. The real double-claim guard is the database:
+ * migration-022's unique partial index on tokens_ledger (user_id,
+ * source_ref) for reward markers makes a racing second insert fail with
+ * Postgres 23505 (unique_violation), reported here as "duplicate" so the
+ * claim functions can answer with the normal already-claimed result
+ * instead of a 500. The markerExists check in the claim functions stays
+ * as a fast path for the ordinary (non-racing) repeat claim.
+ */
 async function insertRewardTokens(
   svc: SupabaseClient,
   userId: string,
   amount: number,
   sourceRef: string,
-): Promise<boolean> {
+): Promise<InsertOutcome> {
   const { error } = await svc.from("tokens_ledger").insert({
     user_id: userId, kind: "earn_game", amount,
     status: "pending", available_at: await rewardAvailableAt(svc), source_ref: sourceRef,
   });
-  return !error;
+  if (!error) return "ok";
+  if ((error as { code?: string }).code === "23505") return "duplicate";
+  return "error";
 }
 
 async function markerExists(svc: SupabaseClient, userId: string, sourceRef: string): Promise<boolean> {
@@ -368,13 +383,18 @@ export type ClaimResult =
 export async function claimDaily(svc: SupabaseClient, userId: string): Promise<ClaimResult> {
   const today = utcDateStr(new Date());
   const marker = dailyMarker(today);
-  // Check-then-insert: tokens_ledger has no unique source_ref index.
+  // Fast path for the ordinary repeat claim; the migration-022 unique
+  // index is the real guard against parallel claims (see insertRewardTokens).
   if (await markerExists(svc, userId, marker)) {
     return { ok: false, status: 409, error: "Today's daily bonus is already claimed" };
   }
   const state = await getRewardsState(svc, userId);
   const amount = state.daily.todayBonus;
-  if (!(await insertRewardTokens(svc, userId, amount, marker))) {
+  const ins = await insertRewardTokens(svc, userId, amount, marker);
+  if (ins === "duplicate") {
+    return { ok: false, status: 409, error: "Today's daily bonus is already claimed" };
+  }
+  if (ins === "error") {
     return { ok: false, status: 500, error: "Could not credit tokens" };
   }
   return { ok: true, tokensAwarded: amount, state: await getRewardsState(svc, userId) };
@@ -394,7 +414,11 @@ export async function claimMission(svc: SupabaseClient, userId: string, id: stri
     if (!state.challenge.complete) {
       return { ok: false, status: 400, error: "Challenge not complete yet" };
     }
-    if (!(await insertRewardTokens(svc, userId, state.challenge.reward, marker))) {
+    const ins = await insertRewardTokens(svc, userId, state.challenge.reward, marker);
+    if (ins === "duplicate") {
+      return { ok: false, status: 409, error: "Today's challenge reward is already claimed" };
+    }
+    if (ins === "error") {
       return { ok: false, status: 500, error: "Could not credit tokens" };
     }
     return { ok: true, tokensAwarded: state.challenge.reward, state: await getRewardsState(svc, userId) };
@@ -403,7 +427,11 @@ export async function claimMission(svc: SupabaseClient, userId: string, id: stri
   if (!mission || !mission.complete) {
     return { ok: false, status: 400, error: "Mission not complete yet" };
   }
-  if (!(await insertRewardTokens(svc, userId, mission.reward, marker))) {
+  const ins = await insertRewardTokens(svc, userId, mission.reward, marker);
+  if (ins === "duplicate") {
+    return { ok: false, status: 409, error: "This mission reward is already claimed" };
+  }
+  if (ins === "error") {
     return { ok: false, status: 500, error: "Could not credit tokens" };
   }
   return { ok: true, tokensAwarded: mission.reward, state: await getRewardsState(svc, userId) };
