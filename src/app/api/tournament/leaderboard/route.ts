@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createServiceSupabase } from "@/lib/supabase";
 import { userFromToken } from "@/lib/accounts";
 import { testUserIds } from "@/lib/test-accounts";
-import { TOURNAMENT_SPLIT as SPLIT, finalizeCompletedWeeks, poolForWeek } from "@/lib/tournamentFund";
+import { TOURNAMENT_SPLIT as SPLIT, poolForWeek } from "@/lib/tournamentFund";
 
 export const dynamic = "force-dynamic";
 
@@ -20,8 +20,24 @@ function currentWeek(now = new Date()) {
 
 type Ranked = { userId: string; totalScore: number; gamesPlayed: number };
 
+/**
+ * Accounts that must never rank or win prizes: flagged accounts and
+ * internal/test accounts (migration-020). Excluded INSIDE the aggregation
+ * itself (Security Review M5, 3 Dec 2026) — not just hidden at display
+ * time — so no consumer of this ranking, including prize finalisation,
+ * can ever place them. The SQL twin of this rule lives in
+ * finalize_tournament() (migration-025).
+ */
+async function excludedUserIds(svc: SupabaseClient): Promise<Set<string>> {
+  const ids = await testUserIds(svc);
+  const { data } = await svc.from("profiles").select("id").eq("flagged", true).limit(1000);
+  for (const r of data ?? []) ids.add(r.id as string);
+  return ids;
+}
+
 /** Aggregate one week's validated scores: total score + games per user, ranked. */
 async function aggregateWeek(svc: SupabaseClient, start: Date, end: Date): Promise<Ranked[] | null> {
+  const excluded = await excludedUserIds(svc);
   type ScoreRow = { user_id: string; score: number };
   const rows: ScoreRow[] = [];
   const PAGE = 1000;
@@ -40,6 +56,7 @@ async function aggregateWeek(svc: SupabaseClient, start: Date, end: Date): Promi
   }
   const byUser = new Map<string, { totalScore: number; gamesPlayed: number }>();
   for (const r of rows) {
+    if (excluded.has(r.user_id)) continue;
     const cur = byUser.get(r.user_id) ?? { totalScore: 0, gamesPlayed: 0 };
     cur.totalScore += r.score;
     cur.gamesPlayed += 1;
@@ -70,12 +87,9 @@ export async function GET(req: Request) {
   const ranked = await aggregateWeek(svc, start, end);
   if (!ranked) return NextResponse.json({ error: "Could not load leaderboard" }, { status: 500 });
 
-  // Internal/test accounts (migration-020) are excluded from the PUBLIC
-  // board at read time. Display-only: aggregateWeek itself stays
-  // unfiltered because finalizeCompletedWeeks consumes it for prize
-  // finalisation — money logic is not changed by a display rule.
-  const testIds = await testUserIds(svc);
-  const visible = ranked.filter((r) => !testIds.has(r.userId));
+  // Flagged and test accounts are already excluded inside aggregateWeek
+  // (M5), so the ranking here is final — no display-side filtering.
+  const visible = ranked;
   const top = visible.slice(0, 20);
 
   // Optional caller identity — only from the verified Bearer token.
@@ -111,25 +125,25 @@ export async function GET(req: Request) {
   // ---- Previous completed week (Past Winners) ----
   const prevStart = new Date(start); prevStart.setUTCDate(prevStart.getUTCDate() - 7);
   const prevRanked = (await aggregateWeek(svc, prevStart, start)) ?? [];
-  const prevTop = prevRanked.filter((r) => !testIds.has(r.userId)).slice(0, 20);
+  const prevTop = prevRanked.slice(0, 20);
   const prevProfiles = await profilesFor(svc, prevTop.map(r => r.userId));
 
-  // ---- Tournament fund: accrue settled revenue, finalise completed
-  // weeks (allocates pools, writes results, queues winners' USDT prizes
-  // in the admin payout queue), then read the real pools. The current
-  // week's pool is the accrued fund balance at Mon 00:00 UTC (or the
-  // admin's manual override); the past week's pool is its finalised /
-  // derived fund figure. If the fund ledger is unavailable (migration-019
-  // not run yet), fall back to the legacy hand-set pool — never invent one.
+  // ---- Tournament fund pools — READ-ONLY on this public path (M5):
+  // accrual + week finalisation moved out of the request path into the
+  // finalize_tournament() SQL function, run by the daily cron
+  // (/api/tournament/finalize). Here we only read the pools: the current
+  // week's is the accrued fund balance at Mon 00:00 UTC (or the admin's
+  // manual override); the past week's is its finalised / derived figure.
+  // If the fund ledger is unavailable (migration-019 not run yet), fall
+  // back to the legacy hand-set pool — never invent one.
   let currentPoolUsdt: number | null = null;
   let poolUsdt: number | null = null;
   let fundActive = false;
   try {
-    const finalised = await finalizeCompletedWeeks(svc, (s, e) => aggregateWeek(svc, s, e));
-    if (finalised >= 0) {
+    const cp = await poolForWeek(svc, start);
+    if (cp) {
       fundActive = true;
-      const cp = await poolForWeek(svc, start);
-      if (cp && cp.poolUsdt > 0) currentPoolUsdt = cp.poolUsdt;
+      if (cp.poolUsdt > 0) currentPoolUsdt = cp.poolUsdt;
       const pp = await poolForWeek(svc, prevStart);
       if (pp && pp.poolUsdt > 0) poolUsdt = pp.poolUsdt;
     }
@@ -155,7 +169,7 @@ export async function GET(req: Request) {
     })),
   };
 
-  return NextResponse.json({
+  const res = NextResponse.json({
     weekStart: start.toISOString(),
     weekEnd: end.toISOString(),
     // This week's real prize pool from the tournament fund (null = the
@@ -166,4 +180,13 @@ export async function GET(req: Request) {
     signedIn: !!caller,
     pastWeek,
   });
+  // M4 (tournament half): the anonymous board is identical for everyone,
+  // so let the CDN cache it briefly instead of re-scanning a week of
+  // scores on every hit. Personalised responses (Bearer token — the
+  // "you" fields) are NEVER shared-cached.
+  res.headers.set(
+    "Cache-Control",
+    caller ? "private, no-store" : "public, s-maxage=60, stale-while-revalidate=300",
+  );
+  return res;
 }

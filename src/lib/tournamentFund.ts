@@ -13,23 +13,26 @@ import type { SupabaseClient } from "@supabase/supabase-js";
  * revenue alongside, in its own ledger (tournament_fund_ledger), and never
  * changes conversion maths.
  *
- * Accrual is LAZY and idempotent, mirroring settleTokens: nothing writes
- * revenue_records from inside the app today, so whenever the fund is read
- * we first scan for settled records that have no accrual entry yet and
- * append one (source_ref "revenue:<record id>", unique — a duplicate is
- * ignored). Each accrual snapshots the tournament_pct in force at sync
- * time, so later percentage changes never rewrite history.
+ * Accrual is idempotent: settled records with no accrual entry yet get
+ * one (source_ref "revenue:<record id>", unique — a duplicate is
+ * ignored), snapshotting the tournament_pct in force at sync time, so
+ * later percentage changes never rewrite history. Since Security Review
+ * M5 (3 Dec 2026) the sync + finalisation run inside the
+ * finalize_tournament() SQL function (migration-025), called daily by
+ * the /api/tournament/finalize cron — NOT on any request path. The TS
+ * sync below remains only for the admin read surface.
  *
  * A week's prize pool = the fund balance at that week's start
  * (Mon 00:00 UTC): all accruals + seeds effective before the week start,
- * minus the pools allocated to earlier weeks. When a week completes, it is
- * FINALISED (also lazily, on read): the pool is allocated out of the fund
- * (ledger entry, effective at the week's start so later balances subtract
- * it), the results are written to tournaments / tournament_results, and
- * each winner's USDT prize is queued as a payout_requests row
- * (method "usdt", amount_points 0 — prizes are not points; rejecting one
- * in the admin queue refunds 0 points) for the existing Part 9/10 admin
- * payout queue to approve and pay. No new payment rails.
+ * minus the pools allocated to earlier weeks. When a week completes, the
+ * SQL function FINALISES it in one transaction: the pool is allocated out
+ * of the fund (ledger entry, effective at the week's start so later
+ * balances subtract it), the results are written to tournaments /
+ * tournament_results, and each winner's USDT prize is queued as a
+ * payout_requests row (method "usdt", amount_points 0 — prizes are not
+ * points; rejecting one in the admin queue refunds 0 points) for the
+ * existing Part 9/10 admin payout queue to approve and pay. No new
+ * payment rails.
  *
  * Seeding / override: admin_settings key "tournament_pool_override_usdt"
  * (number > 0) replaces the derived pool for the CURRENT week (display and
@@ -176,12 +179,18 @@ export async function poolForWeek(svc: SupabaseClient, weekStart: Date, now = ne
 export type RankedRow = { userId: string; totalScore: number; gamesPlayed: number };
 
 /**
+ * @deprecated Superseded by the finalize_tournament() SQL function
+ * (migration-025, Security Review M5): finalisation now runs atomically
+ * in the database from the daily cron, never from a request path. This
+ * TS version is kept only as a reference implementation — do not wire it
+ * back into a route. (It also does NOT exclude flagged/test accounts;
+ * the SQL function and aggregateWeek both do.)
+ *
  * Finalise every completed week that has ranked players and no
  * tournaments row yet, oldest first (so allocations subtract in order):
  * allocate the pool out of the fund, write tournaments +
  * tournament_results, and queue each winner's USDT prize in
  * payout_requests for the existing admin payout queue.
- * `aggregate` is the caller's server-side week aggregation (Part 7 route).
  * Returns the number of weeks finalised; -1 when the fund is unavailable.
  */
 export async function finalizeCompletedWeeks(
