@@ -117,18 +117,27 @@ export function playHiLo(libs, server, client, nonce, script, bugC2 = false) {
     const next = draw();
     cards[cards.length - 1] = next; // skip replaces the current card
   }
-  const current = cards[cards.length - 1];
-  const action = script.guess === "optimal"
-    ? (13 - current.rank >= current.rank + 1 ? "higher" : "lower")
-    : script.guess;
-  const next = draw();
-  if (!isCorrectGuess(action, current.rank, next.rank)) {
-    return { payout: 0, win: false, indices, finalCard: next };
+  // Guess phase: `script.guesses` correct guesses (default 1), then the
+  // player cashes out (advanceHiLo requires >= 1 correct). A wrong guess
+  // at any step busts the bet.
+  const guesses = script.guesses ?? 1;
+  let finalCard = cards[cards.length - 1];
+  for (let g = 0; g < guesses; g++) {
+    const current = cards[cards.length - 1];
+    const action = script.guess === "optimal"
+      ? (13 - current.rank >= current.rank + 1 ? "higher" : "lower")
+      : script.guess;
+    const next = draw();
+    finalCard = next;
+    if (!isCorrectGuess(action, current.rank, next.rank)) {
+      return { payout: 0, win: false, indices, finalCard: next };
+    }
+    mult = stepMultiplierCents(mult, current.rank, action);
+    cards.push(next);
+    correct++;
   }
-  mult = stepMultiplierCents(mult, current.rank, action);
-  correct++;
   const payout = correct >= 1 ? libs.crash.payoutFor(STAKE, mult, MAX_PAYOUT) : 0;
-  return { payout, win: true, indices, finalCard: next };
+  return { payout, win: true, indices, finalCard };
 }
 
 // One-step theories by exact enumeration over the 13 equally likely
@@ -149,7 +158,7 @@ function hiloTheory(guess) {
   return { mean, variance: m2 - mean * mean, winRate };
 }
 function hiloLine(libs, id, desc, script, theoryGuess) {
-  const theory = hiloTheory(theoryGuess);
+  const theory = (script.guesses ?? 1) === 1 ? hiloTheory(theoryGuess) : hiloTheoryMulti(theoryGuess, script.guesses);
   return {
     id, game: "hi_lo", desc, theory,
     play(server, client, nonce) {
@@ -159,6 +168,64 @@ function hiloLine(libs, id, desc, script, theoryGuess) {
       return playHiLo(libs, server, client, nonce, script).win;
     },
   };
+}
+
+// Multi-step theory by exact recursion over the 13 next ranks. The
+// strategy's action rule is the sim's (optimal = larger winning-rank
+// count, ties to 'higher'); the step multiplier is restated from the
+// published formula floor(mult * 97 * 13 / (100 * win)); the terminal
+// payout applies the stake-100 cap arithmetic. Returns the first two
+// moments of the payout over the uniform dealt rank.
+export function hiloTheoryMulti(guess, guesses) {
+  const memo = new Map();
+  const actionFor = (rank) => guess === "optimal"
+    ? (13 - rank >= rank + 1 ? "higher" : "lower") : guess;
+  function moments(rank, mult, stepsLeft) {
+    const key = `${rank}|${mult}|${stepsLeft}`;
+    if (memo.has(key)) return memo.get(key);
+    const action = actionFor(rank);
+    const win = action === "higher" ? 13 - rank : rank + 1;
+    const nextMult = Math.floor((mult * 97 * 13) / (100 * win));
+    let e = 0, m2 = 0;
+    for (let next = 0; next < 13; next++) {
+      const correct = action === "higher" ? next >= rank : next <= rank;
+      if (!correct) continue;
+      if (stepsLeft === 1) {
+        const pay = Math.min(MAX_PAYOUT, nextMult);
+        e += pay / 13; m2 += (pay * pay) / 13;
+      } else {
+        const [se, sm2] = moments(next, nextMult, stepsLeft - 1);
+        e += se / 13; m2 += sm2 / 13;
+      }
+    }
+    const out = [e, m2];
+    memo.set(key, out);
+    return out;
+  }
+  let mean = 0, m2 = 0, winRate = 0;
+  for (let rank = 0; rank < 13; rank++) {
+    const [e, s2] = moments(rank, 100, guesses);
+    mean += e / 13; m2 += s2 / 13;
+  }
+  // Win rate for a multi-step line = P(all guesses correct), from the
+  // same recursion with payout replaced by the indicator's moments —
+  // recomputed cheaply via a parallel walk.
+  const winMemo = new Map();
+  function winProb(rank, stepsLeft) {
+    const key = `${rank}|${stepsLeft}`;
+    if (winMemo.has(key)) return winMemo.get(key);
+    const action = actionFor(rank);
+    let p = 0;
+    for (let next = 0; next < 13; next++) {
+      const correct = action === "higher" ? next >= rank : next <= rank;
+      if (!correct) continue;
+      p += (stepsLeft === 1 ? 1 : winProb(next, stepsLeft - 1)) / 13;
+    }
+    winMemo.set(key, p);
+    return p;
+  }
+  for (let rank = 0; rank < 13; rank++) winRate += winProb(rank, guesses) / 13;
+  return { mean, variance: m2 - mean * mean, winRate };
 }
 
 // ---------------------------------------------------------------- lines
@@ -179,6 +246,10 @@ export function buildLines(libs) {
     hiloLine(libs, "hilo-higher-1", "one 'higher' guess, then cash out", { skips: 0, guess: "higher" }, "higher"),
     hiloLine(libs, "hilo-skip1-optimal-1", "C2 line: skip once, one optimal guess, cash out", { skips: 1, guess: "optimal" }, "optimal"),
     hiloLine(libs, "hilo-skip3-optimal-1", "C2 line: skip 3x, one optimal guess, cash out", { skips: 3, guess: "optimal" }, "optimal"),
+    hiloLine(libs, "hilo-optimal-3", "three optimal guesses, then cash out", { skips: 0, guess: "optimal", guesses: 3 }, "optimal"),
+    hiloLine(libs, "hilo-higher-3", "three 'higher' guesses, then cash out", { skips: 0, guess: "higher", guesses: 3 }, "higher"),
+    hiloLine(libs, "hilo-skip1-optimal-3", "skip once, three optimal guesses, cash out", { skips: 1, guess: "optimal", guesses: 3 }, "optimal"),
+    hiloLine(libs, "hilo-optimal-5", "five optimal guesses, then cash out", { skips: 0, guess: "optimal", guesses: 5 }, "optimal"),
   ];
 }
 
