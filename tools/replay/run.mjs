@@ -1,0 +1,125 @@
+// Blaze million-round replay harness — Phase 1 runner.
+//
+//   node tools/replay/run.mjs [--fast] [--selftest]
+//
+// Compiles the repo's own wager engine libs with the repo's TypeScript,
+// then replays fixed-seed rounds through them: Crash, Dice, Limbo and
+// Hi-Lo, each against an independently derived theoretical RTP with an
+// exact-variance z-test (fail at |z| > 4), plus deterministic named
+// cases (known-answer vectors, the Crash tie rule, the Hi-Lo C2 draw
+// sequence). Writes tools/replay/report.json. Exit code 1 on any FAIL.
+//
+// --fast      100k rounds per line instead of 1M (pre-push smoke run).
+// --selftest  additionally proves the harness can FAIL: it replays the
+//             Hi-Lo skip line under the pre-fix C2 draw rule and
+//             requires the run to flag the resulting ~100% win rate.
+
+import { execFileSync } from "node:child_process";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+import fs from "node:fs";
+import { buildLines, namedCases, playHiLo } from "./games.mjs";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, "..", "..");
+const buildDir = path.join(here, ".build");
+const FAST = process.argv.includes("--fast");
+const SELFTEST = process.argv.includes("--selftest");
+const Z_FAIL = 4;
+
+// ---- compile the engine libs with the repo's own tsc ----------------
+fs.rmSync(buildDir, { recursive: true, force: true });
+const tsc = path.join(root, "node_modules", "typescript", "bin", "tsc");
+const libFiles = ["fair", "dice", "limbo", "crash", "rounds", "hilo"]
+  .map((n) => path.join(root, "src", "lib", "wager", `${n}.ts`));
+execFileSync(process.execPath, [tsc, ...libFiles,
+  "--outDir", buildDir, "--module", "commonjs", "--target", "es2021",
+  "--moduleResolution", "node", "--skipLibCheck",
+], { stdio: "inherit" });
+const require = createRequire(import.meta.url);
+const libs = {
+  fair: require(path.join(buildDir, "fair.js")),
+  dice: require(path.join(buildDir, "dice.js")),
+  limbo: require(path.join(buildDir, "limbo.js")),
+  crash: require(path.join(buildDir, "crash.js")),
+  rounds: require(path.join(buildDir, "rounds.js")),
+  hilo: require(path.join(buildDir, "hilo.js")),
+};
+
+// ---- statistics ------------------------------------------------------
+function runLine(line, server, n) {
+  let sum = 0, wins = 0;
+  for (let i = 0; i < n; i++) {
+    const payout = line.play(server, CLIENT, i);
+    sum += payout;
+    if (payout > 0) wins++;
+  }
+  const mean = sum / n;
+  const sd = Math.sqrt(line.theory.variance / n);
+  const z = (mean - line.theory.mean) / sd;
+  return { n, mean, z, winRate: wins / n, pass: Math.abs(z) <= Z_FAIL };
+}
+
+const CLIENT = "replay-client";
+const MASTERS = ["blaze-replay-master-a", "blaze-replay-master-b", "blaze-replay-master-c"];
+const reps = FAST ? [100000, 25000, 25000] : [1000000, 250000, 250000];
+
+let failures = 0;
+const report = { generatedAt: new Date().toISOString(), fast: FAST, named: [], lines: [], selftest: null };
+
+// ---- named cases -----------------------------------------------------
+console.log("Named cases:");
+for (const c of namedCases(libs)) {
+  report.named.push(c);
+  if (!c.ok) failures++;
+  console.log(`  ${c.ok ? "PASS" : "FAIL"}  ${c.id} — ${c.detail}`);
+}
+
+// ---- simulation lines -------------------------------------------------
+console.log(`\nSimulation lines (stake 100, cap 10000, fail at |z| > ${Z_FAIL}):`);
+const lines = buildLines(libs);
+for (const line of lines) {
+  const t0 = Date.now();
+  const repResults = MASTERS.map((master, i) => runLine(line, master, reps[i]));
+  const ms = Date.now() - t0;
+  const pass = repResults.every((r) => r.pass);
+  if (!pass) failures++;
+  const main = repResults[0];
+  report.lines.push({
+    id: line.id, game: line.game, desc: line.desc,
+    theoryMean: line.theory.mean, theoryWinRate: line.theory.winRate,
+    reps: repResults, ms, pass,
+  });
+  console.log(
+    `  ${pass ? "PASS" : "FAIL"}  ${line.id.padEnd(22)} theory RTP ${(line.theory.mean).toFixed(2)} ` +
+    `sim RTP ${main.mean.toFixed(2)} z=${main.z.toFixed(2)} win ${(main.winRate * 100).toFixed(2)}% ` +
+    `(reps z: ${repResults.map((r) => r.z.toFixed(2)).join(", ")}) ${(ms / 1000).toFixed(1)}s`,
+  );
+}
+
+// ---- self-test: the harness must be able to fail ----------------------
+if (SELFTEST) {
+  const n = 50000;
+  let sum = 0, wins = 0;
+  for (let i = 0; i < n; i++) {
+    const r = playHiLo(libs, MASTERS[0], CLIENT, i, { skips: 1, guess: "optimal" }, true);
+    sum += r.payout;
+    if (r.win) wins++;
+  }
+  const rtp = sum / n;
+  const winRate = wins / n;
+  // Judge the mutant by the harness's own gate: the skip line's theory
+  // (win rate ~78.6%, RTP ~96.82). The bug makes the guess unlosable, so
+  // the win rate goes to ~100% and the z-score explodes.
+  const skipLine = buildLines(libs).find((l) => l.id === "hilo-skip1-optimal-1");
+  const z = (rtp - skipLine.theory.mean) / Math.sqrt(skipLine.theory.variance / n);
+  const caught = winRate > 0.99 && Math.abs(z) > Z_FAIL;
+  report.selftest = { bug: "C2 draw-at-cards.length", n, rtp, winRate, z, caught };
+  if (!caught) failures++;
+  console.log(`\nSelf-test (C2 mutant): win rate ${(winRate * 100).toFixed(2)}%, RTP ${rtp.toFixed(2)}, z=${z.toFixed(1)} — ${caught ? "CAUGHT (harness flags the exploit)" : "NOT CAUGHT (harness is blind!)"}`);
+}
+
+fs.writeFileSync(path.join(here, "report.json"), JSON.stringify(report, null, 2));
+console.log(`\n${failures === 0 ? "ALL PASS" : `${failures} FAILURE(S)`} — report written to tools/replay/report.json`);
+process.exit(failures === 0 ? 0 : 1);
