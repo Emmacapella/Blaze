@@ -1,7 +1,18 @@
+import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { createServiceSupabase } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
+
+// Constant-time secret comparison (Security Recheck R4, 6 Dec) — a plain
+// !== leaks the secret byte-by-byte through response timing. Length is
+// checked first because timingSafeEqual throws on mismatched lengths.
+// Same helper shape as /api/push/remind.
+function cronSecretMatches(header: string, secret: string): boolean {
+  const a = Buffer.from(header);
+  const b = Buffer.from(`Bearer ${secret}`);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
 
 // Part 7 — Tournament finalisation cron target (Security Review M5).
 // Vercel Cron hits this route (GET) daily at 00:10 UTC (see vercel.json).
@@ -20,7 +31,7 @@ export async function GET(req: Request) {
   const secret = process.env.CRON_SECRET ?? "";
   if (!secret) return NextResponse.json({ error: "not configured" }, { status: 503 });
   const auth = req.headers.get("authorization") ?? "";
-  if (auth !== `Bearer ${secret}`) {
+  if (!cronSecretMatches(auth, secret)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
