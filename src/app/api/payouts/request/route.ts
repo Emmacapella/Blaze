@@ -147,17 +147,6 @@ export async function POST(req: Request) {
   if (profile.flagged) {
     return NextResponse.json({ error: "This account is flagged and cannot request payouts." }, { status: 403 });
   }
-  // Recheck N6 + N2: this route had no rate limit of its own. A
-  // payout request is a money-out action, so the brake is per user
-  // (5/hour — far above honest use) and fails CLOSED: if the
-  // Postgres limiter errors, requests pause rather than run unbraked.
-  const payoutRl = await rateLimit(`payout:request:${user.id}`, 5, 3_600_000, { failClosed: true });
-  if (!payoutRl.ok) {
-    return NextResponse.json(
-      { error: "Too many payout requests — please wait a while and try again.", retryAfterSec: payoutRl.retryAfterSec },
-      { status: 429 },
-    );
-  }
   // Email verification gate (Emmanuel, 3 Dec 2026): unverified
   // accounts can sign in and play, but cannot request payouts.
   // State comes from Supabase (email_confirmed_at on the verified
@@ -286,16 +275,20 @@ export async function POST(req: Request) {
     );
   }
 
-  // Per-user brake (Review N6): at most 5 payout requests per hour per
-  // account, counted only once a request has passed every validation
-  // above and is about to become a real payout — invalid-input probing
-  // doesn't burn the quota, and a burst of real requests can't flood the
-  // manual admin queue. Postgres-backed limiter (migration-023) with an
-  // in-memory fallback if that path is unavailable.
-  const brake = await rateLimit(`payout-request:user:${user.id}`, 5, 60 * 60 * 1000);
-  if (!brake.ok) {
+  // THE rate limit for this route (Review N6 + N2, consolidated by
+  // recheck R6): exactly ONE limiter — per user, 5/hour, fail CLOSED.
+  // It sits here, after every input validation and the balance
+  // pre-check, immediately before the request_payout RPC, so malformed
+  // requests never burn the budget (five typos used to lock an honest
+  // user out for an hour when the check ran at the top of the route)
+  // while a burst of real requests still can't flood the manual admin
+  // queue. Fail-closed: if the Postgres limiter (migration-023) errors,
+  // requests pause rather than run unbraked — there is deliberately no
+  // second, memory-backed limiter anymore.
+  const payoutRl = await rateLimit(`payout:request:${user.id}`, 5, 3_600_000, { failClosed: true });
+  if (!payoutRl.ok) {
     return NextResponse.json(
-      { error: "Too many payout requests — please wait a while before requesting another.", retryAfterSeconds: brake.retryAfterSec },
+      { error: "Too many payout requests — please wait a while and try again.", retryAfterSec: payoutRl.retryAfterSec },
       { status: 429 },
     );
   }
