@@ -157,12 +157,17 @@ export async function POST(req: Request) {
   // under a per-user advisory lock. The previous shape — read today's
   // total here, then insert — let parallel submits across different
   // games all read the same pre-cap total and overshoot the day
-  // together. If the function is missing (migration-028 not run yet)
-  // the legacy path below runs unchanged; it is the only window in
-  // which the race survives, and it closes when 028 lands.
+  // together.
+  //
+  // Recheck R5: there is deliberately NO fallback path. An earlier
+  // version fell back to the old racy JS path on ANY RPC error, which
+  // silently reopened the N3 race on a transient database error.
+  // Migration-028 is confirmed run, so a credit error now fails the
+  // submit closed: no score row, no tokens. (The session stays
+  // consumed — a submit attempt spends it, accepted or not, per the
+  // C4 contract above.)
   let tokens = earnedTokens;
   let dailyCapReached = false;
-  let credited = false;
   {
     const { data: creditRows, error: creditErr } = await svc.rpc("credit_earn_tokens", {
       p_user_id: user.id, p_game: game, p_score: score,
@@ -170,45 +175,11 @@ export async function POST(req: Request) {
       p_available_at: availableAt,
     });
     const credit = Array.isArray(creditRows) ? creditRows[0] : creditRows;
-    if (!creditErr && credit && typeof credit.awarded === "number") {
-      tokens = credit.awarded;
-      dailyCapReached = !!credit.capped;
-      credited = true;
+    if (creditErr || !credit || typeof credit.awarded !== "number") {
+      return NextResponse.json({ error: "Could not credit your score — please try again" }, { status: 500 });
     }
-  }
-  if (!credited) {
-    if (earnedTokens > 0 && caps.dailyTokensPerUser >= 0) {
-      const dayStart = `${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`;
-      const { data: todayRows } = await svc
-        .from("tokens_ledger").select("amount")
-        .eq("user_id", user.id).eq("kind", "earn_game")
-        .gte("created_at", dayStart);
-      const todayTokens = (todayRows ?? []).reduce((s, r) => s + Number(r.amount || 0), 0);
-      const allowance = Math.max(0, caps.dailyTokensPerUser - todayTokens);
-      if (earnedTokens > allowance) { tokens = allowance; dailyCapReached = true; }
-    }
-
-    const { data: scoreRow, error: scoreErr } = await svc
-      .from("game_scores")
-      .insert({ user_id: user.id, game, score, points_awarded: tokens, validated: true })
-      .select("id").single();
-    if (scoreErr || !scoreRow) return NextResponse.json({ error: "Could not save score" }, { status: 500 });
-
-    if (tokens > 0) {
-      const { error: ledgerErr } = await svc.from("tokens_ledger").insert({
-        user_id: user.id, kind: "earn_game", amount: tokens,
-        status: "pending", available_at: availableAt, source_ref: scoreRow.id,
-      });
-      if (ledgerErr) {
-        // Fallback while migration-004 (tokens_ledger) has not been run yet:
-        // credit as pending points exactly like before, so games never break.
-        const { error: fallbackErr } = await svc.from("points_ledger").insert({
-          user_id: user.id, kind: "earn_game", amount: tokens,
-          status: "pending", available_at: availableAt, source_ref: scoreRow.id,
-        });
-        if (fallbackErr) return NextResponse.json({ error: "Could not credit tokens" }, { status: 500 });
-      }
-    }
+    tokens = credit.awarded;
+    dailyCapReached = !!credit.capped;
   }
   if (tokens === 0) availableAt = null;
 
