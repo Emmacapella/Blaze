@@ -16,7 +16,7 @@ import { SITE_URL } from "@/lib/site";
 // built tile pattern client-side over the same endpoints, like Crash auto.
 
 type MinesLive = { mines: number; gems: number; picks: number[]; multiplierCents: number; nextMultiplierCents: number | null; cashoutPoints: number };
-type BetResult = { mines?: number; minePositions?: number[]; picks?: number[]; bustTile?: number; multiplierCents?: number; cashedOut?: boolean; reason?: string } | null;
+type BetResult = { mines?: number; minePositions?: number[]; picks?: number[]; bustTile?: number; multiplierCents?: number; cashedOut?: boolean; reason?: string; maxWin?: boolean } | null;
 type Bet = {
   id: string; game: string; stake: number; payout: number;
   state: "placed" | "settled" | "cashed_out" | "busted";
@@ -663,7 +663,7 @@ export default function MinesGame({ onBalance }: { onBalance: (n: number) => voi
               </>
             ) : settledBoard ? (
               <span style={{ color: settledBoard.state === "cashed_out" ? "#4ade80" : "#fca5a5" }}>
-                {settledBoard.state === "cashed_out" ? `🎉 Cashed out ${settledBoard.payout} pts at ${mult(settledBoard.result?.multiplierCents ?? 100)}` : "💥 Mine! Board revealed"}
+                {settledBoard.state === "cashed_out" ? (settledBoard.result?.maxWin ? `🎉 Max win! Cashed out ${settledBoard.payout} pts` : `🎉 Cashed out ${settledBoard.payout} pts at ${mult(settledBoard.result?.multiplierCents ?? 100)}`) : "💥 Mine! Board revealed"}
               </span>
             ) : (
               <span style={{ color: "#a8a29e" }}>{mode === "auto" ? "Tap tiles to build your pattern" : "Set your stake and mines, then Bet"}</span>
@@ -706,7 +706,7 @@ export default function MinesGame({ onBalance }: { onBalance: (n: number) => voi
                 <span style={{ flex: 1, display: "flex", alignItems: "center", gap: 10, fontWeight: 800, minWidth: 0 }}>
                   <span aria-hidden="true" style={{ fontSize: 20 }}>💣</span> Mines
                 </span>
-                <span style={{ flex: 1, textAlign: "center", fontWeight: 800, color: "#d6d3d1" }}>{mult(cents)}</span>
+                <span style={{ flex: 1, textAlign: "center", fontWeight: 800, color: b.result?.maxWin ? "#4ade80" : "#d6d3d1" }}>{b.result?.maxWin ? "Max win" : mult(cents)}</span>
                 <span style={{ flex: 1, textAlign: "right", fontWeight: 900, color: b.state === "placed" ? "#a8a29e" : profit > 0 ? "#22c55e" : "#fafaf9" }}>
                   {b.state === "placed" ? "Open" : profit > 0 ? `+${profit} pts` : profit < 0 ? `−${-profit} pts` : "0 pts"}
                 </span>

@@ -540,12 +540,31 @@ function minesStateOf(bet: BetRow): MinesState | null {
     && typeof r.multiplierCents === "number" ? r : null;
 }
 
-async function writeMinesState(svc: SupabaseClient, bet: BetRow, state: MinesState): Promise<BetRow> {
-  const { data, error } = await svc.from("bets")
-    .update({ result: state as unknown as Record<string, unknown> })
-    .eq("id", bet.id).eq("state", "placed").select("*").maybeSingle();
+/**
+ * Write Mines' live state with the review's M2 optimistic-concurrency
+ * guard (same pattern as Tower/Hi-Lo on main): the stored state carries a
+ * version counter `v`; the update lands ONLY if the stored version still
+ * equals the version this step read, so two parallel steps can never
+ * overwrite each other and drop a pick. Returns the updated row, or null
+ * when the race was lost — callers re-read and return the CURRENT stored
+ * bet instead of overwriting the winner's progress. A fresh bet has no
+ * stored result yet, so its first write guards on result IS NULL.
+ * Legacy rows without a v read as 0, so their guard accepts v IS NULL
+ * or v = 0.
+ */
+async function writeMinesState(svc: SupabaseClient, bet: BetRow, state: MinesState): Promise<BetRow | null> {
+  const prev = bet.result as (MinesState & { v?: unknown }) | null;
+  const prevV = prev && typeof prev.v === "number" ? prev.v : 0;
+  const stored = { ...state, v: prevV + 1 };
+  let query = svc.from("bets")
+    .update({ result: stored as unknown as Record<string, unknown> })
+    .eq("id", bet.id).eq("state", "placed");
+  if (prev == null) query = query.is("result", null);
+  else if (prevV === 0) query = query.or("result->>v.is.null,result->>v.eq.0");
+  else query = query.filter("result->>v", "eq", String(prevV));
+  const { data, error } = await query.select("*").maybeSingle();
   if (error) throw new Error(error.message);
-  return (data as BetRow | null) ?? { ...bet, result: state as unknown as Record<string, unknown> };
+  return (data as BetRow | null) ?? null;
 }
 
 /** Derive (once) and store the board for a fresh Mines bet. */
@@ -559,7 +578,14 @@ async function ensureMinesState(svc: SupabaseClient, bet: BetRow): Promise<{ bet
   if (!seedRow) throw new Error("seed missing");
   const state = initialState(seedRow.server_seed as string, bet.client_seed, bet.nonce, mines);
   const updated = await writeMinesState(svc, bet, state);
-  return { bet: updated, state };
+  if (updated) return { bet: updated, state };
+  // Lost the write race: a parallel request stored the board first (the
+  // board is deterministic from the same seed + nonce, so the stored one
+  // is identical) — re-read and use it.
+  const { data: fresh } = await svc.from("bets").select("*").eq("id", bet.id).maybeSingle();
+  if (!fresh) return null;
+  const freshState = minesStateOf(fresh as BetRow);
+  return freshState ? { bet: fresh as BetRow, state: freshState } : null;
 }
 
 /**
@@ -585,12 +611,24 @@ export async function stepMines(svc: SupabaseClient, bet: BetRow, tile: number, 
   const next = stateAfterSafePick(state, tile, bet.stake_points, settings.maxPayoutPoints);
   const cleared = next.picks.length >= TILES - next.mines;
   if (next.cashoutPoints >= settings.maxPayoutPoints || cleared) {
+    // Emmanuel's ruling (7 Dec): reaching the max win auto-cashes out at
+    // exactly the cap and shows "Max win". The cap binds when the uncapped
+    // cash-out value exceeds it; the settled result keeps the true ladder
+    // multiplier (verification needs it) and carries maxWin so the shown
+    // result and the actual payout never disagree. Cap from wager
+    // settings (max_payout_points), never hardcoded.
+    const uncapped = Math.floor((bet.stake_points * next.multiplierCents) / 100);
+    const maxWin = uncapped > settings.maxPayoutPoints;
     return settle(svc, bet.id, "cashed_out", next.cashoutPoints, {
       mines: next.mines, minePositions: next.minePositions, picks: next.picks,
       multiplierCents: next.multiplierCents, cashedOut: true, reason: cleared && next.cashoutPoints < settings.maxPayoutPoints ? "cleared" : "cap",
+      ...(maxWin ? { maxWin: true } : {}),
     });
   }
-  return writeMinesState(svc, ensured.bet, next);
+  const written = await writeMinesState(svc, ensured.bet, next);
+  if (written) return written;
+  const { data: current } = await svc.from("bets").select("*").eq("id", bet.id).maybeSingle();
+  return (current as BetRow | null) ?? ensured.bet;
 }
 
 /**
@@ -604,10 +642,12 @@ async function advanceMines(svc: SupabaseClient, bet: BetRow, settings: WagerSet
   if (!ensured) return bet;
   const { state } = ensured;
   if (opts.cashout && state.picks.length >= 1) {
-    const payout = Math.min(settings.maxPayoutPoints, Math.floor((bet.stake_points * state.multiplierCents) / 100));
+    const uncapped = Math.floor((bet.stake_points * state.multiplierCents) / 100);
+    const payout = Math.min(settings.maxPayoutPoints, uncapped);
     return settle(svc, bet.id, "cashed_out", payout, {
       mines: state.mines, minePositions: state.minePositions, picks: state.picks,
       multiplierCents: state.multiplierCents, cashedOut: true, reason: "manual",
+      ...(uncapped > settings.maxPayoutPoints ? { maxWin: true } : {}),
     });
   }
   return ensured.bet;
