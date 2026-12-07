@@ -12,7 +12,7 @@ type Row = {
   user_id: string;
   stake_points: number; payout_points: number; state: string;
   round_id: number | null; created_at: string;
-  result: { cashedOutAt?: number | null; crashPoint?: number } | null;
+  result: { cashedOutAt?: number | null; crashPoint?: number; reason?: string } | null;
   profiles: { display_name: string } | null;
 };
 
@@ -25,6 +25,9 @@ function view(r: Row, crashByRound: Map<number, number>) {
     profit: r.payout_points - r.stake_points,
     state: r.state,
     multiplier: r.result?.cashedOutAt ?? null,
+    // Max-win ruling (7 Dec 2026): same flag as the state feed — the tables
+    // render "Max win" instead of the cap multiplier for these rows.
+    maxWin: r.result?.reason === "cap",
     // C1 (Security Review, 3 Dec 2026): the crash point comes ONLY from
     // the rounds table, and only for rounds that have already crashed
     // (the map is built that way) — NEVER from the bet's stored result,

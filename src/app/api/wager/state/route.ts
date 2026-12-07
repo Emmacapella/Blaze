@@ -51,12 +51,15 @@ export async function GET(req: Request) {
   const feed = ((feedRows ?? []) as unknown as Array<{
     user_id: string;
     stake_points: number; payout_points: number; state: string;
-    result: { cashedOutAt?: number | null } | null;
+    result: { cashedOutAt?: number | null; reason?: string } | null;
     profiles: { display_name: string } | null;
   }>).filter((f) => !testIds.has(f.user_id)).map((f) => ({
     name: f.profiles?.display_name ?? "Player",
     stake: f.stake_points, payout: f.payout_points, state: f.state,
     cashedOutAt: f.result?.cashedOutAt ?? null,
+    // Max-win ruling (7 Dec 2026): a cap win shows as "Max win", never the
+    // clipped cap multiplier — the feed needs the flag, not just the value.
+    maxWin: f.result?.reason === "cap",
   }));
 
   return NextResponse.json({
