@@ -205,6 +205,11 @@ export default function HiloGame({ onBalance }: { onBalance: (n: number | null) 
   const stageCurrent = stageResult && stageResult.cards.length ? stageResult.cards[stageResult.cards.length - 1] : null;
   const stagePast = stageResult ? stageResult.cards.slice(0, -1) : [];
   const canCashOut = !!live && !!result && result.correctGuesses >= 1;
+  // A settled bet whose payout hit the wager-settings cap
+  // (limits.maxPayout, served from history — never a hardcoded 10,000):
+  // its displayed result is "Max win", because the raw multiplier would
+  // imply a bigger payout than was actually paid.
+  const isMaxWin = (b: Bet) => b.state === "cashed_out" && b.payout >= limits.maxPayout;
   const cashOutValue = live && result ? payoutAt(live.stake, result.multiplierCents, limits.maxPayout) : 0;
 
   const finishIfSettled = useCallback((b: Bet) => {
@@ -383,7 +388,17 @@ export default function HiloGame({ onBalance }: { onBalance: (n: number | null) 
       {lastSettled && (
         <div role="status" style={{ ...card, textAlign: "center", borderColor: lastSettled.state === "cashed_out" ? "#22c55e" : "#ef4444" }}>
           {lastSettled.state === "cashed_out" ? (
-            <span style={{ fontWeight: 900, fontSize: 18, color: "#4ade80" }}>🎉 Cashed out {lastSettled.payout.toLocaleString()} pts at {((lastSettled.result?.multiplierCents ?? 100) / 100).toFixed(2)}×{lastSettled.result?.reason === "cap" ? " (max payout reached)" : ""}</span>
+            // Max win (Emmanuel, 7 Dec 2026): when the payout reached the
+            // settings cap (limits.maxPayout, from wager settings — never
+            // hardcoded), the settled result shows "Max win" and the exact
+            // payout, never a raw multiplier that would imply more than
+            // was actually paid. Covers both the automatic cap cash-out
+            // (reason "cap") and a manual cash-out that landed on the cap.
+            isMaxWin(lastSettled) ? (
+              <span style={{ fontWeight: 900, fontSize: 18, color: "#facc15" }}>🎉 Max win — {lastSettled.payout.toLocaleString()} pts</span>
+            ) : (
+              <span style={{ fontWeight: 900, fontSize: 18, color: "#4ade80" }}>🎉 Cashed out {lastSettled.payout.toLocaleString()} pts at {((lastSettled.result?.multiplierCents ?? 100) / 100).toFixed(2)}×</span>
+            )
           ) : (
             <span style={{ fontWeight: 900, fontSize: 18, color: "#f87171" }}>💥 Wrong guess — {lastSettled.stake.toLocaleString()} pts lost. The cards were: {lastSettled.result?.cards.map((c) => `${RANKS[c.rank]}${SUITS[c.suit]}`).join(" · ")}</span>
           )}
@@ -535,7 +550,13 @@ export default function HiloGame({ onBalance }: { onBalance: (n: number | null) 
                     <button type="button" onClick={() => setOpenBet(open ? null : b.id)} aria-expanded={open}
                       style={{ all: "unset", cursor: "pointer", display: "grid", gridTemplateColumns: "1.2fr 1fr 1fr", gap: 8, alignItems: "center", width: "100%", height: 62, boxSizing: "border-box", padding: "0 14px", fontWeight: 800, fontSize: 14 }}>
                       <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>🃏 Hi-Lo<br /><span style={{ color: "#a8a29e", fontSize: 11.5, fontWeight: 700 }}>{new Date(b.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · {b.stake.toLocaleString()} pts</span></span>
-                      <span>{b.state === "placed" ? `${mult}× · live` : `${mult}×`}</span>
+                      {b.state === "placed" ? (
+                        <span>{`${mult}× · live`}</span>
+                      ) : isMaxWin(b) ? (
+                        <span title={`${mult}× — capped at the ${limits.maxPayout.toLocaleString()} pts max payout`} style={{ color: "#facc15" }}>Max win</span>
+                      ) : (
+                        <span>{`${mult}×`}</span>
+                      )}
                       <span style={{ textAlign: "right", color: b.state === "placed" ? "#facc15" : profit !== null && profit > 0 ? "#4ade80" : "#f87171" }}>
                         {b.state === "placed" ? "open" : profit !== null && profit > 0 ? `+${profit.toLocaleString()}` : profit !== null && profit < 0 ? `−${Math.abs(profit).toLocaleString()}` : "0"}
                       </span>
@@ -543,7 +564,7 @@ export default function HiloGame({ onBalance }: { onBalance: (n: number | null) 
                     {open && (
                       <div style={{ color: "#d6d3d1", fontSize: 12.5, padding: "0 14px 12px", display: "grid", gap: 5, wordBreak: "break-all" }}>
                         <div>Cards: {liveRes ? liveRes.cards.map((c) => `${RANKS[c.rank]}${SUITS[c.suit]}`).join(" · ") : "—"}</div>
-                        <div>Correct guesses: {liveRes?.correctGuesses ?? 0} · Skips: {liveRes?.skips ?? 0} · Payout: {b.payout.toLocaleString()} pts</div>
+                        <div>Correct guesses: {liveRes?.correctGuesses ?? 0} · Skips: {liveRes?.skips ?? 0} · Payout: {b.payout.toLocaleString()} pts{isMaxWin(b) ? ` · Max win — multiplier reached ${mult}×, capped at the ${limits.maxPayout.toLocaleString()} pts max payout` : ""}</div>
                         <div>Nonce: {b.nonce ?? "—"} · Client seed: <code>{b.clientSeed ?? "—"}</code></div>
                         <div>Server seed hash (published before the bet): <code>{b.serverSeedHash}</code></div>
                         <div>Revealed server seed: {b.revealedServerSeed ? <code>{b.revealedServerSeed}</code> : "rotate your seeds (Seed panel) to reveal it, then verify"}</div>
