@@ -26,7 +26,7 @@ type RoundView = {
   number: number; phase: "betting" | "flying" | "crashed";
   bettingOpensAt: string; startedAt: string; crashedAt: string; serverSeedHash: string;
 };
-type FeedRow = { name: string; stake: number; payout: number; state: string; cashedOutAt: number | null };
+type FeedRow = { name: string; stake: number; payout: number; state: string; cashedOutAt: number | null; maxWin: boolean };
 type StateData = {
   round: RoundView; bettable: { number: number; startedAt: string };
   recentCrashes: { number: number; crashPoint: number }[];
@@ -40,6 +40,7 @@ type HistRound = {
 type TableRow = {
   name: string; roundNumber: number | null; stake: number; payout: number;
   profit: number; state: string; multiplier: number | null; crashPoint: number | null; at: string;
+  maxWin: boolean;
 };
 type Tables = { history: TableRow[]; highRollers: TableRow[]; biggestWin: TableRow | null };
 type Analysis = {
@@ -47,7 +48,7 @@ type Analysis = {
   ranges: { label: string; count: number; pct: number; maxStreak: number }[];
   latest: { number: number; crashPoint: number }[];
 };
-type CoLabel = { id: number; name: string; mult: number };
+type CoLabel = { id: number; name: string; mult: number; maxWin: boolean };
 
 const GROWTH = 0.12;
 const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `k${Date.now()}${Math.random().toString(16).slice(2)}`).replace(/[^A-Za-z0-9_-]/g, "");
@@ -189,7 +190,7 @@ function StageDisplay({ round, flash, topCrash, clock, labels }: {
           each after a few seconds */}
       {labels.map((l, i) => (
         <div key={l.id} className="co-label" style={{ position: "absolute", right: 8, top: 8 + i * 26, background: "rgba(41,37,36,0.92)", color: "#d6d3d1", borderRadius: 999, padding: "3px 10px", fontSize: 12, fontWeight: 800, pointerEvents: "none", whiteSpace: "nowrap" }}>
-          {l.name} <span style={{ color: "#4ade80" }}>@{l.mult.toFixed(2)}</span>
+          {l.name} {l.maxWin ? <span style={{ color: "#4ade80" }}>Max win</span> : <span style={{ color: "#4ade80" }}>@{l.mult.toFixed(2)}</span>}
         </div>
       ))}
       </div>
@@ -653,7 +654,7 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
       const was = prev.states.get(k);
       if (was && was !== "cashed_out" && f.state === "cashed_out" && f.cashedOutAt) {
         const id = Date.now() + Math.random();
-        const label: CoLabel = { id, name: f.name, mult: f.cashedOutAt };
+        const label: CoLabel = { id, name: f.name, mult: f.cashedOutAt, maxWin: f.maxWin };
         setCoLabels((ls) => [...ls.slice(-4), label]);
         setTimeout(() => setCoLabels((ls) => ls.filter((l) => l.id !== id)), 4200);
       }
@@ -812,7 +813,7 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
 
               {phase === "flying" && myLiveBet ? (
                 <button type="button" onClick={() => cashOut(myLiveBet.id)} disabled={busy} style={{ width: "100%", background: "#facc15", color: "#1c1400", border: 0, borderRadius: 12, padding: 15, fontSize: 18, fontWeight: 900, cursor: "pointer", marginBottom: 10 }}>
-                  {busy ? "…" : `Cash out ≈ ${Math.floor(myLiveBet.stake * Math.floor(mult * 100) / 100)} pts`}
+                  {busy ? "…" : `Cash out ≈ ${Math.min(limits.maxPayout, Math.floor(myLiveBet.stake * Math.floor(mult * 100) / 100)).toLocaleString()} pts`}
                 </button>
               ) : null}
 
@@ -931,7 +932,7 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
 
               {phase === "flying" && myLiveSideBet ? (
                 <button type="button" onClick={() => cashOut(myLiveSideBet.id)} disabled={busy} style={{ width: "100%", background: "#facc15", color: "#1c1400", border: 0, borderRadius: 12, padding: 13, fontSize: 16, fontWeight: 900, cursor: "pointer", marginBottom: 8 }}>
-                  {busy ? "…" : `Cash out side ≈ ${Math.floor(myLiveSideBet.stake * Math.floor(mult * 100) / 100)} pts`}
+                  {busy ? "…" : `Cash out side ≈ ${Math.min(limits.maxPayout, Math.floor(myLiveSideBet.stake * Math.floor(mult * 100) / 100)).toLocaleString()} pts`}
                 </button>
               ) : null}
 
@@ -981,7 +982,7 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
                   <span>{f.name}</span>
                   <span style={{ color: "#a8a29e" }}>{f.stake} pts</span>
                   <span style={{ color: f.state === "cashed_out" ? "#22c55e" : f.state === "busted" ? "#ef4444" : "#facc15" }}>
-                    {f.state === "cashed_out" ? `✅ ${f.payout} pts @ ${f.cashedOutAt?.toFixed(2)}×` : f.state === "busted" ? "💥 busted" : "⏳ riding"}
+                    {f.state === "cashed_out" ? (f.maxWin ? `✅ ${f.payout} pts · Max win` : `✅ ${f.payout} pts @ ${f.cashedOutAt?.toFixed(2)}×`) : f.state === "busted" ? "💥 busted" : "⏳ riding"}
                   </span>
                 </div>
               ))}
@@ -1000,7 +1001,7 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
         {tables.biggestWin && (
           <div style={{ display: "flex", alignItems: "center", gap: 10, background: "#292524", borderRadius: 12, padding: "10px 14px", marginBottom: 14, fontWeight: 800 }}>
             <span aria-hidden="true" style={{ fontSize: 20 }}>🏆</span>
-            <span style={{ color: "#facc15" }}>{tables.biggestWin.multiplier ? `${tables.biggestWin.multiplier.toFixed(2)}×` : `${tables.biggestWin.payout} pts`}</span>
+            <span style={{ color: "#facc15" }}>{tables.biggestWin.maxWin ? "Max win" : tables.biggestWin.multiplier ? `${tables.biggestWin.multiplier.toFixed(2)}×` : `${tables.biggestWin.payout} pts`}</span>
             <span style={{ color: "#e7e5e4" }}>{tables.biggestWin.name} won {tables.biggestWin.payout.toLocaleString()} pts</span>
             <span style={{ marginLeft: "auto", color: "#a8a29e", fontSize: 12 }}>Max win per bet: {limits.maxPayout.toLocaleString()} pts</span>
           </div>
@@ -1028,6 +1029,7 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
             <div ref={mineBoxRef} style={{ display: "grid", gap: 6, maxHeight: mineBoxH ?? 640, overflowY: "auto" }}>
               {history.slice(0, 20).map((b) => {
                 const mult = b.state === "placed" ? null : b.result?.cashedOutAt ?? b.result?.crashPoint ?? null;
+                const isMaxWin = b.state === "cashed_out" && b.result?.reason === "cap";
                 const profit = b.payout - b.stake;
                 const pc = profitCell(profit);
                 return (
@@ -1040,7 +1042,7 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
                         <span style={{ display: "block", color: "#a8a29e", fontSize: 12, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{b.roundNumber ? `#${b.roundNumber} · ` : ""}{b.stake.toLocaleString()} pts</span>
                       </span>
                     </span>
-                    <span style={{ textAlign: "center", color: b.state === "cashed_out" ? "#4ade80" : "#a8a29e", fontWeight: 800 }}>{mult ? `${mult.toFixed(2)}×` : "—"}</span>
+                    <span style={{ textAlign: "center", color: b.state === "cashed_out" ? "#4ade80" : "#a8a29e", fontWeight: 800 }}>{isMaxWin ? "Max win" : mult ? `${mult.toFixed(2)}×` : "—"}</span>
                     {b.state === "placed"
                       ? <span style={{ textAlign: "right", color: "#facc15", fontWeight: 800 }}>Open</span>
                       : <span style={{ textAlign: "right", color: pc.color, fontWeight: 800 }}>{pc.text}</span>}
@@ -1048,7 +1050,7 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
                   {openBet === b.id && (
                     <div style={{ fontSize: 12, color: "#d6d3d1", marginTop: 8, display: "grid", gap: 3, wordBreak: "break-all" }}>
                       <div>Payout: {b.payout} pts</div>
-                      {b.result && <div>Crashed at: {b.result.crashPoint?.toFixed(2)}× · Cashed out at: {b.result.cashedOutAt ? `${b.result.cashedOutAt.toFixed(2)}×` : "—"}</div>}
+                      {b.result && <div>Crashed at: {b.result.crashPoint?.toFixed(2)}× · Cashed out at: {isMaxWin ? "Max win" : b.result.cashedOutAt ? `${b.result.cashedOutAt.toFixed(2)}×` : "—"}</div>}
                       <div>Round seed hash: <code>{b.serverSeedHash}</code></div>
                       <div>Round seed: {b.round?.revealedServerSeed ? <code>{b.round.revealedServerSeed}</code> : "revealed when the round crashes"}</div>
                     </div>
@@ -1080,7 +1082,7 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
                       <span style={{ display: "block", color: "#a8a29e", fontSize: 12, fontWeight: 600 }}>Crash · #{r.roundNumber} · {r.stake.toLocaleString()} pts</span>
                     </span>
                   </span>
-                  <span style={{ textAlign: "center", color: r.state === "cashed_out" ? "#4ade80" : "#a8a29e", fontWeight: 800 }}>{r.state === "cashed_out" ? `${r.multiplier?.toFixed(2)}×` : `${r.crashPoint?.toFixed(2)}×`}</span>
+                  <span style={{ textAlign: "center", color: r.state === "cashed_out" ? "#4ade80" : "#a8a29e", fontWeight: 800 }}>{r.maxWin ? "Max win" : r.state === "cashed_out" ? `${r.multiplier?.toFixed(2)}×` : `${r.crashPoint?.toFixed(2)}×`}</span>
                   <span style={{ textAlign: "right", color: pc.color, fontWeight: 800 }}>{pc.text}</span>
                 </div>
                 );
@@ -1109,7 +1111,7 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
                       <span style={{ display: "block", color: "#a8a29e", fontSize: 12, fontWeight: 600 }}>Crash · #{r.roundNumber} · {r.stake.toLocaleString()} pts</span>
                     </span>
                   </span>
-                  <span style={{ textAlign: "center", color: "#4ade80", fontWeight: 800 }}>{r.multiplier?.toFixed(2)}×</span>
+                  <span style={{ textAlign: "center", color: "#4ade80", fontWeight: 800 }}>{r.maxWin ? "Max win" : `${r.multiplier?.toFixed(2)}×`}</span>
                   <span style={{ textAlign: "right", color: pc.color, fontWeight: 800 }}>{pc.text}</span>
                 </div>
                 );
@@ -1357,7 +1359,7 @@ export default function CrashGame({ onBalance }: { onBalance: (n: number) => voi
                   <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "#0c0a09", borderRadius: 9, padding: "7px 11px", fontSize: 13.5, fontWeight: 700, gap: 8 }}>
                     <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.name}</span>
                     <span style={{ color: "#a8a29e" }}>{r.stake} pts</span>
-                    <span>{r.state === "cashed_out" ? `${r.multiplier?.toFixed(2)}×` : "Busted"}</span>
+                    <span>{r.maxWin ? "Max win" : r.state === "cashed_out" ? `${r.multiplier?.toFixed(2)}×` : "Busted"}</span>
                     <span style={{ color: r.payout > 0 ? "#22c55e" : "#ef4444" }}>{r.payout > 0 ? `${r.payout.toLocaleString()} pts` : "0"}</span>
                   </div>
                 ))}

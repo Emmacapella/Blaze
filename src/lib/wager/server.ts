@@ -283,7 +283,12 @@ export async function advanceBet(svc: SupabaseClient, bet: BetRow, settings: Wag
   if (res.status === "busted") {
     return settle(svc, bet.id, "busted", 0, { crashPoint: plan.rawCrashCents / 100, cashedOutAt: null, reason: "crash" });
   }
-  const payout = payoutFor(bet.stake_points, res.cents, settings.maxPayoutPoints);
+  // Max-win ruling (Emmanuel, 7 Dec 2026): a bet that rides to the cap is
+  // paid EXACTLY the configured maximum — payoutFor's double floor can
+  // leave it a few points short (stake 30 -> 9,999 of 10,000), which would
+  // contradict the "Max win" the player is shown. Cap from settings, never
+  // hardcoded.
+  const payout = res.reason === "cap" ? settings.maxPayoutPoints : payoutFor(bet.stake_points, res.cents, settings.maxPayoutPoints);
   return settle(svc, bet.id, "cashed_out", payout, {
     crashPoint: plan.rawCrashCents / 100, cashedOutAt: res.cents / 100, reason: res.reason,
   });
@@ -1047,7 +1052,10 @@ export async function advanceRoundBet(svc: SupabaseClient, bet: BetRow, settings
   if (res.status === "busted") {
     return settle(svc, bet.id, "busted", 0, { crashPoint: r.crash_cents / 100, cashedOutAt: null, reason: "crash", round: r.round_number });
   }
-  const payout = payoutFor(bet.stake_points, res.cents, settings.maxPayoutPoints);
+  // Max-win ruling (Emmanuel, 7 Dec 2026): same exact-cap rule as the solo
+  // path above — a cap win pays settings.maxPayoutPoints to the point, so
+  // the payout the player receives is exactly the "Max win" on screen.
+  const payout = res.reason === "cap" ? settings.maxPayoutPoints : payoutFor(bet.stake_points, res.cents, settings.maxPayoutPoints);
   // C1 (Security Review, 3 Dec 2026): the crash point is NEVER stored in a
   // cashed_out result — the round is still flying at this moment, and the
   // stored result is exactly what betView / the bet tables read back. A
