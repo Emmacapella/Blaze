@@ -30,6 +30,18 @@ type Seeds = {
 type Limits = { minStake: number; maxStake: number; maxPayout: number };
 
 const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `k${Date.now()}${Math.random().toString(16).slice(2)}`).replace(/[^A-Za-z0-9_-]/g, "");
+
+/** Max win (Emmanuel, 7 Dec): a settled payout is capped when it equals the
+ *  wager-settings cap (limits.maxPayout, from admin_settings
+ *  max_payout_points via /api/wager/history — never hardcoded here) AND the
+ *  uncapped amount (stake × multiplier, rounded to cents) would have been
+ *  higher. A payout that lands exactly on the cap without exceeding it is
+ *  not capped. The settle path is untouched — the server already caps. */
+function isMaxWin(b: Bet, cap: number): boolean {
+  const m = b.result?.multiplier;
+  return b.payout > 0 && b.payout >= cap && typeof m === "number"
+    && Math.round(b.stake * m * 100) / 100 > cap;
+}
 const SPEEDS = { normal: 260, fast: 150, hyper: 80 } as const;
 type Speed = keyof typeof SPEEDS;
 
@@ -552,7 +564,7 @@ export default function PlinkoGame({ onBalance }: { onBalance: (n: number) => vo
           {!anim && busy && instantOn && <span className="plinko-inst-pulse" style={{ fontWeight: 800, color: "#facc15" }}>Dropping…</span>}
           {!anim && !(busy && instantOn) && resultBet && (
             <span style={{ fontWeight: 900, color: profit > 0 ? "#22c55e" : "#f43f5e" }}>
-              Slot {resultBet.result?.slot} · {resultBet.result?.multiplier}× — {resultBet.payout > 0 ? `paid ${resultBet.payout.toLocaleString()} pts` : "no payout"}
+              Slot {resultBet.result?.slot} · {resultBet.result?.multiplier}× — {isMaxWin(resultBet, limits.maxPayout) ? "Max win · " : ""}{resultBet.payout > 0 ? `paid ${resultBet.payout.toLocaleString()} pts` : "no payout"}
               {profit !== 0 ? ` (${profit > 0 ? "+" : ""}${profit.toLocaleString()})` : ""}
             </span>
           )}
@@ -699,12 +711,15 @@ export default function PlinkoGame({ onBalance }: { onBalance: (n: number) => vo
                           {b.params?.mode ?? "—"} · {b.params?.rows ?? "—"} rows · {new Date(b.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                         </span>
                       </span>
-                      <span style={{ textAlign: "right" }}>{b.result?.multiplier !== undefined ? `${b.result.multiplier}×` : "…"}</span>
+                      <span style={{ textAlign: "right" }}>
+                        {b.result?.multiplier !== undefined ? `${b.result.multiplier}×` : "…"}
+                        {isMaxWin(b, limits.maxPayout) && <span style={{ display: "block", fontSize: 10, fontWeight: 900, color: "#facc15", letterSpacing: 0.5 }}>MAX WIN</span>}
+                      </span>
                       <span style={{ textAlign: "right", color: p > 0 ? "#22c55e" : p < 0 ? "#f43f5e" : "#a8a29e" }}>{p > 0 ? "+" : ""}{p.toLocaleString()}</span>
                     </button>
                     {openBet === b.id && (
                       <div style={{ fontSize: 12, color: "#d6d3d1", marginTop: 6, background: "#0c0a09", borderRadius: 10, padding: "10px 12px", display: "grid", gap: 4, wordBreak: "break-all" }}>
-                        <div>Stake: {b.stake} pts · Payout: {b.payout} pts</div>
+                        <div>Stake: {b.stake} pts · Payout: {b.payout} pts{isMaxWin(b, limits.maxPayout) && <span style={{ color: "#facc15", fontWeight: 900 }}> · Max win</span>}</div>
                         <div>Path: <code>{b.result?.path ?? "—"}</code> → slot {b.result?.slot ?? "—"}</div>
                         <div>Nonce: {b.nonce ?? "—"} · Client seed: <code>{b.clientSeed ?? "—"}</code></div>
                         <div>Server seed hash (at bet time): <code>{b.serverSeedHash}</code></div>
