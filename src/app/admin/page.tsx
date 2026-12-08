@@ -31,6 +31,7 @@ type Payout = {
   method: string; amountPoints: number; amountValue: number;
   destination: Record<string, unknown>; status: string; createdAt: string;
   reference?: string | null; tournament?: boolean;
+  winnerUsdt?: { network: string | null; address: string } | null;
 };
 type SupportMsg = { id: string; name: string; email: string; message: string; createdAt: string };
 type UserRow = { id: string; email: string; displayName: string | null; country: string | null; flagged: boolean; flagReason: string | null; isTest: boolean; createdAt: string };
@@ -292,6 +293,17 @@ export default function AdminPage() {
                 </div>
                 <div style={{ flex: 1, minWidth: 220, fontSize: 13, color: "#7C2D12", wordBreak: "break-word" }}>
                   {Object.entries(p.destination).map(([k, v]) => <div key={k}><b>{k}:</b> {String(v)}</div>)}
+                  {p.tournament && (p.winnerUsdt ? (
+                    <div style={{ marginTop: 6, padding: "6px 8px", background: "#FFFBEB", border: "1px solid #F59E0B", borderRadius: 8 }}>
+                      <b>Pay to (winner&apos;s USDT address{p.winnerUsdt.network ? ` · ${p.winnerUsdt.network}` : ""}):</b>
+                      <div style={{ fontFamily: "monospace", fontSize: 13, color: "#1C0A00", marginTop: 2 }}>{p.winnerUsdt.address}</div>
+                      <div style={{ fontSize: 12, color: "#9A3412" }}>From the winner&apos;s own most recent USDT payout request — check it matches before sending.</div>
+                    </div>
+                  ) : (
+                    <div style={{ marginTop: 6, padding: "6px 8px", background: "#FEF2F2", border: "1px solid #FCA5A5", borderRadius: 8, color: "#991B1B" }}>
+                      ⚠️ <b>No USDT address on file for this winner</b> — they have never submitted a USDT payout request. Get an address from them before paying this prize.
+                    </div>
+                  ))}
                 </div>
                 <div style={{ display: "flex", gap: 8 }}>
                   <button style={btn} onClick={() => decide(p.id, "approve")}>Approve</button>

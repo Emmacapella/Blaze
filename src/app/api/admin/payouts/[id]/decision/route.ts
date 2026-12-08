@@ -34,6 +34,8 @@ export const dynamic = "force-dynamic";
 //
 // Any failure after the claim RELEASES it (status back to 'pending'), so
 // the payout returns to the queue instead of stranding in 'processing'.
+// Tournament prizes (reference "tournament:…") get one extra gate (R3):
+// approval is refused while the winner's profile is flagged — see below.
 export async function POST(req: Request, { params }: { params: { id: string } }) {
   const svc = createServiceSupabase();
   if (!svc) return NextResponse.json({ error: "Not configured" }, { status: 503 });
@@ -57,7 +59,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     .update({ status: "processing" })
     .eq("id", id)
     .eq("status", "pending")
-    .select("id, user_id, amount_points, status, method, destination")
+    .select("id, user_id, amount_points, status, method, destination, reference")
     .maybeSingle();
   if (claimErr) return NextResponse.json({ error: "Could not claim payout" }, { status: 500 });
   if (!payout) {
@@ -81,6 +83,28 @@ export async function POST(req: Request, { params }: { params: { id: string } })
       .eq("id", id)
       .eq("status", "processing");
   };
+
+  // TOURNAMENT PRIZE GUARD (R3, 6 Dec recheck): a prize was earned while
+  // the winner was in good standing, but the account may have been
+  // flagged SINCE — re-check at decision time. Approving a tournament
+  // payout (reference "tournament:…") for a currently-flagged winner is
+  // refused: the claim is released, the request stays pending, and the
+  // admin is told why. Rejecting stays allowed (it sends nothing), and
+  // ordinary user payouts are untouched by this check.
+  if (decision === "approve" && typeof payout.reference === "string" && /^tournament/i.test(payout.reference)) {
+    const { data: winner } = await svc
+      .from("profiles")
+      .select("flagged")
+      .eq("id", payout.user_id)
+      .maybeSingle();
+    if (winner?.flagged) {
+      await release();
+      return NextResponse.json(
+        { error: "Winner is flagged — tournament prize approval refused. The request stays pending: unflag the account if the flag was a mistake, or reject the payout instead." },
+        { status: 422 },
+      );
+    }
+  }
 
   const nowIso = new Date().toISOString();
   if (decision === "approve") {
