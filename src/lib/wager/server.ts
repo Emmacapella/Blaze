@@ -466,7 +466,10 @@ async function advanceWheelBet(svc: SupabaseClient, bet: BetRow, settings: Wager
 function coinFlipLiveOf(bet: BetRow): CoinFlipLive | null {
   if (!bet.result) return null;
   const r = bet.result as unknown as CoinFlipLive;
-  return typeof r.series === "number" && Array.isArray(r.flips) ? r : null;
+  if (typeof r.series !== "number" || !Array.isArray(r.flips)) return null;
+  // Rows stored before the M2 version counter existed have no v — they
+  // read as version 0; the first guarded write stamps v = 1 on them.
+  return typeof r.v === "number" ? r : { ...r, v: 0 };
 }
 
 /**
@@ -500,11 +503,30 @@ export async function stepCoinFlip(svc: SupabaseClient, bet: BetRow, choice: Coi
       series: next.series, multiplierCents: next.multiplierCents, flips: allFlips, cashedOut: true, reason: "cap",
     });
   }
-  const { data, error } = await svc.from("bets")
-    .update({ result: next as unknown as Record<string, unknown> })
-    .eq("id", bet.id).eq("state", "placed").select("*").maybeSingle();
+  // M2 (Security & Correctness Review): optimistic concurrency, same
+  // pattern as Mines/Tower/Hi-Lo. The stored live state carries a version
+  // counter `v`; the write lands ONLY if the stored version still equals
+  // the version this step read — a parallel step that landed first bumps
+  // the version, this update then matches zero rows, and instead of
+  // overwriting the winner's progress this step re-reads and returns the
+  // CURRENT stored bet (the losing step is not applied; the client
+  // reconciles from the returned view). A fresh bet has no stored result
+  // yet, so its first write guards on result IS NULL. Legacy rows without
+  // a v read as 0 (see coinFlipLiveOf), so their guard accepts v IS NULL
+  // or v = 0. Settle paths above are untouched.
+  const prevV = live?.v ?? 0;
+  const stored = { ...next, v: prevV + 1 };
+  let query = svc.from("bets")
+    .update({ result: stored as unknown as Record<string, unknown> })
+    .eq("id", bet.id).eq("state", "placed");
+  if (bet.result == null) query = query.is("result", null);
+  else if (prevV === 0) query = query.or("result->>v.is.null,result->>v.eq.0");
+  else query = query.filter("result->>v", "eq", String(prevV));
+  const { data, error } = await query.select("*").maybeSingle();
   if (error) throw new Error(error.message);
-  return (data as BetRow | null) ?? { ...bet, result: next as unknown as Record<string, unknown> };
+  if (data) return data as BetRow;
+  const { data: current } = await svc.from("bets").select("*").eq("id", bet.id).maybeSingle();
+  return (current as BetRow | null) ?? bet;
 }
 
 /**
@@ -617,14 +639,13 @@ export async function stepMines(svc: SupabaseClient, bet: BetRow, tile: number, 
   const cleared = next.picks.length >= TILES - next.mines;
   if (next.cashoutPoints >= settings.maxPayoutPoints || cleared) {
     // Emmanuel's ruling (7 Dec): reaching the max win auto-cashes out at
-    // exactly the cap and shows "Max win". Reaching the cap exactly is
-    // the max win (>=, aligned with Tower/Hi-Lo); the settled result keeps
-    // the true ladder
+    // exactly the cap and shows "Max win". The cap binds when the uncapped
+    // cash-out value exceeds it; the settled result keeps the true ladder
     // multiplier (verification needs it) and carries maxWin so the shown
     // result and the actual payout never disagree. Cap from wager
     // settings (max_payout_points), never hardcoded.
     const uncapped = Math.floor((bet.stake_points * next.multiplierCents) / 100);
-    const maxWin = uncapped >= settings.maxPayoutPoints;
+    const maxWin = uncapped > settings.maxPayoutPoints;
     return settle(svc, bet.id, "cashed_out", next.cashoutPoints, {
       mines: next.mines, minePositions: next.minePositions, picks: next.picks,
       multiplierCents: next.multiplierCents, cashedOut: true, reason: cleared && next.cashoutPoints < settings.maxPayoutPoints ? "cleared" : "cap",
@@ -653,7 +674,7 @@ async function advanceMines(svc: SupabaseClient, bet: BetRow, settings: WagerSet
     return settle(svc, bet.id, "cashed_out", payout, {
       mines: state.mines, minePositions: state.minePositions, picks: state.picks,
       multiplierCents: state.multiplierCents, cashedOut: true, reason: "manual",
-      ...(uncapped >= settings.maxPayoutPoints ? { maxWin: true } : {}),
+      ...(uncapped > settings.maxPayoutPoints ? { maxWin: true } : {}),
     });
   }
   return ensured.bet;

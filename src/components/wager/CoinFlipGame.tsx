@@ -378,7 +378,7 @@ export default function CoinFlipGame({ onBalance }: { onBalance: (n: number) => 
         {lastSettled && !live && (
           <div style={{ marginTop: 14, background: "#0c0a09", borderRadius: 12, padding: "12px 14px", fontSize: 14 }}>
             {lastSettled.state === "cashed_out" ? (
-              <span>🎉 Cashed out <b>{lastSettled.payout} pts</b> — series of {lastSettled.result?.series ?? 0} at {mult(lastSettled.result?.multiplierCents ?? 0)}{lastSettled.result?.reason === "cap" ? " (maximum payout reached — auto cashed out)" : ""}.{" "}
+              <span>🎉 Cashed out <b>{lastSettled.payout} pts</b> — series of {lastSettled.result?.series ?? 0} at {mult(lastSettled.result?.multiplierCents ?? 0)}{lastSettled.result?.reason === "cap" ? " (Max win — auto cashed out)" : ""}.{" "}
                 <a href={`https://wa.me/?text=${encodeURIComponent(shareText)}`} target="_blank" rel="noreferrer" style={{ color: "#4ade80", fontWeight: 800 }}>Share on WhatsApp</a></span>
             ) : (
               <span>💥 Busted — the flip landed {lastSettled.result?.flips?.[lastSettled.result.flips.length - 1]?.side} against your call. Stake lost.</span>
@@ -469,7 +469,7 @@ export default function CoinFlipGame({ onBalance }: { onBalance: (n: number) => 
                     <div style={{ display: "flex", justifyContent: "space-between" }}><span style={{ color: "#a8a29e" }}>Stake</span><b>{b.stake.toLocaleString()} pts</b></div>
                     <div style={{ display: "flex", justifyContent: "space-between" }}><span style={{ color: "#a8a29e" }}>Series</span><b>{b.result?.series ?? 0} win{(b.result?.series ?? 0) === 1 ? "" : "s"}</b></div>
                     <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}><span style={{ color: "#a8a29e" }}>Flips</span><b style={{ textAlign: "right" }}>{(b.result?.flips ?? []).map((f) => `${f.side === "heads" ? "H" : "T"}${f.correct ? "" : "✗"}`).join(" · ") || "—"}</b></div>
-                    {b.state === "cashed_out" && <div style={{ display: "flex", justifyContent: "space-between" }}><span style={{ color: "#a8a29e" }}>Paid out</span><b>{b.payout.toLocaleString()} pts{b.result?.reason === "cap" ? " (maximum)" : ""}</b></div>}
+                    {b.state === "cashed_out" && <div style={{ display: "flex", justifyContent: "space-between" }}><span style={{ color: "#a8a29e" }}>Paid out</span><b>{b.payout.toLocaleString()} pts{b.result?.reason === "cap" ? " (Max win)" : ""}</b></div>}
                     <div style={{ display: "flex", justifyContent: "space-between" }}><span style={{ color: "#a8a29e" }}>Time</span><b>{new Date(b.createdAt).toLocaleString()}</b></div>
                     <div style={{ display: "flex", justifyContent: "space-between" }}><span style={{ color: "#a8a29e" }}>Nonce</span><b>{b.nonce ?? "—"}</b></div>
                     <button type="button" onClick={() => void verifyBet(b)} style={{ background: "none", border: 0, color: "#fb923c", fontWeight: 800, cursor: "pointer", padding: "4px 0 0", fontSize: 12.5, textAlign: "left" }}>Verify fairness</button>
