@@ -1,18 +1,21 @@
-// Blaze million-round replay harness — Phase 1 runner.
+// Blaze million-round replay harness — Phases 1 + 2 runner.
 //
-//   node tools/replay/run.mjs [--fast] [--selftest]
+//   node tools/replay/run.mjs [--fast] [--selftest] [--named-only]
 //
 // Compiles the repo's own wager engine libs with the repo's TypeScript,
-// then replays fixed-seed rounds through them: Crash, Dice, Limbo and
-// Hi-Lo, each against an independently derived theoretical RTP with an
+// then replays fixed-seed rounds through them: all 12 staking games,
+// each against an independently derived theoretical RTP with an
 // exact-variance z-test (fail at |z| > 4), plus deterministic named
 // cases (known-answer vectors, the Crash tie rule, the Hi-Lo C2 draw
-// sequence). Writes tools/replay/report.json. Exit code 1 on any FAIL.
+// sequence, and the MAXWIN cap cases in maxwin.mjs, which execute
+// server.ts against a fake Supabase client). Writes
+// tools/replay/report.json. Exit code 1 on any FAIL.
 //
-// --fast      100k rounds per line instead of 1M (pre-push smoke run).
-// --selftest  additionally proves the harness can FAIL: it replays the
-//             Hi-Lo skip line under the pre-fix C2 draw rule and
-//             requires the run to flag the resulting ~100% win rate.
+// --fast       scale every simulation line down 10x (pre-push smoke).
+// --selftest   additionally proves the harness can FAIL: it replays
+//              the Hi-Lo skip line under the pre-fix C2 draw rule and
+//              requires the run to flag the resulting ~100% win rate.
+// --named-only run only the named cases (no simulation lines).
 
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
@@ -21,19 +24,22 @@ import path from "node:path";
 import fs from "node:fs";
 import { buildLines, namedCases, playHiLo } from "./games.mjs";
 import { buildLines2, namedCases2 } from "./games2.mjs";
+import { maxWinCases } from "./maxwin.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..", "..");
 const buildDir = path.join(here, ".build");
 const FAST = process.argv.includes("--fast");
 const SELFTEST = process.argv.includes("--selftest");
+const NAMED_ONLY = process.argv.includes("--named-only");
 const Z_FAIL = 4;
 
 // ---- compile the engine libs with the repo's own tsc ----------------
 fs.rmSync(buildDir, { recursive: true, force: true });
 const tsc = path.join(root, "node_modules", "typescript", "bin", "tsc");
 const LIB_NAMES = ["fair", "dice", "limbo", "crash", "rounds", "hilo",
-  "wheel", "plinko", "mines", "keno", "coinflip", "hashdice", "double", "tower"];
+  "wheel", "plinko", "mines", "keno", "coinflip", "hashdice", "double",
+  "double-rounds", "tower"];
 const libFiles = LIB_NAMES
   .map((n) => path.join(root, "src", "lib", "wager", `${n}.ts`));
 execFileSync(process.execPath, [tsc, ...libFiles,
@@ -43,6 +49,34 @@ execFileSync(process.execPath, [tsc, ...libFiles,
 const require = createRequire(import.meta.url);
 const libs = {};
 for (const n of LIB_NAMES) libs[n] = require(path.join(buildDir, `${n}.js`));
+
+// The MAXWIN named cases execute server.ts itself. It is transpiled
+// (not type-checked — the app build owns that) into the same build
+// dir so its relative lib imports resolve to the compiled libs above.
+// Its app-level imports (@/lib/supabase, @/lib/accounts, next/server)
+// are stubbed: the cases pass a fake Supabase client in explicitly
+// and never touch those modules' real implementations.
+const ts = require(path.join(root, "node_modules", "typescript"));
+const serverSource = fs.readFileSync(path.join(root, "src", "lib", "wager", "server.ts"), "utf8");
+const transpiled = ts.transpileModule(serverSource, {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2021, esModuleInterop: true },
+  fileName: "server.ts",
+  reportDiagnostics: true,
+});
+if (transpiled.diagnostics?.length) {
+  throw new Error(`server.ts transpile failed: ${transpiled.diagnostics.map((d) => ts.flattenDiagnosticMessageText(d.messageText, " ")).join("; ")}`);
+}
+fs.writeFileSync(path.join(buildDir, "server.js"), transpiled.outputText);
+fs.mkdirSync(path.join(buildDir, "node_modules", "@", "lib"), { recursive: true });
+fs.writeFileSync(path.join(buildDir, "node_modules", "@", "lib", "supabase.js"),
+  "exports.createServiceSupabase = () => null;\n");
+fs.writeFileSync(path.join(buildDir, "node_modules", "@", "lib", "accounts.js"),
+  "exports.pointsSummary = async () => { throw new Error('stubbed in replay harness'); };\n"
+  + "exports.userFromToken = async () => { throw new Error('stubbed in replay harness'); };\n");
+fs.mkdirSync(path.join(buildDir, "node_modules", "next"), { recursive: true });
+fs.writeFileSync(path.join(buildDir, "node_modules", "next", "server.js"),
+  "exports.NextResponse = { json: (body, init) => ({ body, status: init?.status ?? 200 }) };\n");
+libs.server = require(path.join(buildDir, "server.js"));
 
 // ---- statistics ------------------------------------------------------
 function runLine(line, server, n) {
@@ -68,19 +102,21 @@ const repsFor = (line) => {
 };
 
 let failures = 0;
-const report = { generatedAt: new Date().toISOString(), fast: FAST, named: [], lines: [], selftest: null };
+const report = { generatedAt: new Date().toISOString(), fast: FAST, namedOnly: NAMED_ONLY, named: [], lines: [], selftest: null };
 
 // ---- named cases -----------------------------------------------------
 console.log("Named cases:");
-for (const c of [...namedCases(libs), ...namedCases2(libs)]) {
+for (const c of [...namedCases(libs), ...namedCases2(libs), ...(await maxWinCases(libs))]) {
   report.named.push(c);
   if (!c.ok) failures++;
   console.log(`  ${c.ok ? "PASS" : "FAIL"}  ${c.id} — ${c.detail}`);
 }
 
 // ---- simulation lines -------------------------------------------------
-console.log(`\nSimulation lines (stake 100, cap 10000, fail at |z| > ${Z_FAIL}):`);
-const lines = [...buildLines(libs), ...buildLines2(libs)];
+const lines = NAMED_ONLY ? [] : [...buildLines(libs), ...buildLines2(libs)];
+console.log(NAMED_ONLY
+  ? "\nSimulation lines skipped (--named-only)."
+  : `\nSimulation lines (stake 100, cap 10000, fail at |z| > ${Z_FAIL}):`);
 for (const line of lines) {
   const t0 = Date.now();
   const lineReps = repsFor(line);

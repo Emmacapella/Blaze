@@ -8,9 +8,12 @@ imported by the app.
 
 Phase 1: Crash, Dice, Limbo, Hi-Lo. Phase 2 adds Wheel, Plinko,
 Mines, Keno, Coin Flip, Hash Dice, Double, Tower and multi-step
-Hi-Lo ladders — 83 simulation lines and 15 named cases in total.
-Per-line round counts are set by variance need (see `rounds` in the
-game files; Keno and Mines run fewer, costlier rounds).
+Hi-Lo ladders — 83 simulation lines. The MAXWIN named cases
+(`maxwin.mjs`) pin Emmanuel's 7 Dec 2026 payout-cap ruling per game,
+bringing the named cases to 24 (15 known-answer/semantics pins + 9
+MAXWIN). Per-line round counts are set by variance need (see
+`rounds` in the game files; Keno and Mines run fewer, costlier
+rounds).
 
 ## Run
 
@@ -18,6 +21,7 @@ game files; Keno and Mines run fewer, costlier rounds).
 npm run replay              # full: 1M rounds/line (master seed A) + 250k x2 confirmation reps
 npm run replay -- --fast    # 100k/line smoke run
 npm run replay -- --selftest  # also prove the harness catches the C2 mutant
+npm run replay -- --named-only  # named cases only (incl. MAXWIN), no simulation lines
 ```
 
 Exit code 1 on any failure. Every run writes `report.json`
@@ -40,9 +44,18 @@ timings.
 - **Named cases** pin deterministic behaviour: known-answer vectors
   from the production docs (Dice 15.46, Limbo 14.80x, Crash round 70 =
   1.89x), the **Crash tie rule** (an auto-cashout set exactly at the
-  crash point pays), and the **Hi-Lo C2 draw sequence** (a skip
+  crash point pays), the **Hi-Lo C2 draw sequence** (a skip
   consumes a draw; the following guess resolves against the *next*
-  index, never a redraw of the revealed card).
+  index, never a redraw of the revealed card), and the **MAXWIN cap
+  cases**: a bet reaching the 10,000-point cap settles at exactly
+  10,000 through one `settle_bet` RPC with the game's max-win marker
+  (Crash/Coin Flip `reason: "cap"`, Mines `maxWin: true`, Tower/Hi-Lo/
+  Plinko display rule). The MAXWIN cases execute `server.ts` itself
+  (transpiled by the runner) against a fake Supabase client that
+  captures the RPC arguments — they pin the settle call the server
+  makes, not a re-derivation of it. `MAXWIN-DOUBLE` currently fails:
+  a capped diamond win pays exactly 10,000 but carries no max-win
+  marker and Double has no "Max win" display yet.
 - **`--selftest`** replays the Hi-Lo skip line under the pre-fix C2
   draw rule (draw at `cards.length`) and requires the harness to flag
   the resulting ~100% win rate — proof the tests can fail.
@@ -68,12 +81,15 @@ defaults from migration-010); payouts go through the libs'
 | Double | `doubleResultValue(seed, round)`; win iff `isWinningColor`; theory: segment counts (7 red / 7 black / 1 diamond) x x2/x14 — RTP 93.33, the deliberate 6.7% edge | `advanceDoubleBet` |
 | Tower | `trapsForFloor(seed, client, nonce, floor, diff)`, always tile 0; theory: (safe/tiles)^k x the published ladder floor(97 x (tiles/safe)^k) | `stepTower` / `advanceTower` |
 
-**Fidelity limit, stated plainly:** the pure engine libs run headless;
-`server.ts` itself (Supabase-coupled) does not. The Hi-Lo port is a
-deliberate miniature of `stepHiLo` — if that function's semantics
-change, the port and this map must change with it. The statistical
-lines verify the libs' maths under the modelled semantics; the named
-cases pin the two semantics that already shipped as defects once.
+**Fidelity limit, stated plainly:** the statistical lines run the
+pure engine libs headless under the modelled semantics above; the
+Hi-Lo port is a deliberate miniature of `stepHiLo` — if that
+function's semantics change, the port and this map must change with
+it. The MAXWIN cases go one step further and execute `server.ts`
+against a fake Supabase client, but the fake captures RPC arguments
+rather than running Postgres: the `settle_bet` RPC body (cap check,
+version guard, ledger credit) and the components' rendering are not
+executed here.
 
 **The payout cap is part of the model.** At stake 100 the
 10,000-point cap truncates any multiplier above 100x, and the theories
