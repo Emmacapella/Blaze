@@ -48,6 +48,11 @@ type Seeds = {
 
 const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `k${Date.now()}${Math.random().toString(16).slice(2)}`).replace(/[^A-Za-z0-9_-]/g, "");
 const mult = (cents: number) => `${(cents / 100).toFixed(2)}×`;
+// Emmanuel's ruling (7 Dec 2026): the moment a climb takes the cash-out value
+// to the cap, the bet auto-settles at exactly the maximum payout and the
+// settled result shows "Max win" — the raw ladder multiplier is never shown
+// for a cap bet, because stake x multiplier would exceed what was paid.
+const isMaxWin = (b: Bet, cap: number) => b.state === "cashed_out" && b.payout >= cap;
 const QUICK = [10, 50, 100, 500];
 const DIFFS = Object.keys(TOWER_DIFFICULTIES) as TowerDifficulty[];
 
@@ -399,7 +404,7 @@ export default function TowerGame({ onBalance }: { onBalance: (n: number) => voi
             <button key={b.id} type="button" onClick={() => setDetailId(detailId === b.id ? null : b.id)}
               style={{ border: 0, borderRadius: 999, padding: "6px 12px", fontWeight: 900, fontSize: 12.5, cursor: "pointer",
                 background: b.state === "cashed_out" ? "#14532d" : "#7f1d1d", color: b.state === "cashed_out" ? "#bbf7d0" : "#fecaca" }}>
-              {b.state === "cashed_out" ? mult(b.result?.multiplierCents ?? 0) : "💣 Bust"}
+              {isMaxWin(b, limits.maxPayout) ? "🏆 Max win" : b.state === "cashed_out" ? mult(b.result?.multiplierCents ?? 0) : "💣 Bust"}
             </button>
           ))}
         </div>
@@ -408,7 +413,7 @@ export default function TowerGame({ onBalance }: { onBalance: (n: number) => voi
         <div style={{ background: "#1c1917", border: "1px solid #44403c", borderRadius: 14, padding: 14, marginBottom: 12 }}>
           <div style={{ display: "flex", justifyContent: "space-between" }}>
             <b>Bet detail — {TOWER_DIFFICULTIES[detailBet.result.difficulty ?? "easy"].label}</b>
-            <span style={{ color: "#a8a29e", fontSize: 12.5 }}>{detailBet.stake} pts · {detailBet.state === "cashed_out" ? `+${detailBet.payout} pts` : "busted"}</span>
+            <span style={{ color: "#a8a29e", fontSize: 12.5 }}>{detailBet.stake} pts · {detailBet.state === "cashed_out" ? `+${detailBet.payout} pts` : "busted"}{isMaxWin(detailBet, limits.maxPayout) ? " · 🏆 Max win" : ""}</span>
           </div>
           <BoardGrid diff={detailBet.result.difficulty ?? "easy"} board={detailBet.result.board} picks={detailBet.result.picks ?? []} />
           <button type="button" onClick={() => void verifyBet(detailBet)} style={{ background: "none", border: 0, color: "#fb923c", fontWeight: 800, cursor: "pointer", padding: "8px 0 0", fontSize: 12.5 }}>Verify fairness</button>
@@ -595,7 +600,7 @@ export default function TowerGame({ onBalance }: { onBalance: (n: number) => voi
         {lastSettled && !live && (
           <div style={{ marginTop: 14, background: "#0c0a09", borderRadius: 12, padding: "12px 14px", fontSize: 14 }}>
             {lastSettled.state === "cashed_out" ? (
-              <span>🎉 Cashed out <b>{lastSettled.payout} pts</b> — {lastSettled.result?.cleared ?? 0} floors at {mult(lastSettled.result?.multiplierCents ?? 0)}{lastSettled.result?.reason === "cap" ? " (maximum payout — auto cashed out)" : lastSettled.result?.reason === "top" ? " (top floor!)" : ""}.{" "}
+              <span>{isMaxWin(lastSettled, limits.maxPayout) ? (<>🏆 <b>Max win!</b> Cashed out <b>{lastSettled.payout} pts</b> — {lastSettled.result?.cleared ?? 0} floors cleared{lastSettled.result?.reason === "cap" ? ", auto cashed out" : ""} at the {limits.maxPayout.toLocaleString()} pts maximum.{" "}</>) : (<>🎉 Cashed out <b>{lastSettled.payout} pts</b> — {lastSettled.result?.cleared ?? 0} floors at {mult(lastSettled.result?.multiplierCents ?? 0)}{lastSettled.result?.reason === "top" ? " (top floor!)" : ""}.{" "}</>)}
                 <a href={`https://wa.me/?text=${encodeURIComponent(shareText)}`} target="_blank" rel="noreferrer" style={{ color: "#4ade80", fontWeight: 800 }}>Share on WhatsApp</a></span>
             ) : (
               <span>💣 Trap on floor {(lastSettled.result?.picks?.length ?? 1)} — the tower busts and the stake is lost. The full board is in My bets below.</span>
@@ -670,7 +675,7 @@ export default function TowerGame({ onBalance }: { onBalance: (n: number) => voi
                     <span aria-hidden style={{ background: "#292524", borderRadius: 9, width: 34, height: 34, display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 17, flexShrink: 0 }}>🗼</span>
                     Tower Legend
                   </span>
-                  <span style={{ textAlign: "center", fontWeight: 800, color: won ? "#fafaf9" : "#a8a29e" }}>{mult(b.result?.multiplierCents ?? 0)}</span>
+                  <span style={{ textAlign: "center", fontWeight: 800, color: isMaxWin(b, limits.maxPayout) ? "#facc15" : won ? "#fafaf9" : "#a8a29e" }}>{isMaxWin(b, limits.maxPayout) ? "🏆 Max win" : mult(b.result?.multiplierCents ?? 0)}</span>
                   {won
                     ? <span style={{ textAlign: "right", color: "#4ade80", fontWeight: 900 }}>+{b.payout - b.stake} pts</span>
                     : <span style={{ textAlign: "right", color: "#d6d3d1", fontWeight: 800 }}>−{b.stake} pts</span>}
@@ -678,7 +683,7 @@ export default function TowerGame({ onBalance }: { onBalance: (n: number) => voi
                 {detailId === b.id && (
                   <div style={{ marginTop: 10 }}>
                     <div style={{ color: "#d6d3d1", fontSize: 13 }}>
-                      Stake {b.stake} pts · {TOWER_DIFFICULTIES[diffKey].label} · {b.result?.cleared ?? 0} floors cleared{won ? ` · paid out ${b.payout} pts` : " · busted"}
+                      Stake {b.stake} pts · {TOWER_DIFFICULTIES[diffKey].label} · {b.result?.cleared ?? 0} floors cleared{won ? ` · paid out ${b.payout} pts` : " · busted"}{isMaxWin(b, limits.maxPayout) ? " · 🏆 Max win" : ""}
                     </div>
                     <div style={{ color: "#a8a29e", fontSize: 12, marginTop: 4 }}>{new Date(b.createdAt).toLocaleString()}</div>
                     {b.result?.board && (
