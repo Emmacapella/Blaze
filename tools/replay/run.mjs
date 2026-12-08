@@ -20,6 +20,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import fs from "node:fs";
 import { buildLines, namedCases, playHiLo } from "./games.mjs";
+import { buildLines2, namedCases2 } from "./games2.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..", "..");
@@ -31,21 +32,17 @@ const Z_FAIL = 4;
 // ---- compile the engine libs with the repo's own tsc ----------------
 fs.rmSync(buildDir, { recursive: true, force: true });
 const tsc = path.join(root, "node_modules", "typescript", "bin", "tsc");
-const libFiles = ["fair", "dice", "limbo", "crash", "rounds", "hilo"]
+const LIB_NAMES = ["fair", "dice", "limbo", "crash", "rounds", "hilo",
+  "wheel", "plinko", "mines", "keno", "coinflip", "hashdice", "double", "tower"];
+const libFiles = LIB_NAMES
   .map((n) => path.join(root, "src", "lib", "wager", `${n}.ts`));
 execFileSync(process.execPath, [tsc, ...libFiles,
   "--outDir", buildDir, "--module", "commonjs", "--target", "es2021",
   "--moduleResolution", "node", "--skipLibCheck",
 ], { stdio: "inherit" });
 const require = createRequire(import.meta.url);
-const libs = {
-  fair: require(path.join(buildDir, "fair.js")),
-  dice: require(path.join(buildDir, "dice.js")),
-  limbo: require(path.join(buildDir, "limbo.js")),
-  crash: require(path.join(buildDir, "crash.js")),
-  rounds: require(path.join(buildDir, "rounds.js")),
-  hilo: require(path.join(buildDir, "hilo.js")),
-};
+const libs = {};
+for (const n of LIB_NAMES) libs[n] = require(path.join(buildDir, `${n}.js`));
 
 // ---- statistics ------------------------------------------------------
 function runLine(line, server, n) {
@@ -63,14 +60,19 @@ function runLine(line, server, n) {
 
 const CLIENT = "replay-client";
 const MASTERS = ["blaze-replay-master-a", "blaze-replay-master-b", "blaze-replay-master-c"];
-const reps = FAST ? [100000, 25000, 25000] : [1000000, 250000, 250000];
+// Per-line round counts (line.rounds) are set by variance need in the
+// game files; --fast scales every line down 10x.
+const repsFor = (line) => {
+  const base = line.rounds ?? [1000000, 250000, 250000];
+  return FAST ? base.map((n) => Math.ceil(n / 10)) : base;
+};
 
 let failures = 0;
 const report = { generatedAt: new Date().toISOString(), fast: FAST, named: [], lines: [], selftest: null };
 
 // ---- named cases -----------------------------------------------------
 console.log("Named cases:");
-for (const c of namedCases(libs)) {
+for (const c of [...namedCases(libs), ...namedCases2(libs)]) {
   report.named.push(c);
   if (!c.ok) failures++;
   console.log(`  ${c.ok ? "PASS" : "FAIL"}  ${c.id} — ${c.detail}`);
@@ -78,10 +80,11 @@ for (const c of namedCases(libs)) {
 
 // ---- simulation lines -------------------------------------------------
 console.log(`\nSimulation lines (stake 100, cap 10000, fail at |z| > ${Z_FAIL}):`);
-const lines = buildLines(libs);
+const lines = [...buildLines(libs), ...buildLines2(libs)];
 for (const line of lines) {
   const t0 = Date.now();
-  const repResults = MASTERS.map((master, i) => runLine(line, master, reps[i]));
+  const lineReps = repsFor(line);
+  const repResults = MASTERS.map((master, i) => runLine(line, master, lineReps[i]));
   const ms = Date.now() - t0;
   const pass = repResults.every((r) => r.pass);
   if (!pass) failures++;

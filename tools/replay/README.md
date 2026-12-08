@@ -1,10 +1,16 @@
-# Million-round replay harness — Phase 1
+# Million-round replay harness — Phases 1 + 2
 
 Replays fixed-seed rounds through the repo's **own** wager engine
 functions and proves each game's return-to-player matches its derived
 value — the net that catches the next C2 (Hi-Lo skip) or Crash-tie
 defect before it ships. Non-production tooling: nothing here is
 imported by the app.
+
+Phase 1: Crash, Dice, Limbo, Hi-Lo. Phase 2 adds Wheel, Plinko,
+Mines, Keno, Coin Flip, Hash Dice, Double, Tower and multi-step
+Hi-Lo ladders — 83 simulation lines and 15 named cases in total.
+Per-line round counts are set by variance need (see `rounds` in the
+game files; Keno and Mines run fewer, costlier rounds).
 
 ## Run
 
@@ -53,6 +59,14 @@ defaults from migration-010); payouts go through the libs'
 | Limbo | `limboResultCents(rFor(seed, client, nonce))`; win iff `isLimboWin(result, T)` -> `payoutFor(stake, T, cap)` | `advanceLimboBet` |
 | Crash | `roundCrashCents(seed, round, 100000)`; `planFromCrashCents(crash, stake, autoCents, cap)`; win iff `winCeilCents != null` (ties pay) | `advanceRoundBet` / `resolveCrash` |
 | Hi-Lo | Miniature port of `stepHiLo` in `games.mjs` (`playHiLo`): deal at index 0, every draw (guess or skip) takes the next index, skip replaces the current card, equal rank wins both ways, multiplier via `stepMultiplierCents`, cash-out only after >= 1 correct guess | `stepHiLo` / `advanceHiLo` |
+| Wheel | `wheelPositionFromU(wheelUFromDigest(hmacDigest(...)), segments)` into `wheelLayout(segments, risk)` (lib data); theory: uniform position over the layout | `advanceWheelBet` |
+| Plinko | `plinkoPath(seed, client, nonce, rows)`; slot = #R; `plinkoMultiplierCents(mode, rows, slot)`; theory: Binomial(rows, 1/2) over the table (lib data) | `advancePlinkoBet` |
+| Mines | `initialState` + `stateAfterSafePick` in tile order 0,1,2,...; theory: survival C(25-m,k)/C(25,k) x the published ladder | `stepMines` / `advanceMines` |
+| Keno | `drawFor` + `countHits` on picks {1..p}; `kenoPayout`; theory: hypergeometric over the paytable (lib data) | `advanceKenoBet` |
+| Coin Flip | `flipFor(seed, client, nonce, round)` series, always heads; theory: (1/2)^k x 97x2^k cents | `stepCoinFlip` / `advanceCoinFlip` |
+| Hash Dice | `rollFor` + `isHashDiceWin(roll, winCountFor(target), side)`; theory: roll uniform on 0..99999, win count floor(9,700,000/target) | `advanceHashDiceBet` |
+| Double | `doubleResultValue(seed, round)`; win iff `isWinningColor`; theory: segment counts (7 red / 7 black / 1 diamond) x x2/x14 — RTP 93.33, the deliberate 6.7% edge | `advanceDoubleBet` |
+| Tower | `trapsForFloor(seed, client, nonce, floor, diff)`, always tile 0; theory: (safe/tiles)^k x the published ladder floor(97 x (tiles/safe)^k) | `stepTower` / `advanceTower` |
 
 **Fidelity limit, stated plainly:** the pure engine libs run headless;
 `server.ts` itself (Supabase-coupled) does not. The Hi-Lo port is a
@@ -61,8 +75,14 @@ change, the port and this map must change with it. The statistical
 lines verify the libs' maths under the modelled semantics; the named
 cases pin the two semantics that already shipped as defects once.
 
-Phase 1 covers Crash, Dice, Limbo, Hi-Lo. Phase 2 (planned): Wheel,
-Plinko, Mines, Keno, Tower Legend, Coin Flip, Hash Dice, Double, plus
-multi-step Hi-Lo strategies. Limbo targets above 100x are excluded at
-stake 100 because the 10,000-point payout cap binds there by design —
-that is server behaviour, not an engine error.
+**The payout cap is part of the model.** At stake 100 the
+10,000-point cap truncates any multiplier above 100x, and the theories
+apply it (`min(cap, mult)`) — so a few lines verify at RTPs well below
+0.97, faithfully: Plinko nightmare-12 (edge slot 742.35x pays 100x ->
+realised ~0.654), Plinko nightmare-16 (~0.956), Mines 10 mines / 8
+picks (ladder 163.03x pays 100x -> ~0.595). The underlying tables and
+ladders are exactly in spec (all 27 Plinko tables' uncapped EVs sit in
+[0.9659, 0.9700]); the truncation is the global cap's interaction with
+high-multiplier outcomes at this stake, visible here because the
+harness models the whole settle path. Limbo targets above 100x are
+excluded at stake 100 for the same reason.
