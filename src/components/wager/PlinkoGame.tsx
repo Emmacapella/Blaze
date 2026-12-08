@@ -31,16 +31,14 @@ type Limits = { minStake: number; maxStake: number; maxPayout: number };
 
 const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `k${Date.now()}${Math.random().toString(16).slice(2)}`).replace(/[^A-Za-z0-9_-]/g, "");
 
-/** Max win (Emmanuel, 7 Dec): a settled payout is capped when it equals the
- *  wager-settings cap (limits.maxPayout, from admin_settings
- *  max_payout_points via /api/wager/history — never hardcoded here) AND the
- *  uncapped amount (stake × multiplier, rounded to cents) would have been
- *  higher. A payout that lands exactly on the cap without exceeding it is
- *  not capped. The settle path is untouched — the server already caps. */
+/** Max win (Emmanuel, 7 Dec): "once someone reaches the max win" — a
+ *  settled payout at or above the wager-settings cap (limits.maxPayout,
+ *  from admin_settings max_payout_points via /api/wager/history — never
+ *  hardcoded here) displays "Max win", including exactly-at-cap. Same
+ *  display rule as Tower and Hi-Lo (>= everywhere). The settle path is
+ *  untouched — the server already caps. */
 function isMaxWin(b: Bet, cap: number): boolean {
-  const m = b.result?.multiplier;
-  return b.payout > 0 && b.payout >= cap && typeof m === "number"
-    && Math.round(b.stake * m * 100) / 100 > cap;
+  return b.payout > 0 && b.payout >= cap;
 }
 const SPEEDS = { normal: 260, fast: 150, hyper: 80 } as const;
 type Speed = keyof typeof SPEEDS;
