@@ -639,13 +639,14 @@ export async function stepMines(svc: SupabaseClient, bet: BetRow, tile: number, 
   const cleared = next.picks.length >= TILES - next.mines;
   if (next.cashoutPoints >= settings.maxPayoutPoints || cleared) {
     // Emmanuel's ruling (7 Dec): reaching the max win auto-cashes out at
-    // exactly the cap and shows "Max win". The cap binds when the uncapped
-    // cash-out value exceeds it; the settled result keeps the true ladder
+    // exactly the cap and shows "Max win". Reaching the cap exactly is
+    // the max win (>=, aligned with Tower/Hi-Lo); the settled result keeps
+    // the true ladder
     // multiplier (verification needs it) and carries maxWin so the shown
     // result and the actual payout never disagree. Cap from wager
     // settings (max_payout_points), never hardcoded.
     const uncapped = Math.floor((bet.stake_points * next.multiplierCents) / 100);
-    const maxWin = uncapped > settings.maxPayoutPoints;
+    const maxWin = uncapped >= settings.maxPayoutPoints;
     return settle(svc, bet.id, "cashed_out", next.cashoutPoints, {
       mines: next.mines, minePositions: next.minePositions, picks: next.picks,
       multiplierCents: next.multiplierCents, cashedOut: true, reason: cleared && next.cashoutPoints < settings.maxPayoutPoints ? "cleared" : "cap",
@@ -674,7 +675,7 @@ async function advanceMines(svc: SupabaseClient, bet: BetRow, settings: WagerSet
     return settle(svc, bet.id, "cashed_out", payout, {
       mines: state.mines, minePositions: state.minePositions, picks: state.picks,
       multiplierCents: state.multiplierCents, cashedOut: true, reason: "manual",
-      ...(uncapped > settings.maxPayoutPoints ? { maxWin: true } : {}),
+      ...(uncapped >= settings.maxPayoutPoints ? { maxWin: true } : {}),
     });
   }
   return ensured.bet;
