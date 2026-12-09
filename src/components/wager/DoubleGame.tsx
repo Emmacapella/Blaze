@@ -25,6 +25,16 @@ type StateResp = { round: Round; feed: FeedItem[]; totals: { red: number; black:
 type Limits = { minStake: number; maxStake: number; maxPayout: number };
 type RoundRow = { number: number; resultIndex: number; resultValue: number; color: Color; serverSeedHash: string; revealedServerSeed: string; rolledAt: string };
 
+/** Max win (Emmanuel, 7 Dec 2026): "once someone reaches the max win"
+ *  — a settled payout at or above the wager-settings cap
+ *  (limits.maxPayout, from admin_settings max_payout_points — never
+ *  hardcoded here) displays "Max win", including exactly-at-cap.
+ *  Same display rule as Mines/Plinko/Tower/Hi-Lo (>= everywhere).
+ *  Display-only — the settle path already caps the payout. */
+function isMaxWin(payout: number, cap: number): boolean {
+  return payout > 0 && payout >= cap;
+}
+
 const hexOf = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map((x) => x.toString(16).padStart(2, "0")).join("");
 async function sha256HexStr(s: string): Promise<string> { return hexOf(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s))); }
 async function resultFromSeed(seed: string, roundNumber: number): Promise<{ index: number; value: number; u: number }> {
@@ -254,7 +264,7 @@ export default function DoubleGame({ onBalance }: { onBalance: (n: number) => vo
         <div style={{ textAlign: "center", fontWeight: 900, fontSize: 20, minHeight: 28 }} aria-live="polite">
           {phase === "betting" && <>Rolling In {countdown.toFixed(1)}s</>}
           {phase === "spinning" && <>Rolling…</>}
-          {phase === "rolled" && resultValue !== null && <>Rolled {resultValue === 0 ? "💎" : resultValue}!</>}
+          {phase === "rolled" && resultValue !== null && <>Rolled {resultValue === 0 ? "💎" : resultValue}!{st?.myBet && st.myBet.state === "cashed_out" && isMaxWin(st.myBet.payout, limits.maxPayout) && <span style={{ color: "#facc15" }}> · Max win</span>}</>}
           {!phase && <>Loading rounds…</>}
         </div>
         <div style={{ color: "#a8a29e", textAlign: "center", fontSize: 12.5 }}>Round #{round?.number ?? "—"} · Hash <span style={{ wordBreak: "break-all" }}>{round?.serverSeedHash.slice(0, 16)}…</span> · <a href="/verify" style={{ color: "#facc15", fontWeight: 800, textDecoration: "none", whiteSpace: "nowrap" }}>Verify your bet →</a></div>
@@ -362,6 +372,7 @@ export default function DoubleGame({ onBalance }: { onBalance: (n: number) => vo
                     </span>
                     <span style={{ flex: 1, textAlign: "right", fontWeight: 800, fontSize: 14.5, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums", color: b.state === "cashed_out" ? "#22c55e" : "#d6d3d1" }}>
                       {b.state === "placed" ? "open" : b.state === "cashed_out" ? `+${profit.toLocaleString()} pts` : `−${b.stake.toLocaleString()} pts`}
+                      {b.state === "cashed_out" && isMaxWin(b.payout, limits.maxPayout) && <span style={{ color: "#facc15", fontWeight: 900 }}> · Max win</span>}
                     </span>
                   </div>
                 );
@@ -409,7 +420,7 @@ export default function DoubleGame({ onBalance }: { onBalance: (n: number) => vo
             <div style={{ display: "grid", gap: 5, marginTop: 12 }}>
               <b style={{ fontSize: 14 }}>Bets on this round</b>
               {detailBets.length === 0 && <span style={{ color: "#a8a29e", fontSize: 13 }}>No settled bets (or the round has not rolled yet).</span>}
-              {detailBets.map((b, i) => <div key={i} style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}><span>{b.name} · {(b.color ?? "").toUpperCase()} · {b.stake}</span><b>{b.state === "cashed_out" ? `+${b.payout}` : "0"}</b></div>)}
+              {detailBets.map((b, i) => <div key={i} style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}><span>{b.name} · {(b.color ?? "").toUpperCase()} · {b.stake}</span><b>{b.state === "cashed_out" ? `+${b.payout}` : "0"}{b.state === "cashed_out" && isMaxWin(b.payout, limits.maxPayout) && <span style={{ color: "#facc15", fontWeight: 900 }}> · Max win</span>}</b></div>)}
             </div>
           </div>
         </div>
