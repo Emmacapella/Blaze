@@ -50,12 +50,11 @@ timings.
   cases**: a bet reaching the 10,000-point cap settles at exactly
   10,000 through one `settle_bet` RPC with the game's max-win marker
   (Crash/Coin Flip `reason: "cap"`, Mines `maxWin: true`, Tower/Hi-Lo/
-  Plinko display rule). The MAXWIN cases execute `server.ts` itself
-  (transpiled by the runner) against a fake Supabase client that
-  captures the RPC arguments — they pin the settle call the server
-  makes, not a re-derivation of it. `MAXWIN-DOUBLE` currently fails:
-  a capped diamond win pays exactly 10,000 but carries no max-win
-  marker and Double has no "Max win" display yet.
+  Plinko/Double display rule `payout > 0 && payout >= cap`). The
+  MAXWIN cases execute `server.ts` itself (transpiled by the runner)
+  against a fake Supabase client that captures the RPC arguments —
+  they pin the settle call the server makes, not a re-derivation of
+  it.
 - **`--selftest`** replays the Hi-Lo skip line under the pre-fix C2
   draw rule (draw at `cards.length`) and requires the harness to flag
   the resulting ~100% win rate — proof the tests can fail.

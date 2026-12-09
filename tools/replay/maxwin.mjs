@@ -12,15 +12,11 @@
 //
 // Marker shapes are the ones that landed on main:
 //   Crash / Coin Flip  result.reason === "cap"
-//   Mines              result.maxWin === true (uncapped > cap)
+//   Mines              result.maxWin === true (uncapped >= cap)
 //   Tower / Hi-Lo      display rule: cashed_out && payout >= cap
 //                      (the server also settles with reason "cap")
-//   Plinko             display rule: payout >= cap AND the uncapped
-//                      stake x multiplier would have exceeded the cap
-//   Double             a server marker (maxWin / reason "cap") — none
-//                      exists yet, so MAXWIN-DOUBLE currently FAILS:
-//                      the amount is capped correctly, but nothing
-//                      flags the bet for a "Max win" display.
+//   Plinko / Double    display rule: payout > 0 && payout >= cap
+//                      (display-only; no result-object marker)
 //
 // The fake client does not execute Postgres or the settle_bet RPC
 // body; it captures the arguments server.ts passes to it. The RPC's
@@ -222,16 +218,15 @@ export async function maxWinCases(libs) {
 
   // Plinko (instant): nightmare-12 edge slot is 742.35x; nonce 94
   // falls all-left into slot 0. The settle pays the cap and the
-  // component's display rule (payout >= cap AND uncapped > cap)
-  // flags it. The predicate below restates PlinkoGame.isMaxWin.
+  // component's display rule (payout > 0 && payout >= cap) flags it.
+  // The predicate below restates PlinkoGame.isMaxWin.
   await runCase(cases, "MAXWIN-PLINKO", async () => {
     const b = bet({ game: "plinko", nonce: 94, params: { mode: "nightmare", rows: 12 } });
     const svc = fakeSvc(b, seedRows);
     await server.advanceBet(svc, b, SETTINGS, { nowMs: 0 });
     const args = svc.calls.find((c) => c.kind === "rpc")?.args;
     const m = args?.p_result.multiplier;
-    const display = args?.p_payout > 0 && args?.p_payout >= MAX_PAYOUT
-      && typeof m === "number" && Math.round(b.stake_points * m * 100) / 100 > MAX_PAYOUT;
+    const display = args?.p_payout > 0 && args?.p_payout >= MAX_PAYOUT;
     return verdict(svc, display, "displayMaxWin",
       `nightmare-12 slot=${args?.p_result.slot} multiplier=${m}`);
   });
@@ -258,10 +253,10 @@ export async function maxWinCases(libs) {
   });
 
   // Double (instant, shared rounds): a 715-point diamond bet's
-  // uncapped win is 10,010, so it pays the cap. Nothing on the
-  // settled result flags it as a max win (reason stays "win", no
-  // maxWin field) and DoubleGame has no "Max win" display — this
-  // case FAILS until a marker/display lands.
+  // uncapped win is 10,010, so it pays the cap. Double is
+  // display-only (PR #194): no result-object marker, the component
+  // flags payout > 0 && payout >= cap. The predicate below restates
+  // DoubleGame.isMaxWin.
   await runCase(cases, "MAXWIN-DOUBLE", async () => {
     const b = bet({
       game: "double", stake_points: 715, double_round_id: 70,
@@ -275,10 +270,10 @@ export async function maxWinCases(libs) {
       },
     });
     await server.advanceBet(svc, b, SETTINGS, { nowMs: 1000 });
-    const result = svc.calls.find((c) => c.kind === "rpc")?.args.p_result;
-    const marker = result?.maxWin === true || result?.reason === "cap";
-    return verdict(svc, marker, "maxWinMarker",
-      `stake=715 diamond x14 uncapped=10010 reason=${result?.reason}`);
+    const args = svc.calls.find((c) => c.kind === "rpc")?.args;
+    const display = args?.p_payout > 0 && args?.p_payout >= MAX_PAYOUT;
+    return verdict(svc, display, "displayMaxWin",
+      `stake=715 diamond x14 uncapped=10010 reason=${args?.p_result.reason}`);
   });
 
   return cases;
