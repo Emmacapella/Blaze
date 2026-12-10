@@ -50,7 +50,10 @@ timings.
   cases**: a bet reaching the 10,000-point cap settles at exactly
   10,000 through one `settle_bet` RPC with the game's max-win marker
   (Crash/Coin Flip `reason: "cap"`, Mines `maxWin: true`, Tower/Hi-Lo/
-  Plinko/Double display rule `payout > 0 && payout >= cap`). The
+  Plinko/Double display rule `payout > 0 && payout >= cap`). Step-game
+  cases (Mines/Tower/Hi-Lo/Coin Flip) also assert the settle carries
+  `p_expected_v` equal to the live state's version; instant/round
+  games assert it is absent. The
   MAXWIN cases execute `server.ts` itself (transpiled by the runner)
   against a fake Supabase client that captures the RPC arguments —
   they pin the settle call the server makes, not a re-derivation of
