@@ -32,6 +32,12 @@ export type CrashRound = {
   betting_opens_at: string;
   started_at: string;
   crashed_at: string;
+  // Seed hash chain (migration-030): set only on chained rounds. Optional
+  // in the type AND omitted from the insert payload for legacy rounds, so
+  // the upsert stays valid before migration-030 has run (the code deploys
+  // first). NULL/absent = legacy per-round commitment.
+  seed_series_id?: string | null;
+  chain_position?: number | null;
 };
 
 export type RoundPhase = "betting" | "flying" | "crashed";
@@ -53,12 +59,21 @@ export function phaseAt(round: Pick<CrashRound, "started_at" | "crashed_at">, no
   return "crashed";
 }
 
-/** Build the insertable row for a new round. `opensMs` is when its betting window opens. */
-export function buildRound(roundNumber: number, opensMs: number, bettingSeconds: number, crashMaxCents: number): CrashRound {
-  const server_seed = newServerSeed();
+/**
+ * Build the insertable row for a new round. `opensMs` is when its betting
+ * window opens. With `chainSeed` the seed comes from the pre-committed
+ * seed hash chain (seed-chain.ts); without it, a fresh per-round seed is
+ * generated exactly as before. The crash derivation is identical either
+ * way — only the seed's origin differs.
+ */
+export function buildRound(
+  roundNumber: number, opensMs: number, bettingSeconds: number, crashMaxCents: number,
+  chainSeed?: { seed: string; seriesId: string; position: number },
+): CrashRound {
+  const server_seed = chainSeed?.seed ?? newServerSeed();
   const crash_cents = roundCrashCents(server_seed, roundNumber, crashMaxCents);
   const started = opensMs + bettingSeconds * 1000;
-  return {
+  const row: CrashRound = {
     round_number: roundNumber,
     server_seed,
     server_seed_hash: sha256Hex(server_seed),
@@ -67,4 +82,9 @@ export function buildRound(roundNumber: number, opensMs: number, bettingSeconds:
     started_at: new Date(started).toISOString(),
     crashed_at: new Date(started + flightMs(crash_cents)).toISOString(),
   };
+  if (chainSeed) {
+    row.seed_series_id = chainSeed.seriesId;
+    row.chain_position = chainSeed.position;
+  }
+  return row;
 }
