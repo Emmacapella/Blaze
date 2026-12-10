@@ -239,6 +239,30 @@ export default function ProfilePage() {
             ))}
           </div>
 
+          {/* Live Support — Emmanuel's support line on WhatsApp + Telegram */}
+          <div style={{ borderRadius: 16, marginBottom: 14, border: "1px solid rgba(255,255,255,.35)", background: "rgba(255,255,255,.10)", overflow: "hidden" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "13px 16px" }}>
+              <span style={{ width: 38, height: 38, borderRadius: "50%", background: "#16A34A", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 18, flexShrink: 0 }}>🎧</span>
+              <span style={{ flex: 1, minWidth: 0 }}>
+                <span style={{ display: "block", fontWeight: 800, fontSize: 14.5 }}>Live Support</span>
+                <span style={{ display: "block", color: "#DDD6FE", fontSize: 12 }}>+234 904 491 9574</span>
+              </span>
+            </div>
+            {[
+              ["https://wa.me/2349044919574", "💬", "#25D366", "WhatsApp", "Chat with support"],
+              ["https://t.me/+2349044919574", "✈️", "#229ED9", "Telegram", "Chat with support"],
+            ].map(([href, icon, color, label, sub]) => (
+              <a key={label} href={href} target="_blank" rel="noopener noreferrer" style={{ display: "flex", alignItems: "center", gap: 12, padding: "13px 16px", color: "#fff", textDecoration: "none", borderTop: "1px solid rgba(255,255,255,.18)" }}>
+                <span style={{ width: 38, height: 38, borderRadius: "50%", background: color, display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 18, flexShrink: 0 }}>{icon}</span>
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  <span style={{ display: "block", fontWeight: 800, fontSize: 14.5 }}>{label}</span>
+                  <span style={{ display: "block", color: "#DDD6FE", fontSize: 12 }}>{sub}</span>
+                </span>
+                <span style={{ color: "#DDD6FE", fontSize: 20, fontWeight: 700 }}>›</span>
+              </a>
+            ))}
+          </div>
+
           {/* Log out — very bottom of the page, full width (BC.Game layout) */}
           <button onClick={signOut} style={{ width: "100%", boxSizing: "border-box", background: "linear-gradient(90deg,#DC2626,#DB2777)", color: "#fff", border: "1px solid rgba(255,255,255,.4)", padding: "14px 20px", borderRadius: 12, fontWeight: 900, fontSize: 15, cursor: "pointer", marginBottom: 6 }}>
             Log out
