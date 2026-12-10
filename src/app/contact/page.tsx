@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import PublicShell from "@/components/PublicShell";
+import { SUPPORT_PHONE_DISPLAY, SUPPORT_TELEGRAM_URL, SUPPORT_WHATSAPP_URL } from "@/lib/site";
 
 const input: React.CSSProperties = {
   width: "100%", padding: "12px 14px", borderRadius: 10, border: "1px solid rgba(255,255,255,.45)",
@@ -38,6 +39,21 @@ export default function ContactPage() {
         Payout questions, account problems, or feedback — send it here. If it's about your account,
         use the email address on the account so we can find you fast.
       </p>
+
+      <div className="pub-card">
+        <h2>💬 Message Blaze support</h2>
+        <p>
+          Reach us on WhatsApp or Telegram at <b>{SUPPORT_PHONE_DISPLAY}</b>.
+        </p>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 14 }}>
+          <a href={SUPPORT_WHATSAPP_URL} target="_blank" rel="noreferrer" style={{ display: "inline-flex", alignItems: "center", minHeight: 44, padding: "11px 18px", borderRadius: 12, background: "#22C55E", color: "#052E16", fontWeight: 900, textDecoration: "none" }}>
+            WhatsApp
+          </a>
+          <a href={SUPPORT_TELEGRAM_URL} target="_blank" rel="noreferrer" style={{ display: "inline-flex", alignItems: "center", minHeight: 44, padding: "11px 18px", borderRadius: 12, background: "#38BDF8", color: "#082F49", fontWeight: 900, textDecoration: "none" }}>
+            Telegram
+          </a>
+        </div>
+      </div>
 
       <div className="pub-card">
         {done ? (

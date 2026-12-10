@@ -1,4 +1,4 @@
-import { SITE_NAME } from "@/lib/site";
+import { SITE_NAME, SUPPORT_PHONE_DISPLAY, SUPPORT_TELEGRAM_URL, SUPPORT_WHATSAPP_URL } from "@/lib/site";
 
 // Shared footer for Blaze's public pages (homepage + about/faq/terms/
 // privacy/contact). Other parts' pages keep their own bottom nav — do not
@@ -18,6 +18,13 @@ export default function SiteFooter() {
           <div style={{ fontSize: 22, fontWeight: 800, color: "#fff" }}>🔥 {SITE_NAME}<span style={{ color: "#FBBF24" }}>.</span></div>
           <p style={{ fontSize: 13.5, lineHeight: 1.6, margin: "10px 0 0", maxWidth: 300 }}>
             Quick, skill-based games that pay out in mobile data, naira and USDT. Funded by ads, not by your wallet.
+          </p>
+          <p style={{ fontSize: 13.5, lineHeight: 1.6, margin: "12px 0 0", maxWidth: 300 }}>
+            Support: <span style={{ color: "#fff", fontWeight: 800 }}>{SUPPORT_PHONE_DISPLAY}</span>
+            <span style={{ display: "flex", flexWrap: "wrap", gap: "0 14px" }}>
+              <a href={SUPPORT_WHATSAPP_URL} target="_blank" rel="noreferrer" style={{ color: "#C7D2FE", fontWeight: 800, padding: "8px 0" }}>WhatsApp</a>
+              <a href={SUPPORT_TELEGRAM_URL} target="_blank" rel="noreferrer" style={{ color: "#C7D2FE", fontWeight: 800, padding: "8px 0" }}>Telegram</a>
+            </span>
           </p>
         </div>
         {COLS.map((col) => (
