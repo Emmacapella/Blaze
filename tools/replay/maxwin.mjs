@@ -90,20 +90,27 @@ function fakeSvc(betRow, rows = {}) {
 
 const seedRows = { user_seeds: { server_seed: SERVER_SEED } };
 
-function verdict(svc, marker, markerName, detail) {
+// expectedV: the live-state version the settle must be guarded by
+// (p_expected_v passed to settle_bet). Step games pass their state's
+// v; instant/round games pass undefined and must send no p_expected_v.
+function verdict(svc, marker, markerName, detail, expectedV = undefined) {
   const rpcs = svc.calls.filter((c) => c.kind === "rpc");
   const updates = svc.calls.filter((c) => c.kind === "update");
   const args = rpcs.length === 1 && rpcs[0].name === "settle_bet" ? rpcs[0].args : null;
+  const versionOk = expectedV === undefined
+    ? args !== null && !("p_expected_v" in args)
+    : args?.p_expected_v === expectedV;
   const ok = args !== null
     && args.p_state === "cashed_out"
     && args.p_payout === MAX_PAYOUT
     && marker === true
+    && versionOk
     && updates.length === 0;
-  const expectedV = args && "p_expected_v" in args ? args.p_expected_v : "absent";
+  const shownV = args && "p_expected_v" in args ? args.p_expected_v : "absent";
   return {
     ok,
     detail: `${detail}; settle_bet payout=${args?.p_payout} state=${args?.p_state} `
-      + `${markerName}=${marker} rpcs=${rpcs.length} directUpdates=${updates.length} p_expected_v=${expectedV}`,
+      + `${markerName}=${marker} rpcs=${rpcs.length} directUpdates=${updates.length} p_expected_v=${shownV}`,
   };
 }
 
@@ -164,7 +171,7 @@ export async function maxWinCases(libs) {
     await server.stepMines(svc, b, 7, SETTINGS);
     const result = svc.calls.find((c) => c.kind === "rpc")?.args.p_result;
     return verdict(svc, result?.maxWin === true, "maxWin",
-      `10 mines/8 picks multiplier=${result?.multiplierCents} reason=${result?.reason}`);
+      `10 mines/8 picks multiplier=${result?.multiplierCents} reason=${result?.reason}`, 7);
   });
 
   // Mines, manual cash-out path: the same capped state cashed out by
@@ -175,7 +182,7 @@ export async function maxWinCases(libs) {
     await server.advanceBet(svc, b, SETTINGS, { cashout: true, nowMs: 0 });
     const result = svc.calls.find((c) => c.kind === "rpc")?.args.p_result;
     return verdict(svc, result?.maxWin === true, "maxWin",
-      `10 mines/8 picks multiplier=${result?.multiplierCents} reason=${result?.reason}`);
+      `10 mines/8 picks multiplier=${result?.multiplierCents} reason=${result?.reason}`, 8);
   });
 
   // Tower: nightmare floor 4 takes the ladder from 62.08x to 248.32x;
@@ -194,7 +201,7 @@ export async function maxWinCases(libs) {
     const args = svc.calls.find((c) => c.kind === "rpc")?.args;
     const display = args?.p_state === "cashed_out" && args?.p_payout >= MAX_PAYOUT;
     return verdict(svc, display && args?.p_result.reason === "cap", "displayMaxWin",
-      `nightmare floor 4 multiplier=${args?.p_result.multiplierCents} reason=${args?.p_result.reason}`);
+      `nightmare floor 4 multiplier=${args?.p_result.multiplierCents} reason=${args?.p_result.reason}`, 3);
   });
 
   // Hi-Lo: a correct guess from a 110.00x live multiplier (Ace, higher
@@ -213,7 +220,7 @@ export async function maxWinCases(libs) {
     const args = svc.calls.find((c) => c.kind === "rpc")?.args;
     const display = args?.p_state === "cashed_out" && args?.p_payout >= MAX_PAYOUT;
     return verdict(svc, display && args?.p_result.reason === "cap", "displayMaxWin",
-      `multiplier=${args?.p_result.multiplierCents} reason=${args?.p_result.reason}`);
+      `multiplier=${args?.p_result.multiplierCents} reason=${args?.p_result.reason}`, 10);
   });
 
   // Plinko (instant): nightmare-12 edge slot is 742.35x; nonce 94
@@ -242,14 +249,14 @@ export async function maxWinCases(libs) {
       series: 6,
       multiplierCents: libs.coinflip.seriesMultiplierCents(6),
       cashoutPoints: libs.coinflip.seriesMultiplierCents(6),
-      flips,
+      flips, v: 6,
     };
     const b = bet({ game: "coin_flip", nonce: 28, result: live });
     const svc = fakeSvc(b, seedRows);
     await server.stepCoinFlip(svc, b, "heads", SETTINGS);
     const result = svc.calls.find((c) => c.kind === "rpc")?.args.p_result;
     return verdict(svc, result?.reason === "cap", "reasonCap",
-      `series=${result?.series} multiplier=${result?.multiplierCents}`);
+      `series=${result?.series} multiplier=${result?.multiplierCents}`, 6);
   });
 
   // Double (instant, shared rounds): a 715-point diamond bet's

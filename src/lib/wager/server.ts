@@ -214,13 +214,14 @@ async function settle(svc: SupabaseClient, betId: string, state: "cashed_out" | 
 
 /**
  * The version counter a step game's live state carries in bets.result
- * (Part 29's M2 guard: `v`, bumped on every guarded state write), or
- * null when the stored state carries none — legacy states and every
- * non-step game — in which case no version check applies.
+ * (the M2 guard: `v`, bumped on every guarded state write). A fresh
+ * bet (no stored result) and legacy states without a numeric `v`
+ * count as version 0 — exactly how migration-026's settle_bet reads
+ * the stored row — so the guard applies from the very first step.
  */
-export function betResultVersion(bet: BetRow): number | null {
+export function betResultVersion(bet: BetRow): number {
   const v = (bet.result as { v?: unknown } | null)?.v;
-  return typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : null;
+  return typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : 0;
 }
 
 /**
@@ -493,13 +494,13 @@ export async function stepCoinFlip(svc: SupabaseClient, bet: BetRow, choice: Coi
   const record: FlipRecord = { round, choice, side, correct: side === choice };
   const allFlips = [...flips, record];
   if (!record.correct) {
-    return settle(svc, bet.id, "busted", 0, {
+    return settleVersioned(svc, bet, "busted", 0, {
       series, multiplierCents: seriesMultiplierCents(series), flips: allFlips, cashedOut: false, reason: "wrong_guess",
     });
   }
   const next = liveState(series + 1, allFlips, bet.stake_points, settings.maxPayoutPoints);
   if (next.cashoutPoints >= settings.maxPayoutPoints) {
-    return settle(svc, bet.id, "cashed_out", settings.maxPayoutPoints, {
+    return settleVersioned(svc, bet, "cashed_out", settings.maxPayoutPoints, {
       series: next.series, multiplierCents: next.multiplierCents, flips: allFlips, cashedOut: true, reason: "cap",
     });
   }
@@ -513,7 +514,8 @@ export async function stepCoinFlip(svc: SupabaseClient, bet: BetRow, choice: Coi
   // reconciles from the returned view). A fresh bet has no stored result
   // yet, so its first write guards on result IS NULL. Legacy rows without
   // a v read as 0 (see coinFlipLiveOf), so their guard accepts v IS NULL
-  // or v = 0. Settle paths above are untouched.
+  // or v = 0. The settle paths above are version-guarded the same way
+  // (settleVersioned passes p_expected_v to settle_bet).
   const prevV = live?.v ?? 0;
   const stored = { ...next, v: prevV + 1 };
   let query = svc.from("bets")
@@ -545,7 +547,7 @@ async function advanceCoinFlip(svc: SupabaseClient, bet: BetRow, settings: Wager
   }
   if (opts.cashout && live.series >= 1) {
     const payout = Math.min(settings.maxPayoutPoints, Math.floor((bet.stake_points * live.multiplierCents) / 100));
-    return settle(svc, bet.id, "cashed_out", payout, {
+    return settleVersioned(svc, bet, "cashed_out", payout, {
       series: live.series, multiplierCents: live.multiplierCents, flips: live.flips, cashedOut: true, reason: "manual",
     });
   }
@@ -630,7 +632,7 @@ export async function stepMines(svc: SupabaseClient, bet: BetRow, tile: number, 
   const { state } = ensured;
   if (state.picks.includes(tile)) return ensured.bet; // route pre-checks -> 400
   if (state.minePositions.includes(tile)) {
-    return settle(svc, bet.id, "busted", 0, {
+    return settleVersioned(svc, ensured.bet, "busted", 0, {
       mines: state.mines, minePositions: state.minePositions, picks: state.picks,
       bustTile: tile, multiplierCents: state.multiplierCents, cashedOut: false, reason: "mine",
     });
@@ -647,7 +649,7 @@ export async function stepMines(svc: SupabaseClient, bet: BetRow, tile: number, 
     // settings (max_payout_points), never hardcoded.
     const uncapped = Math.floor((bet.stake_points * next.multiplierCents) / 100);
     const maxWin = uncapped >= settings.maxPayoutPoints;
-    return settle(svc, bet.id, "cashed_out", next.cashoutPoints, {
+    return settleVersioned(svc, ensured.bet, "cashed_out", next.cashoutPoints, {
       mines: next.mines, minePositions: next.minePositions, picks: next.picks,
       multiplierCents: next.multiplierCents, cashedOut: true, reason: cleared && next.cashoutPoints < settings.maxPayoutPoints ? "cleared" : "cap",
       ...(maxWin ? { maxWin: true } : {}),
@@ -672,7 +674,7 @@ async function advanceMines(svc: SupabaseClient, bet: BetRow, settings: WagerSet
   if (opts.cashout && state.picks.length >= 1) {
     const uncapped = Math.floor((bet.stake_points * state.multiplierCents) / 100);
     const payout = Math.min(settings.maxPayoutPoints, uncapped);
-    return settle(svc, bet.id, "cashed_out", payout, {
+    return settleVersioned(svc, ensured.bet, "cashed_out", payout, {
       mines: state.mines, minePositions: state.minePositions, picks: state.picks,
       multiplierCents: state.multiplierCents, cashedOut: true, reason: "manual",
       ...(uncapped >= settings.maxPayoutPoints ? { maxWin: true } : {}),
@@ -743,7 +745,7 @@ export async function stepTower(svc: SupabaseClient, bet: BetRow, tile: number, 
   const pick: TowerPick = { floor, tile, traps, correct: !traps.includes(tile) };
   const picks = [...live.picks, pick];
   if (!pick.correct) {
-    return settle(svc, placed.id, "busted", 0, {
+    return settleVersioned(svc, placed, "busted", 0, {
       difficulty: diff, cleared: live.cleared, multiplierCents: live.multiplierCents,
       picks, board: fullBoard(serverSeed, placed.client_seed!, placed.nonce!, diff), cashedOut: false, reason: "trap",
     });
@@ -751,13 +753,13 @@ export async function stepTower(svc: SupabaseClient, bet: BetRow, tile: number, 
   const cleared = floor + 1;
   const next = towerLiveState(cleared, picks, placed.stake_points, settings.maxPayoutPoints, diff, live.v + 1);
   if (cleared >= TOWER_FLOORS) {
-    return settle(svc, placed.id, "cashed_out", next.cashoutPoints, {
+    return settleVersioned(svc, placed, "cashed_out", next.cashoutPoints, {
       difficulty: diff, cleared, multiplierCents: next.multiplierCents, picks,
       board: fullBoard(serverSeed, placed.client_seed!, placed.nonce!, diff), cashedOut: true, reason: "top",
     });
   }
   if (next.cashoutPoints >= settings.maxPayoutPoints) {
-    return settle(svc, placed.id, "cashed_out", settings.maxPayoutPoints, {
+    return settleVersioned(svc, placed, "cashed_out", settings.maxPayoutPoints, {
       difficulty: diff, cleared, multiplierCents: next.multiplierCents, picks,
       board: fullBoard(serverSeed, placed.client_seed!, placed.nonce!, diff), cashedOut: true, reason: "cap",
     });
@@ -794,7 +796,7 @@ async function advanceTower(svc: SupabaseClient, bet: BetRow, settings: WagerSet
     const mc = towerMultiplierCents(live.cleared, live.difficulty);
     const payout = Math.min(settings.maxPayoutPoints, Math.floor((bet.stake_points * mc) / 100));
     const serverSeed = await towerServerSeed(svc, bet);
-    return settle(svc, bet.id, "cashed_out", payout, {
+    return settleVersioned(svc, bet, "cashed_out", payout, {
       difficulty: live.difficulty, cleared: live.cleared, multiplierCents: mc, picks: live.picks,
       board: fullBoard(serverSeed, bet.client_seed!, bet.nonce!, live.difficulty), cashedOut: true, reason: "manual",
     });
@@ -918,7 +920,7 @@ export async function stepHiLo(svc: SupabaseClient, bet: BetRow, action: HiloAct
     return written ?? rereadBet(svc, base);
   }
   if (!isCorrectGuess(action, current.rank, next.rank)) {
-    return settle(svc, base.id, "busted", 0, {
+    return settleVersioned(svc, base, "busted", 0, {
       cards: [...live.cards, next], multiplierCents: live.multiplierCents,
       correctGuesses: live.correctGuesses, skips: live.skips,
       nextIndex: drawIndex + 1, draws, v, cashedOut: false, reason: "wrong_guess",
@@ -932,7 +934,7 @@ export async function stepHiLo(svc: SupabaseClient, bet: BetRow, action: HiloAct
   };
   const payout = payoutFor(base.stake_points, multiplierCents, settings.maxPayoutPoints);
   if (payout >= settings.maxPayoutPoints) {
-    return settle(svc, base.id, "cashed_out", settings.maxPayoutPoints, { ...result, cashedOut: true, reason: "cap" });
+    return settleVersioned(svc, base, "cashed_out", settings.maxPayoutPoints, { ...result, cashedOut: true, reason: "cap" });
   }
   const written = await writeHiLoState(svc, base, result, expectedV);
   return written ?? rereadBet(svc, base);
@@ -952,7 +954,7 @@ async function advanceHiLo(svc: SupabaseClient, bet: BetRow, settings: WagerSett
   const { live } = ensured;
   if (opts.cashout && live.correctGuesses >= 1) {
     const payout = payoutFor(ensured.bet.stake_points, live.multiplierCents, settings.maxPayoutPoints);
-    return settle(svc, ensured.bet.id, "cashed_out", payout, { ...live, cashedOut: true, reason: "manual" });
+    return settleVersioned(svc, ensured.bet, "cashed_out", payout, { ...live, cashedOut: true, reason: "manual" });
   }
   return ensured.bet;
 }
