@@ -10,8 +10,9 @@ Phase 1: Crash, Dice, Limbo, Hi-Lo. Phase 2 adds Wheel, Plinko,
 Mines, Keno, Coin Flip, Hash Dice, Double, Tower and multi-step
 Hi-Lo ladders — 83 simulation lines. The MAXWIN named cases
 (`maxwin.mjs`) pin Emmanuel's 7 Dec 2026 payout-cap ruling per game,
-bringing the named cases to 24 (15 known-answer/semantics pins + 9
-MAXWIN). Per-line round counts are set by variance need (see
+bringing the named cases to 34 (15 known-answer/semantics pins + 9
+MAXWIN + 10 Crash seed-chain cases in `chain.mjs`, which run
+`verifyClient.verifyCrashChain` against a deterministic test chain). Per-line round counts are set by variance need (see
 `rounds` in the game files; Keno and Mines run fewer, costlier
 rounds).
 

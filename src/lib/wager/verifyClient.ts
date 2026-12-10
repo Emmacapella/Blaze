@@ -437,3 +437,100 @@ export async function verifyGame(game: VerifyGameId, inp: VerifyInputs): Promise
     rows: board.map((traps, f) => ({ label: `Floor ${f + 1} (floor ${f})`, value: `trap tile${traps.length > 1 ? "s" : ""} ${traps.join(", ")} of 0–${spec.tiles - 1}` })),
     towerBoard: board };
 }
+
+// ---------- Crash seed hash chain (Part 15 engine, Part 34 verify) ----------
+//
+// Chained Crash series commit every round before the series starts:
+// seed_{p+1} hashes to seed_p (sha256(seed_{p+1}) = seed_p), the
+// terminus T = sha256(seed_0) and domain-separated checkpoints
+// checkpoint_j = sha256("blaze-crash-checkpoint:" + seed_{100j}) are
+// published up front via GET /api/wager/crash-series. A revealed seed
+// at position p is verified by hashing it (p mod 100) times down to
+// the checkpoint seed and checking the domain-separated hash — never
+// more than 99 hashes. Legacy rounds (no series covering them) verify
+// exactly as before: per-round hash commitment only.
+
+export type CrashSeriesCommitment = {
+  seriesIndex: number;
+  startRound: number;
+  length: number;
+  terminusHash: string;
+  checkpoints: unknown;
+  status?: string;
+  publishedAt?: string;
+};
+
+export type CrashChainCheck = {
+  chained: boolean;
+  seriesIndex: number | null;
+  position: number | null;
+  checkpointIndex: number | null;
+  hashesWalked: number | null;
+  checkpointMatch: boolean | null;
+  terminusMatch: boolean | null;
+  linkMatch: boolean | null;
+  rows: { label: string; value: string }[];
+};
+
+function checkpointHashAt(checkpoints: unknown, j: number): string | null {
+  if (!Array.isArray(checkpoints)) return null;
+  const entry = checkpoints[j] as unknown;
+  if (typeof entry === "string") return entry;
+  if (entry && typeof entry === "object") {
+    const o = entry as Record<string, unknown>;
+    for (const k of ["hash", "checkpointHash", "value"]) {
+      if (typeof o[k] === "string") return o[k] as string;
+    }
+  }
+  return null;
+}
+
+export async function verifyCrashChain(
+  serverSeed: string,
+  roundNumber: number,
+  seriesList: CrashSeriesCommitment[],
+  previousSeed?: string | null,
+): Promise<CrashChainCheck> {
+  const seed = serverSeed.trim();
+  const series = seriesList.find(
+    (s) => Number.isInteger(s.startRound) && Number.isInteger(s.length)
+      && roundNumber >= s.startRound && roundNumber < s.startRound + s.length,
+  );
+  if (!series) {
+    return {
+      chained: false, seriesIndex: null, position: null, checkpointIndex: null,
+      hashesWalked: null, checkpointMatch: null, terminusMatch: null, linkMatch: null,
+      rows: [{ label: "Seed chain", value: "Legacy round — verified by its per-round hash commitment (no chain series covers this round)" }],
+    };
+  }
+  const position = roundNumber - series.startRound;
+  const checkpointIndex = Math.floor(position / 100);
+  const hashesWalked = position % 100;
+  let walked = seed;
+  for (let i = 0; i < hashesWalked; i++) walked = await sha256Hex(walked);
+  const publishedCheckpoint = checkpointHashAt(series.checkpoints, checkpointIndex);
+  const checkpointMatch = publishedCheckpoint === null
+    ? null
+    : (await sha256Hex(`blaze-crash-checkpoint:${walked}`)) === publishedCheckpoint.toLowerCase();
+  // The walk reaches seed_0 only inside the first checkpoint block;
+  // there the terminus can be checked directly too.
+  const terminusMatch = checkpointIndex === 0
+    ? (await sha256Hex(walked)) === series.terminusHash.toLowerCase()
+    : null;
+  // Previous-seed link: sha256(seed_p) must equal the previous round's
+  // revealed seed, where that round is chained (position > 0) and revealed.
+  const linkMatch = position > 0 && previousSeed
+    ? (await sha256Hex(seed)) === previousSeed.trim()
+    : null;
+  const yn = (b: boolean | null) => (b === null ? "not checked" : b ? "✓ match" : "✗ MISMATCH");
+  return {
+    chained: true, seriesIndex: series.seriesIndex, position, checkpointIndex,
+    hashesWalked, checkpointMatch, terminusMatch, linkMatch,
+    rows: [
+      { label: "Seed chain", value: `Series ${series.seriesIndex}, position ${position} (round ${roundNumber})` },
+      { label: "Checkpoint walk", value: `${hashesWalked} hash${hashesWalked === 1 ? "" : "es"} to checkpoint ${checkpointIndex} seed, domain-separated hash ${yn(checkpointMatch)}` },
+      { label: "Terminus", value: checkpointIndex === 0 ? yn(terminusMatch) : "covered by checkpoint commitment" },
+      { label: "Previous-seed link", value: position === 0 ? "first chained round — no previous chained seed" : yn(linkMatch) },
+    ],
+  };
+}

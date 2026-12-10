@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import PublicShell from "@/components/PublicShell";
 import {
   verifyGame,
+  verifyCrashChain,
+  type CrashSeriesCommitment,
   TOWER_DIFFICULTIES,
   type PlinkoMode,
   type TowerDifficulty,
@@ -17,7 +19,8 @@ import {
 // src/lib/wager/verifyClient.ts). The only network calls on this page are
 // the optional Crash / Double round lookups, which read the existing PUBLIC
 // GET /api/wager/crash-rounds and GET /api/wager/double-rounds (revealed
-// seeds for finished rounds).
+// seeds for finished rounds), plus GET /api/wager/crash-series (the
+// published seed-chain commitments) for chained Crash rounds.
 // No ads on this page — it is a trust page, like the legal pages.
 
 const GAMES: { id: VerifyGameId; emoji: string; name: string }[] = [
@@ -136,12 +139,40 @@ export default function VerifyPage() {
     if (!isRoundGame && !clientSeed.trim()) { setError("Paste your client seed — it is shown in the game's Seed settings and on each bet in My bets."); return; }
     setBusy(true);
     try {
+      const round = Math.max(0, parseInt(roundNumber, 10) || 0);
       const res = await verifyGame(game, {
         serverSeed, clientSeed,
         nonce: Math.max(0, parseInt(nonce, 10) || 0),
-        roundNumber: Math.max(0, parseInt(roundNumber, 10) || 0),
+        roundNumber: round,
         mines, plinkoRows, plinkoMode, wheelSegments, wheelRisk, towerDifficulty,
       });
+      if (game === "crash") {
+        // Seed-chain membership: fetch the published series commitments
+        // and (for the previous-seed link) the previous round's revealed
+        // seed. Legacy rounds match no series and verify as before. A
+        // failed fetch is reported as unavailable, never as legacy.
+        try {
+          const sr = await fetch("/api/wager/crash-series");
+          if (!sr.ok) throw new Error("series unavailable");
+          const sd = await sr.json();
+          const seriesList = (Array.isArray(sd) ? sd : sd?.series ?? sd?.commitments ?? []) as CrashSeriesCommitment[];
+          let previousSeed: string | null = null;
+          if (round > 1) {
+            for (let offset = 0; offset <= 400 && !previousSeed; offset += 100) {
+              const rr = await fetch(`/api/wager/crash-rounds?limit=100&offset=${offset}`);
+              const rd = await rr.json();
+              const rounds = (rd?.rounds ?? []) as { number: number; revealedServerSeed: string | null }[];
+              if (rounds.length === 0) break;
+              previousSeed = rounds.find((x) => x.number === round - 1)?.revealedServerSeed ?? null;
+              if (rounds[rounds.length - 1].number < round - 1) break;
+            }
+          }
+          const chain = await verifyCrashChain(serverSeed, round, seriesList, previousSeed);
+          res.rows = [...res.rows, ...chain.rows];
+        } catch {
+          res.rows = [...res.rows, { label: "Seed chain", value: "Chain commitments could not be loaded — crash point above still verified from the revealed seed" }];
+        }
+      }
       setResult(res);
     } catch {
       setError("Verification failed in your browser — check the seeds are pasted completely, with no extra spaces.");
