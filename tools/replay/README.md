@@ -10,8 +10,9 @@ Phase 1: Crash, Dice, Limbo, Hi-Lo. Phase 2 adds Wheel, Plinko,
 Mines, Keno, Coin Flip, Hash Dice, Double, Tower and multi-step
 Hi-Lo ladders — 83 simulation lines. The MAXWIN named cases
 (`maxwin.mjs`) pin Emmanuel's 7 Dec 2026 payout-cap ruling per game,
-bringing the named cases to 24 (15 known-answer/semantics pins + 9
-MAXWIN). Per-line round counts are set by variance need (see
+bringing the named cases to 34 (15 known-answer/semantics pins + 9
+MAXWIN + 10 Crash seed-chain cases in `chain.mjs`, which run
+`verifyClient.verifyCrashChain` against a deterministic test chain). Per-line round counts are set by variance need (see
 `rounds` in the game files; Keno and Mines run fewer, costlier
 rounds).
 
@@ -50,10 +51,7 @@ timings.
   cases**: a bet reaching the 10,000-point cap settles at exactly
   10,000 through one `settle_bet` RPC with the game's max-win marker
   (Crash/Coin Flip `reason: "cap"`, Mines `maxWin: true`, Tower/Hi-Lo/
-  Plinko/Double display rule `payout > 0 && payout >= cap`). Step-game
-  cases (Mines/Tower/Hi-Lo/Coin Flip) also assert the settle carries
-  `p_expected_v` equal to the live state's version; instant/round
-  games assert it is absent. The
+  Plinko/Double display rule `payout > 0 && payout >= cap`). The
   MAXWIN cases execute `server.ts` itself (transpiled by the runner)
   against a fake Supabase client that captures the RPC arguments —
   they pin the settle call the server makes, not a re-derivation of

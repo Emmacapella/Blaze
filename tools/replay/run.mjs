@@ -25,6 +25,7 @@ import fs from "node:fs";
 import { buildLines, namedCases, playHiLo } from "./games.mjs";
 import { buildLines2, namedCases2 } from "./games2.mjs";
 import { maxWinCases } from "./maxwin.mjs";
+import { chainCases } from "./chain.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..", "..");
@@ -78,6 +79,20 @@ fs.writeFileSync(path.join(buildDir, "node_modules", "next", "server.js"),
   "exports.NextResponse = { json: (body, init) => ({ body, status: init?.status ?? 200 }) };\n");
 libs.server = require(path.join(buildDir, "server.js"));
 
+// The chain cases execute verifyClient.ts (browser WebCrypto code;
+// Node's global crypto provides the same subtle API).
+const vcSource = fs.readFileSync(path.join(root, "src", "lib", "wager", "verifyClient.ts"), "utf8");
+const vcTranspiled = ts.transpileModule(vcSource, {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2021, esModuleInterop: true },
+  fileName: "verifyClient.ts",
+  reportDiagnostics: true,
+});
+if (vcTranspiled.diagnostics?.length) {
+  throw new Error(`verifyClient.ts transpile failed: ${vcTranspiled.diagnostics.map((d) => ts.flattenDiagnosticMessageText(d.messageText, " ")).join("; ")}`);
+}
+fs.writeFileSync(path.join(buildDir, "verifyClient.js"), vcTranspiled.outputText);
+libs.verifyClient = require(path.join(buildDir, "verifyClient.js"));
+
 // ---- statistics ------------------------------------------------------
 function runLine(line, server, n) {
   let sum = 0, wins = 0;
@@ -106,7 +121,7 @@ const report = { generatedAt: new Date().toISOString(), fast: FAST, namedOnly: N
 
 // ---- named cases -----------------------------------------------------
 console.log("Named cases:");
-for (const c of [...namedCases(libs), ...namedCases2(libs), ...(await maxWinCases(libs))]) {
+for (const c of [...namedCases(libs), ...namedCases2(libs), ...(await maxWinCases(libs)), ...(await chainCases(libs))]) {
   report.named.push(c);
   if (!c.ok) failures++;
   console.log(`  ${c.ok ? "PASS" : "FAIL"}  ${c.id} — ${c.detail}`);
