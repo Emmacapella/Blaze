@@ -129,19 +129,28 @@ export default function AdminPage() {
     }).catch(() => { setDenied("Couldn't verify admin access — check your connection and refresh."); setChecking(false); });
   }, [api, loadPayouts, loadUsers, loadSettings, loadSupport]);
 
-  async function decide(id: string, decision: "approve" | "reject") {
+  async function decide(id: string, decision: "approve" | "reject" | "funded") {
     if (decision === "reject" && !window.confirm("Reject this payout? The points will be refunded to the user's Available balance.")) return;
     if (decision === "approve") {
       const row = payouts.find((x) => x.id === id);
       const text = row?.method === "data"
-        ? "Approve this DATA payout? If the RidamSub API is connected, approving SENDS the data automatically — do not send it manually first. If it is not connected, only approve after you have sent it manually."
+        ? "Approve this DATA payout? If the RidamSub API is connected, approving does NOT send yet — it records the exact plan cost as awaiting funding. You then transfer that amount to the RidamSub virtual account and tap Funded to send. If RidamSub is not connected, only approve after you have sent it manually."
         : "Approve this payout as completed? Only approve after you have actually sent it.";
       if (!window.confirm(text)) return;
     }
+    if (decision === "funded") {
+      const row = payouts.find((x) => x.id === id);
+      const amount = typeof row?.destination?.funding_amount_ngn === "number" ? row.destination.funding_amount_ngn : null;
+      if (!window.confirm(`Send this data now? Only tap Funded after you have transferred ${amount != null ? `₦${amount.toLocaleString()}` : "the exact amount shown"} to the RidamSub virtual account.`)) return;
+    }
     const { ok, d } = await api(`/api/admin/payouts/${id}/decision`, { method: "POST", body: JSON.stringify({ decision }) });
-    setMsg(ok ? (decision === "approve"
-      ? (d.vend?.status === "vended" ? `Payout approved — data sent via RidamSub (ref ${d.vend.ref}${d.vend.transactionId ? `, txn ${d.vend.transactionId}` : ""}).` : "Payout approved (completed).")
-      : `Payout rejected — ${d.refundedPoints ?? ""} points refunded.`) : (d.error ?? "Action failed."));
+    setMsg(ok ? (decision === "reject"
+      ? `Payout rejected — ${d.refundedPoints ?? ""} points refunded.`
+      : d.funding?.status === "awaiting_funding"
+        ? `Approved — awaiting funding. Transfer ₦${Number(d.funding.amountNgn).toLocaleString()} to the RidamSub virtual account, then tap Funded on this payout.`
+        : d.vend?.status === "vended"
+          ? `Data sent via RidamSub (ref ${d.vend.ref}${d.vend.transactionId ? `, txn ${d.vend.transactionId}` : ""}). Payout completed.`
+          : "Payout approved (completed).") : (d.error ?? "Action failed."));
     if (ok) { loadPayouts(); loadOverview(); }
   }
 
@@ -182,6 +191,10 @@ export default function AdminPage() {
     const b = (settings?.bootstrap_pool ?? { total_usd: 50, active: true }) as Record<string, unknown>;
     setSetting("bootstrap_pool", { ...b, [field]: value });
   }
+  function fundingField(field: string, value: string) {
+    const f = (settings?.ridamsub_funding ?? { bank: "", account_number: "", account_name: "" }) as Record<string, unknown>;
+    setSetting("ridamsub_funding", { ...f, [field]: value });
+  }
 
   async function saveSettings() {
     let bundles: unknown;
@@ -220,6 +233,7 @@ export default function AdminPage() {
   const conv = (settings?.conversion ?? { points: 1000, usdt: 0.5, mb: 3072 }) as { points: number; usdt: number; mb: number };
   const settlement = (settings?.token_settlement ?? { mode: "timed_auto", auto_after_hours: 3, credit_percent: 20 }) as { mode: string; auto_after_hours: number; credit_percent: number };
   const num = (key: string, fallback: number) => (typeof settings?.[key] === "number" ? (settings[key] as number) : fallback);
+  const fundingAccount = (settings?.ridamsub_funding ?? null) as { bank?: string; account_number?: string; account_name?: string } | null;
 
   return (
     <main style={{ minHeight: "100vh", background: "linear-gradient(180deg,#FFF3E0,#FFE4E6)", padding: "22px 0 60px", fontFamily: "system-ui, sans-serif" }}>
@@ -304,9 +318,24 @@ export default function AdminPage() {
                       ⚠️ <b>No USDT address on file for this winner</b> — they have never submitted a USDT payout request. Get an address from them before paying this prize.
                     </div>
                   ))}
+                  {p.destination?.funding_status === "awaiting_funding" && (
+                    <div style={{ marginTop: 6, padding: "8px 10px", background: "#FFFBEB", border: "1px solid #F59E0B", borderRadius: 8 }}>
+                      <b>⏳ Awaiting funding — transfer ₦{Number(p.destination.funding_amount_ngn ?? 0).toLocaleString()}</b>
+                      {fundingAccount?.bank || fundingAccount?.account_number ? (
+                        <div style={{ marginTop: 2 }}>to {fundingAccount.bank} · <span style={{ fontFamily: "monospace" }}>{fundingAccount.account_number}</span>{fundingAccount.account_name ? ` · ${fundingAccount.account_name}` : ""}, then tap Funded.</div>
+                      ) : (
+                        <div style={{ marginTop: 2 }}>RidamSub virtual account not set yet — add the bank and account number in Settings, transfer the exact amount, then tap Funded.</div>
+                      )}
+                      {typeof p.destination.funding_last_error === "string" && p.destination.funding_last_error !== "" && (
+                        <div style={{ marginTop: 4, color: "#991B1B" }}>Last vend attempt failed: {p.destination.funding_last_error}</div>
+                      )}
+                    </div>
+                  )}
                 </div>
                 <div style={{ display: "flex", gap: 8 }}>
-                  <button style={btn} onClick={() => decide(p.id, "approve")}>Approve</button>
+                  {p.destination?.funding_status === "awaiting_funding"
+                    ? <button style={btn} onClick={() => decide(p.id, "funded")}>Funded — send data</button>
+                    : <button style={btn} onClick={() => decide(p.id, "approve")}>Approve</button>}
                   <button style={btnDanger} onClick={() => decide(p.id, "reject")}>Reject + refund</button>
                 </div>
               </div>
@@ -489,6 +518,15 @@ export default function AdminPage() {
                 </label>
               </div>
               <div style={{ fontSize: 12, color: "#9A3412", marginTop: 4 }}>Raising the total is a top-up — deliberate only, the pool never refills itself. Pausing stops new advances; advances already made stay outstanding until repaid by recorded revenue.</div>
+            </div>
+            <div>
+              <div style={label}>RidamSub funding — virtual account (just-in-time data payouts)</div>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 6 }}>
+                <input style={{ ...input, width: 200 }} value={fundingAccount?.bank ?? ""} onChange={(e) => fundingField("bank", e.target.value)} placeholder="Bank name" />
+                <input style={{ ...input, width: 200 }} value={fundingAccount?.account_number ?? ""} onChange={(e) => fundingField("account_number", e.target.value)} placeholder="Account number" />
+                <input style={{ ...input, width: 220 }} value={fundingAccount?.account_name ?? ""} onChange={(e) => fundingField("account_name", e.target.value)} placeholder="Account name" />
+              </div>
+              <div style={{ fontSize: 12, color: "#9A3412", marginTop: 4 }}>From your RidamSub dashboard. Approving a data payout records its exact plan cost as awaiting funding; you transfer that amount to this account, then tap Funded on the payout to send the data. The wallet rests at ~₦0 between payouts.</div>
             </div>
             <div>
               <div style={label}>Data bundles (JSON — network, gb, points, validity)</div>

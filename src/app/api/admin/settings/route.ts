@@ -33,6 +33,7 @@ const SETTINGS_WHITELIST = [
   "circuit_breaker",
   "bootstrap_pool",
   "earn_caps",
+  "ridamsub_funding",
 ] as const;
 
 type WhitelistKey = (typeof SETTINGS_WHITELIST)[number];
@@ -107,6 +108,21 @@ function validateValue(key: WhitelistKey, v: unknown): string | null {
       const c = v as Record<string, unknown>;
       for (const k of ["daily_tokens_per_user", "sessions_per_user_per_hour", "sessions_per_ip_per_hour", "sessions_per_device_per_hour"] as const) {
         if (c[k] !== undefined && !isPosInt(c[k])) return `earn_caps.${k} must be an integer >= 0`;
+      }
+      return null;
+    }
+    case "ridamsub_funding": {
+      // Just-in-time funding (Variant A): the RidamSub virtual account
+      // the admin transfers each approved data payout's exact plan cost
+      // to. Display-only account details, entered by the owner from his
+      // RidamSub dashboard — never hardcoded in code. Empty strings =
+      // not set yet; the admin screen says so instead of inventing one.
+      if (!v || typeof v !== "object" || Array.isArray(v)) return "ridamsub_funding must be an object {bank, account_number, account_name}";
+      const f = v as Record<string, unknown>;
+      for (const k of ["bank", "account_number", "account_name"] as const) {
+        if (f[k] !== undefined && (typeof f[k] !== "string" || (f[k] as string).length > 80)) {
+          return `ridamsub_funding.${k} must be a string of at most 80 characters`;
+        }
       }
       return null;
     }

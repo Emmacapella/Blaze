@@ -48,6 +48,24 @@ export const RIDAMSUB_PLAN_FALLBACK: Record<string, number> = {
   "Glo:0.2": 219,
 };
 
+/** Exact provider cost per plan ID, in naira, from the owner's RidamSub
+ *  price list (verified 29 Nov 2026; Glo 200 MB ₦84 verified 3 Dec 2026
+ *  and charged exactly that on the first live vend). Just-in-time funding
+ *  (Variant A, approved 10 Dec 2026) transfers THIS amount to the
+ *  RidamSub virtual account per approved payout, so the wallet rests at
+ *  ~₦0. A data_bundles entry may carry its own "cost_ngn", which wins
+ *  over this table — the no-code lever if RidamSub reprices a plan. A
+ *  plan with no known cost is never funded on a guess (see
+ *  ridamsubFundingQuote). */
+export const RIDAMSUB_PLAN_COST_NGN: Record<number, number> = {
+  7: 350,    // MTN 1 GB SME weekly
+  11: 1500,  // MTN 5 GB SME monthly
+  298: 350,  // Airtel 1 GB Awoof 3-day
+  293: 800,  // Airtel 3 GB Awoof weekly
+  221: 400,  // Glo 1 GB Corporate Gifting monthly
+  219: 84,   // Glo 200 MB 14-day (temporary test bundle)
+};
+
 export function ridamsubConfigured(): boolean {
   return typeof process.env.RIDAMSUB_API_TOKEN === "string" && process.env.RIDAMSUB_API_TOKEN.length > 0;
 }
@@ -84,6 +102,49 @@ export async function resolveRidamsubPlanId(svc: SupabaseClient, network: string
     return match.plan_id;
   }
   return RIDAMSUB_PLAN_FALLBACK[`${network}:${gb}`] ?? null;
+}
+
+export type FundingQuote =
+  | { kind: "manual" }
+  | { kind: "failed"; error: string }
+  | { kind: "quote"; planId: number; amountNgn: number };
+
+/**
+ * Just-in-time funding quote for a DATA payout (Variant A): decides —
+ * WITHOUT vending — whether approving this payout should park it in
+ * awaiting_funding, and for exactly how much. Mirrors
+ * fulfilDataPayout's preconditions so the two can never disagree about
+ * whether the integration applies: "manual" when the token is unset or
+ * no plan exists (9mobile), "failed" when the payout data is incomplete
+ * or the plan's exact cost is unknown (never fund on a guessed amount —
+ * set "cost_ngn" on the data_bundles entry), else the exact naira cost.
+ */
+export async function ridamsubFundingQuote(
+  svc: SupabaseClient,
+  destination: Record<string, unknown> | null,
+): Promise<FundingQuote> {
+  if (!ridamsubConfigured()) return { kind: "manual" };
+  const dest = (destination ?? {}) as DataDestination;
+  const network = typeof dest.network === "string" ? dest.network : "";
+  const phoneRaw = typeof dest.phone === "string" ? dest.phone : "";
+  const gb = typeof dest.gb === "number" ? dest.gb : Number(dest.gb);
+  if (!network || !phoneRaw || !Number.isFinite(gb)) {
+    return { kind: "failed", error: "This payout is missing its network, phone number or bundle size, so it cannot be sent automatically" };
+  }
+  const { data } = await svc.from("admin_settings").select("value").eq("key", "data_bundles").maybeSingle();
+  const bundles = Array.isArray(data?.value) ? (data.value as Array<Record<string, unknown>>) : [];
+  const match = bundles.find((b) => b && b.network === network && b.gb === gb);
+  const planId = match && typeof match.plan_id === "number" && Number.isInteger(match.plan_id) && match.plan_id > 0
+    ? match.plan_id
+    : RIDAMSUB_PLAN_FALLBACK[`${network}:${gb}`] ?? null;
+  if (planId == null || RIDAMSUB_NETWORK_IDS[network] == null) return { kind: "manual" };
+  const amountNgn = match && typeof match.cost_ngn === "number" && Number.isFinite(match.cost_ngn) && match.cost_ngn > 0
+    ? match.cost_ngn
+    : RIDAMSUB_PLAN_COST_NGN[planId];
+  if (amountNgn == null) {
+    return { kind: "failed", error: `No exact RidamSub cost is configured for plan ${planId} (${network} ${gb} GB), so this payout cannot enter just-in-time funding. Set "cost_ngn" on its data_bundles entry in admin settings, then approve again.` };
+  }
+  return { kind: "quote", planId, amountNgn };
 }
 
 export type VendResult =
