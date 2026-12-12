@@ -11,9 +11,9 @@ export const dynamic = "force-dynamic";
 // validity, plausibility, token value, hold period — is decided here
 // on the server. (Security Review C4: scores were previously accepted
 // on a check-then-insert timing check that parallel submits could
-// race; the session consume below is a single atomic UPDATE, so it
-// cannot be raced, and the plausibility bounds read a server-side
-// started_at the client cannot forge.)
+// race; migration-031's submit_earn_session now consumes the session,
+// checks plausibility and all-games overlap, and credits in ONE
+// transaction under a per-user advisory lock.)
 //
 // Session contract (for game clients):
 //   - sessionId is REQUIRED. A submit without one fails closed:
@@ -21,9 +21,10 @@ export const dynamic = "force-dynamic";
 //   - The first well-formed submit CONSUMES the session, accepted or
 //     not. Reusing it (or another user's, another game's, an unknown
 //     id) fails: 409 { code: "SESSION_INVALID" }.
-//   - A session must not overlap the user's previous consumed session
-//     for the same game (it must have started after that one was
-//     submitted): 409 { code: "SESSION_OVERLAP" }.
+//   - One creditable earn session per user across ALL games: a session
+//     must have started after the user's previous consumed earn
+//     session, in any game, was submitted. Overlapping sessions are
+//     consumed and rejected: 409 { code: "SESSION_OVERLAP" }.
 //   - Age bounds: older than SESSION_MAX_AGE_SEC -> 400
 //     { code: "SESSION_EXPIRED" }; younger than the game's
 //     minDurationSec -> 422 { code: "SCORE_TOO_FAST" }; a score above
@@ -57,7 +58,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Score out of range" }, { status: 400 });
   }
 
-  // --- Session gate (C4) -------------------------------------------------
+  // --- Session gate (C4 + migration-031 all-games overlap) ----------
   const sessionId = typeof body.sessionId === "string" ? body.sessionId.trim() : "";
   if (!sessionId) {
     return NextResponse.json(
@@ -65,63 +66,9 @@ export async function POST(req: Request) {
       { status: 400 },
     );
   }
-  // Consume atomically: the UPDATE only lands where the session is
-  // still unused and belongs to this user and this game. Two parallel
-  // submits of the same session cannot both pass — the statement takes
-  // the row lock and the loser matches no row.
-  const { data: consumed } = await svc
-    .from("game_sessions")
-    .update({ used_at: new Date().toISOString() })
-    .eq("id", sessionId)
-    .eq("user_id", user.id)
-    .eq("game", game)
-    .is("used_at", null)
-    .select("started_at")
-    .maybeSingle();
-  if (!consumed) {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sessionId)) {
     return NextResponse.json(
       { error: "Session is invalid, already used, or not yours", code: "SESSION_INVALID" },
-      { status: 409 },
-    );
-  }
-  const startedAtMs = new Date(consumed.started_at).getTime();
-  const elapsedSec = (Date.now() - startedAtMs) / 1000;
-  if (elapsedSec > SESSION_MAX_AGE_SEC) {
-    return NextResponse.json(
-      { error: "Session expired — start a new game", code: "SESSION_EXPIRED" },
-      { status: 400 },
-    );
-  }
-  if (elapsedSec < cfg.minDurationSec) {
-    return NextResponse.json(
-      { error: "Too fast — finish a real round first", code: "SCORE_TOO_FAST", minDurationSec: cfg.minDurationSec, elapsedSec: Math.floor(elapsedSec) },
-      { status: 422 },
-    );
-  }
-  const maxPlausible = Math.floor(cfg.maxPointsPerSecond * elapsedSec);
-  if (score > maxPlausible) {
-    return NextResponse.json(
-      { error: "Score is not plausible for the round's duration", code: "SCORE_IMPLAUSIBLE", maxScoreForDuration: maxPlausible },
-      { status: 422 },
-    );
-  }
-  // No overlapping sessions per user + game: this session must have
-  // STARTED after the user's previous session for this game was
-  // consumed. Pre-opening a stack of sessions and submitting them
-  // together fails here — every one of them started before the
-  // previous was used.
-  const { data: prev } = await svc
-    .from("game_sessions")
-    .select("used_at")
-    .eq("user_id", user.id).eq("game", game)
-    .not("used_at", "is", null)
-    .neq("id", sessionId)
-    .order("used_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (prev?.used_at && startedAtMs <= new Date(prev.used_at).getTime()) {
-    return NextResponse.json(
-      { error: "Session overlaps your previous play — start a fresh game after submitting", code: "SESSION_OVERLAP" },
       { status: 409 },
     );
   }
@@ -132,7 +79,7 @@ export async function POST(req: Request) {
   const caps = await getEarnCaps(svc);
 
   // availableAt follows the settlement mode and does not depend on
-  // the cap, so it is computed up front and handed to the credit
+  // the cap, so it is computed up front and handed to the SQL
   // function, which writes the ledger row under the lock.
   let availableAt: string | null = null;
   if (earnedTokens > 0) {
@@ -148,39 +95,61 @@ export async function POST(req: Request) {
     }
   }
 
-  // Per-user daily earn cap (admin_settings "earn_caps"): the score
-  // still records (leaderboards and missions stay honest), but token
-  // credit stops at the day's allowance.
-  //
-  // Recheck N3: the cap check, the score insert and the ledger insert
-  // run inside ONE SQL function (credit_earn_tokens, migration-028)
-  // under a per-user advisory lock. The previous shape — read today's
-  // total here, then insert — let parallel submits across different
-  // games all read the same pre-cap total and overshoot the day
-  // together.
-  //
-  // Recheck R5: there is deliberately NO fallback path. An earlier
-  // version fell back to the old racy JS path on ANY RPC error, which
-  // silently reopened the N3 race on a transient database error.
-  // Migration-028 is confirmed run, so a credit error now fails the
-  // submit closed: no score row, no tokens. (The session stays
-  // consumed — a submit attempt spends it, accepted or not, per the
-  // C4 contract above.)
-  let tokens = earnedTokens;
-  let dailyCapReached = false;
-  {
-    const { data: creditRows, error: creditErr } = await svc.rpc("credit_earn_tokens", {
-      p_user_id: user.id, p_game: game, p_score: score,
-      p_want_tokens: earnedTokens, p_daily_cap: caps.dailyTokensPerUser,
-      p_available_at: availableAt,
-    });
-    const credit = Array.isArray(creditRows) ? creditRows[0] : creditRows;
-    if (creditErr || !credit || typeof credit.awarded !== "number") {
-      return NextResponse.json({ error: "Could not credit your score — please try again" }, { status: 500 });
-    }
-    tokens = credit.awarded;
-    dailyCapReached = !!credit.capped;
+  // Migration-031: session consumption, expiry/min-duration/
+  // maxPointsPerSecond, overlap against the previous consumed earn
+  // session in ANY game, and credit_earn_tokens' daily-cap/score/
+  // ledger writes all run in one transaction under the per-user
+  // advisory lock. Parallel pre-opened sessions therefore serialise:
+  // exactly one valid submit credits; the others are consumed and
+  // rejected as SESSION_OVERLAP. There is deliberately NO fallback:
+  // if migration-031 has not run, this RPC error fails closed.
+  const { data: submitRows, error: submitErr } = await svc.rpc("submit_earn_session", {
+    p_user_id: user.id, p_session_id: sessionId, p_game: game, p_score: score,
+    p_min_duration_sec: cfg.minDurationSec,
+    p_max_points_per_second: cfg.maxPointsPerSecond,
+    p_max_age_sec: SESSION_MAX_AGE_SEC,
+    p_want_tokens: earnedTokens, p_daily_cap: caps.dailyTokensPerUser,
+    p_available_at: availableAt,
+  });
+  const submit = Array.isArray(submitRows) ? submitRows[0] : submitRows;
+  if (submitErr || !submit || typeof submit.status !== "string") {
+    return NextResponse.json({ error: "Could not credit your score — please try again" }, { status: 500 });
   }
+  if (submit.status === "invalid") {
+    return NextResponse.json(
+      { error: "Session is invalid, already used, or not yours", code: "SESSION_INVALID" },
+      { status: 409 },
+    );
+  }
+  if (submit.status === "expired") {
+    return NextResponse.json(
+      { error: "Session expired — start a new game", code: "SESSION_EXPIRED" },
+      { status: 400 },
+    );
+  }
+  if (submit.status === "too_fast") {
+    return NextResponse.json(
+      { error: "Too fast — finish a real round first", code: "SCORE_TOO_FAST", minDurationSec: cfg.minDurationSec, elapsedSec: Math.floor(Number(submit.elapsed_sec) || 0) },
+      { status: 422 },
+    );
+  }
+  if (submit.status === "implausible") {
+    return NextResponse.json(
+      { error: "Score is not plausible for the round's duration", code: "SCORE_IMPLAUSIBLE", maxScoreForDuration: Number(submit.max_plausible) || 0 },
+      { status: 422 },
+    );
+  }
+  if (submit.status === "overlap") {
+    return NextResponse.json(
+      { error: "Session overlaps your previous play — start a fresh game after submitting", code: "SESSION_OVERLAP" },
+      { status: 409 },
+    );
+  }
+  if (submit.status !== "ok" || typeof submit.awarded !== "number") {
+    return NextResponse.json({ error: "Could not credit your score — please try again" }, { status: 500 });
+  }
+  const tokens = submit.awarded;
+  const dailyCapReached = !!submit.capped;
   if (tokens === 0) availableAt = null;
 
   const { settleTokens, tokensSummary } = await import("@/lib/accounts");
