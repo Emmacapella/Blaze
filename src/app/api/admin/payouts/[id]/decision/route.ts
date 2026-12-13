@@ -36,13 +36,13 @@ export const dynamic = "force-dynamic";
 // the payout returns to the queue instead of stranding in 'processing'.
 // Tournament prizes (reference "tournament:…") get one extra gate (R3):
 // approval is refused while the winner's profile is flagged — see below.
-export async function POST(req: Request, { params }: { params: { id: string } }) {
+export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const svc = createServiceSupabase();
   if (!svc) return NextResponse.json({ error: "Not configured" }, { status: 503 });
   const gate = await requireAdmin(svc, bearerToken(req));
   if (!gate.ok) return NextResponse.json({ error: gate.error }, { status: gate.status });
 
-  const id = params.id;
+  const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: "Invalid payout id" }, { status: 400 });
 
   let body: { decision?: unknown; approve?: unknown } = {};

@@ -8,13 +8,13 @@ export const dynamic = "force-dynamic";
 // Admin-only. A flagged account is blocked from submitting game scores
 // (enforced server-side in /api/games/submit-score). Unflagging clears the
 // stored flag reason.
-export async function POST(req: Request, { params }: { params: { id: string } }) {
+export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const svc = createServiceSupabase();
   if (!svc) return NextResponse.json({ error: "Not configured" }, { status: 503 });
   const gate = await requireAdmin(svc, bearerToken(req));
   if (!gate.ok) return NextResponse.json({ error: gate.error }, { status: gate.status });
 
-  const id = params.id;
+  const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: "Invalid user id" }, { status: 400 });
 
   let body: { flagged?: unknown; reason?: unknown } = {};
