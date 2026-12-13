@@ -119,6 +119,8 @@ export function rpcError(message: string | undefined): NextResponse {
   if (m.includes("wager_key_conflict")) return NextResponse.json({ error: "Invalid idempotency key" }, { status: 409 });
   if (m.includes("wager_version_conflict")) return NextResponse.json({ error: "Your round just changed — try again" }, { status: 409 });
   if (m.includes("wager_round_active")) return NextResponse.json({ error: "Finish your active round first" }, { status: 409 });
+  if (m.includes("wager_seed_rotation_conflict")) return NextResponse.json({ error: "Seed just rotated — try again" }, { status: 409 });
+  if (m.includes("wager_seed_invalid")) return NextResponse.json({ error: "Could not rotate seed — try again" }, { status: 409 });
   if (m.includes("wager_no_round")) return NextResponse.json({ error: "Rounds unavailable, try again" }, { status: 503 });
   if (m.includes("wager_slot_invalid")) return NextResponse.json({ error: "Invalid bet slot" }, { status: 400 });
   if (m.includes("wager_color_invalid")) return NextResponse.json({ error: "Pick red, black or diamond" }, { status: 400 });
