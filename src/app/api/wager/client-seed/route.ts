@@ -29,11 +29,19 @@ export async function POST(req: Request) {
   await ensureSeeds(svc, user.id, game);
   // If this call rotates, the new pair is the pre-committed NEXT pair — the
   // one whose hash the player already saw (migration-015).
+  const attempt = async (seed: string, hash: string) => rawGame === null
+    ? svc.rpc("set_client_seed", { p_user: user.id, p_client_seed: raw, p_new_seed: seed, p_new_hash: hash })
+    : svc.rpc("set_client_seed", { p_user: user.id, p_game: game, p_client_seed: raw, p_new_seed: seed, p_new_hash: hash });
   const committed = await ensureNextSeed(svc, user.id, game);
-  const { seed, hash } = committed ?? freshSeedPair();
-  const { data, error } = rawGame === null
-    ? await svc.rpc("set_client_seed", { p_user: user.id, p_client_seed: raw, p_new_seed: seed, p_new_hash: hash })
-    : await svc.rpc("set_client_seed", { p_user: user.id, p_game: game, p_client_seed: raw, p_new_seed: seed, p_new_hash: hash });
+  const first = committed ?? freshSeedPair();
+  let { data, error } = await attempt(first.seed, first.hash);
+  if (error?.message?.includes("wager_seed_rotation_conflict")) {
+    // Parallel rotation activated the pre-committed seed first
+    // (migration-032); retry against the now-active pair's next seed.
+    const nextCommitted = await ensureNextSeed(svc, user.id, game);
+    const retry = nextCommitted && nextCommitted.hash !== first.hash ? nextCommitted : freshSeedPair();
+    ({ data, error } = await attempt(retry.seed, retry.hash));
+  }
   if (error || !data) return rpcError(error?.message);
   const d = data as { rotated: boolean; revealed?: { server_seed: string; server_seed_hash: string; client_seed: string; bets: number }; active: { server_seed_hash: string; client_seed: string; next_nonce: number } };
   return NextResponse.json({

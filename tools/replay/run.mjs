@@ -40,7 +40,7 @@ fs.rmSync(buildDir, { recursive: true, force: true });
 const tsc = path.join(root, "node_modules", "typescript", "bin", "tsc");
 const LIB_NAMES = ["fair", "dice", "limbo", "crash", "rounds", "hilo",
   "wheel", "plinko", "mines", "keno", "coinflip", "hashdice", "double",
-  "double-rounds", "tower"];
+  "double-rounds", "tower", "seed-chain"];
 const libFiles = LIB_NAMES
   .map((n) => path.join(root, "src", "lib", "wager", `${n}.ts`));
 execFileSync(process.execPath, [tsc, ...libFiles,

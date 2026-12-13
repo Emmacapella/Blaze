@@ -9,13 +9,13 @@ export const dynamic = "force-dynamic";
 // Token figures come from approvalCapacity (imported, not recomputed):
 // settled revenue approves tokens at FACE value, and points credited in
 // total equal 45% of the user's settled revenue in value.
-export async function GET(req: Request, { params }: { params: { id: string } }) {
+export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const svc = createServiceSupabase();
   if (!svc) return NextResponse.json({ error: "Not configured" }, { status: 503 });
   const gate = await requireAdmin(svc, bearerToken(req));
   if (!gate.ok) return NextResponse.json({ error: gate.error }, { status: gate.status });
 
-  const id = params.id;
+  const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: "Invalid user id" }, { status: 400 });
 
   const { data: profile } = await svc
